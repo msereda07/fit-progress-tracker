@@ -1,5 +1,5 @@
 [package]
-name = "Fit_Progress_Tracker"
+name = "fit-progress-tracker"
 version = "0.1.0"
 edition = "2024"
 
