@@ -1,6 +1,6 @@
 # Requirements: FIT Learning Tracker
 
-**Defined:** 2026-09-28
+**Defined:** 2026-09-29
 **Core Value:** I can see what I still need to study in each subject and how much complexity-weighted, rated work I have completed without losing my notes on refresh.
 
 ## v1 Requirements
@@ -37,7 +37,7 @@
 - [ ] **PROG-02**: Student can toggle done/not-done on items or subtasks through the CLI.
 - [ ] **PROG-03**: Student can see each subject's completed rated weight divided by total rated weight, with the unrated-item count alongside the progress bar.
 - [ ] **PROG-04**: Student sees an explicit 'not rated' state rather than a percentage when a subject has no rated progress contributors.
-- [ ] **CLI-01**: Student can use CLI commands to list semesters, subjects, sections, and items, and invoke saved/live/public imports, local additions, ratings, completion, and progress views.
+- [ ] **CLI-01**: Student can use CLI commands to create and list local semesters, subjects, sections and items, add manual content, rate items, and mark them done.
 
 ## v2 Requirements
 
@@ -57,13 +57,35 @@
 
 ## Traceability
 
-To be populated during roadmap creation; every v1 ID must map to exactly one phase.
+Each v1 requirement maps to exactly one phase.
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| DATA-01 | Phase 1 | Pending |
+| DATA-02 | Phase 3 | Pending |
+| DATA-03 | Phase 1 | Pending |
+| DATA-04 | Phase 2 | Pending |
+| MOOD-01 | Phase 3 | Pending |
+| MOOD-02 | Phase 3 | Pending |
+| MOOD-03 | Phase 4 | Pending |
+| MOOD-04 | Phase 4 | Pending |
+| LIVE-01 | Phase 6 | Pending |
+| LIVE-02 | Phase 6 | Pending |
+| LIVE-03 | Phase 6 | Pending |
+| WEB-01 | Phase 5 | Pending |
+| WEB-02 | Phase 5 | Pending |
+| WEB-03 | Phase 5 | Pending |
+| PROG-01 | Phase 1 | Pending |
+| PROG-02 | Phase 1 | Pending |
+| PROG-03 | Phase 2 | Pending |
+| PROG-04 | Phase 2 | Pending |
+| CLI-01 | Phase 1 | Pending |
 
 **Coverage:**
 - v1 requirements: 19 total
-- Mapped to phases: pending
-- Unmapped: pending
+- Mapped to phases: 19
+- Unmapped: 0 ✓
 
 ---
-*Requirements defined: 2026-09-28*
-*Last updated: 2026-09-28 after initial definition*
+*Requirements defined: 2026-09-29*
+*Last updated: 2026-09-29 after roadmap creation*

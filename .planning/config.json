@@ -83,6 +83,6 @@
   },
   "agent_skills": {},
   "features": {},
-  "mode": "interactive",
+  "mode": "yolo",
   "granularity": "standard"
 }
