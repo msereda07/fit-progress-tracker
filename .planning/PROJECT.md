@@ -1,0 +1,80 @@
+# FIT Learning Tracker
+
+## What This Is
+
+A local-first CLI for one FIT VUT student to collect course material from Moodle and public FIT course pages into semester/subject folders, then track study progress. It imports a saved Moodle HTML page or a selected semester of live enrolled courses, converts useful pages to Markdown, downloads course files, and stores each subject's sources, items, complexity ratings, subtasks, and completion in a human-editable TOML `<CODE>.meta` file.
+
+## Core Value
+
+I can see what I still need to study in each subject and how much complexity-weighted, rated work I have completed without losing my notes on refresh.
+
+## Requirements
+
+### Validated
+
+(None yet — existing Rust code is an incomplete scaffold, not a delivered workflow.)
+
+### Active
+
+- [ ] Import saved Moodle HTML and live Moodle courses for a user-selected working semester, preferring VUTIS API where it actually supports Moodle access and falling back to interactive login.
+- [ ] Mirror Moodle sections in local subject folders, convert useful HTML pages into Markdown, and download linked course attachments.
+- [ ] Import public FIT course pages into a subject as Markdown with source URLs; download same-site files with configurable crawl depth and retain external links.
+- [ ] Persist stable source identities, local paths, manual items, ratings, completion, and optional subtasks in one TOML `<CODE>.meta` manifest per subject.
+- [ ] Rate items 1–10, complete items or subtasks, and show complexity-weighted subject progress over rated work only; make unrated coverage visible.
+- [ ] Re-import without overwriting edited Markdown or personal metadata; flag changed or vanished sources.
+- [ ] Provide CLI commands for import, browse, add manual notes/tasks, rate, complete, and view progress.
+
+### Out of Scope
+
+- Terminal UI or web UI — CLI is the first interface; existing ratatui code is exploratory.
+- Crawling arbitrary external sites — public-page downloads stay on the course site; off-site URLs remain links.
+- Automatic complexity prediction — the student provides ratings.
+- Multi-user synchronization — local folders and manifests serve one student first.
+
+## Context
+
+- Existing repository is a Rust 2024 scaffold with ratatui, reqwest, tokio, a `Subject`/`Material` sketch, and unfinished Moodle/auth/progress modules. Several source files have uncommitted user changes; preserve them.
+- `examples/Kurz_ Formální jazyky a překladače (IFJ 26_27Z) _ E-LEARNING VUT.html` is a saved Moodle example.
+- Public example: https://www.fit.vut.cz/study/course/ISS/public/ ; its page includes local resources, linked subpages, and off-site media.
+- Proposed shape: `<semester>/IZP/IZP.meta`, section folders, Markdown pages, downloaded PDFs/attachments, plus manually created items.
+- VUTIS API documentation: https://doc.vut.cz/cs/VUTIS/API ; external fetch returned 403 during initialization. Verify whether it exposes Moodle content/auth before designing live import. Interactive Moodle login is the fallback if the API cannot serve Moodle.
+- Source IDs/URLs, rather than filenames, identify imports across renames and section moves. Local edits and completion survive re-import; removed upstream items remain local and are flagged.
+- Every imported item can be rated and completed. Unrated items are excluded from progress; display their count beside the bar. A parent with subtasks contributes through rated subtasks only, and becomes complete when all are done.
+- First-release success: choose a working semester, import all its enrolled courses, also import the saved sample and a public course page, rate and complete work, and re-import without losing edits or ratings.
+
+## Constraints
+
+- **Storage**: Subject folders and `<CODE>.meta` TOML files are human-editable and authoritative for local state — the user requested portable on-disk organization.
+- **Import scope**: Live Moodle plus saved HTML must both work in v1 — the user explicitly chose both.
+- **Privacy**: Interactive fallback must not require storing a password in subject files — subject manifests may be shared or versioned.
+- **Preservation**: Refresh must preserve manual edits, local items, and progress — these are the user's work.
+
+## Key Decisions
+
+| Decision | Rationale | Outcome |
+|----------|-----------|---------|
+| CLI first; retain existing Rust as context | User prioritizes working commands over a TUI | — Pending |
+| One TOML `<CODE>.meta` per subject | Manifest and progress stay with course files | — Pending |
+| Moodle section hierarchy mirrored on disk | Keep course context while producing readable Markdown/files | — Pending |
+| 1–10 complexity weights; unrated items excluded | Weighted bar reflects rated workload, not an invented default | — Pending |
+| Subtasks replace parent for progress | Avoid counting one piece of work twice | — Pending |
+| Stable source identity; edited imports and missing sources retained/flagged | Re-import must not destroy personal work | — Pending |
+| Same-site public crawl with user-set depth | Capture course materials without crawling unrelated sites | — Pending |
+| VUTIS API first, interactive login if unsuitable for Moodle | Preferred integration needs verification | — Pending |
+
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition** (via `/gsd-transition`):
+1. Move invalidated requirements to Out of Scope with reasons.
+2. Move delivered and verified requirements to Validated with phase references.
+3. Add newly discovered requirements to Active.
+4. Log significant decisions and revisit the product description if it drifts.
+
+**After each milestone** (via `/gsd-complete-milestone`):
+1. Review every section and reassess the core value.
+2. Audit out-of-scope reasons and update context with real usage.
+
+---
+*Last updated: 2026-09-28 after initialization*
