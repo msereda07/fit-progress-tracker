@@ -255,3 +255,43 @@ fn existing_subject_directory_is_not_reused() {
     );
     assert!(!subject.join("IZP.toml").exists());
 }
+
+fn manual_subject(root: &Workspace) -> PathBuf {
+    let output = cli(root, &["create-subject", "--semester", "2026-2027/winter", "--code", "IZP", "--title", "Intro"]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    root.0.join("2026-2027/winter/IZP-Intro")
+}
+
+fn manual_command(root: &Workspace, command: &str, extra: &[&str]) -> std::process::Output {
+    let mut args = vec![command, "--semester", "2026-2027/winter", "--subject", "IZP"];
+    args.extend_from_slice(extra);
+    cli(root, &args)
+}
+
+#[test]
+fn manual_items_survive_restart_and_note_collision_preserves_bytes() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    let manifest = dir.join("IZP.toml");
+    let section = manual_command(&root, "add-section", &["--title", "Week One"]);
+    assert!(section.status.success(), "{}", String::from_utf8_lossy(&section.stderr));
+    let section_id = String::from_utf8(section.stdout).unwrap().trim().to_string();
+    assert!(String::from_utf8_lossy(&manual_command(&root, "list-sections", &[]).stdout).contains(&section_id));
+    let note = manual_command(&root, "add", &["--section", &section_id, "--kind", "note", "--title", "Read Me"]);
+    assert!(note.status.success(), "{}", String::from_utf8_lossy(&note.stderr));
+    let task = manual_command(&root, "add", &["--section", &section_id, "--kind", "task", "--title", "Practice"]);
+    assert!(task.status.success(), "{}", String::from_utf8_lossy(&task.stderr));
+    let text = fs::read_to_string(&manifest).unwrap();
+    assert!(text.contains("path = \"read-me.md\"") && text.contains("title = \"Practice\""), "{text}");
+    let listed = manual_command(&root, "list-items", &[]);
+    let output = String::from_utf8_lossy(&listed.stdout);
+    assert!(listed.status.success() && output.contains("Read Me") && output.contains("Practice") && output.contains("FILELESS") && output.contains(&section_id), "{output}");
+    let original_note = fs::read(dir.join("read-me.md")).unwrap();
+    let original_manifest = fs::read(&manifest).unwrap();
+    assert!(!manual_command(&root, "add", &["--section", &section_id, "--kind", "note", "--title", "Read Me"]).status.success());
+    assert_eq!(fs::read(dir.join("read-me.md")).unwrap(), original_note);
+    assert_eq!(fs::read(&manifest).unwrap(), original_manifest);
+    let bad = manual_command(&root, "add", &["--section", "missing", "--kind", "note", "--title", "Other"]);
+    assert!(!bad.status.success());
+    assert!(!dir.join("other.md").exists());
+}
