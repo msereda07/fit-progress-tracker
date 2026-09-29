@@ -21,7 +21,7 @@
 **Requirements:** DATA-01, DATA-03, PROG-01, PROG-02, CLI-01
 **UI hint:** no
 **Success Criteria**:
-1. A CLI command creates `semester/IZP/IZP.meta` and a note; another command lists the subject and items from that folder.
+1. A CLI command creates `2026-2027/winter/IZP-Introduction-to-Programming/IZP.toml` and a note; another command lists the subject and items from that folder.
 2. A student adds a manual item, assigns a 1–10 rating, marks it done and sees those values after restarting the CLI.
 3. CLI help documents the local create/list/add/rate/done commands delivered in this phase.
 
