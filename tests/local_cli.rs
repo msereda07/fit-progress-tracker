@@ -55,13 +55,203 @@ fn create_subject_keeps_existing_manifest() {
         "Introduction-to-Programming",
     ];
     let created = cli(&root, &args);
-    assert!(created.status.success(), "create failed: {}", String::from_utf8_lossy(&created.stderr));
+    assert!(
+        created.status.success(),
+        "create failed: {}",
+        String::from_utf8_lossy(&created.stderr)
+    );
     let original = fs::read(&manifest).expect("manifest created");
     let listed = cli(&root, &["list-subjects", "--semester", "2026-2027/winter"]);
-    assert!(listed.status.success(), "list failed: {}", String::from_utf8_lossy(&listed.stderr));
+    assert!(
+        listed.status.success(),
+        "list failed: {}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
     let output = String::from_utf8_lossy(&listed.stdout);
     assert!(output.contains("IZP") && output.contains("Introduction-to-Programming"));
     let repeated = cli(&root, &args);
     assert!(!repeated.status.success(), "duplicate create must fail");
     assert_eq!(fs::read(manifest).unwrap(), original);
+}
+
+#[test]
+fn lists_both_terms_and_uses_current_directory_by_default() {
+    let root = Workspace::new();
+    for term in ["winter", "summer"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_fit-progress-tracker"))
+            .current_dir(&root.0)
+            .args([
+                "create-subject",
+                "--semester",
+                &format!("2026-2027/{term}"),
+                "--code",
+                "IZP",
+                "--title",
+                "Intro",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let output = cli(&root, &["list-semesters"]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success()
+            && text.contains("2026-2027/winter")
+            && text.contains("2026-2027/summer")
+    );
+}
+
+#[test]
+fn rejects_invalid_paths_and_duplicate_codes_without_touching_existing_files() {
+    let root = Workspace::new();
+    for (semester, code, title) in [
+        ("../winter", "IZP", "Intro"),
+        ("2026-2028/winter", "IZP", "Intro"),
+        ("2026-2027/fall", "IZP", "Intro"),
+        ("2026-2027/winter", "../IZP", "Intro"),
+        ("2026-2027/winter", "IZP", "../escape"),
+    ] {
+        assert!(
+            !cli(
+                &root,
+                &[
+                    "create-subject",
+                    "--semester",
+                    semester,
+                    "--code",
+                    code,
+                    "--title",
+                    title
+                ]
+            )
+            .status
+            .success()
+        );
+    }
+    assert!(
+        cli(
+            &root,
+            &[
+                "create-subject",
+                "--semester",
+                "2026-2027/winter",
+                "--code",
+                "IZP",
+                "--title",
+                "Intro"
+            ]
+        )
+        .status
+        .success()
+    );
+    let manifest = root.0.join("2026-2027/winter/IZP-Intro/IZP.toml");
+    let before = fs::read(&manifest).unwrap();
+    assert!(
+        !cli(
+            &root,
+            &[
+                "create-subject",
+                "--semester",
+                "2026-2027/winter",
+                "--code",
+                "IZP",
+                "--title",
+                "Other"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert_eq!(fs::read(manifest).unwrap(), before);
+}
+
+#[test]
+fn malformed_manifest_reports_location_and_preserves_bytes() {
+    let root = Workspace::new();
+    assert!(
+        cli(
+            &root,
+            &[
+                "create-subject",
+                "--semester",
+                "2026-2027/winter",
+                "--code",
+                "IZP",
+                "--title",
+                "Intro"
+            ]
+        )
+        .status
+        .success()
+    );
+    let manifest = root.0.join("2026-2027/winter/IZP-Intro/IZP.toml");
+    let malformed = b"code = 'IZP'\ntitle = [\n";
+    fs::write(&manifest, malformed).unwrap();
+    let output = cli(&root, &["list-subjects", "--semester", "2026-2027/winter"]);
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success()
+            && error.contains("IZP.toml")
+            && error.contains("line")
+            && error.contains("column"),
+        "{error}"
+    );
+    assert_eq!(fs::read(manifest).unwrap(), malformed);
+}
+
+#[cfg(unix)]
+#[test]
+fn refuses_symlink_escape_for_root_descendants() {
+    use std::os::unix::fs::symlink;
+    let root = Workspace::new();
+    let outside = Workspace::new();
+    symlink(&outside.0, root.0.join("2026-2027")).unwrap();
+    assert!(
+        !cli(
+            &root,
+            &[
+                "create-subject",
+                "--semester",
+                "2026-2027/winter",
+                "--code",
+                "IZP",
+                "--title",
+                "Intro"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert_eq!(fs::read_dir(&outside.0).unwrap().count(), 0);
+}
+
+#[test]
+fn existing_subject_directory_is_not_reused() {
+    let root = Workspace::new();
+    let subject = root.0.join("2026-2027/winter/IZP-Intro");
+    fs::create_dir_all(&subject).unwrap();
+    fs::write(subject.join("notes.md"), "student notes").unwrap();
+    let output = cli(
+        &root,
+        &[
+            "create-subject",
+            "--semester",
+            "2026-2027/winter",
+            "--code",
+            "IZP",
+            "--title",
+            "Intro",
+        ],
+    );
+    assert!(!output.status.success());
+    assert_eq!(
+        fs::read_to_string(subject.join("notes.md")).unwrap(),
+        "student notes"
+    );
+    assert!(!subject.join("IZP.toml").exists());
 }
