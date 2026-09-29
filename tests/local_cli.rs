@@ -397,7 +397,11 @@ fn manual_items_require_explicit_registration_and_keep_missing_records() {
     let manifest = dir.join("IZP.toml");
     let before = fs::read(&manifest).unwrap();
     let listed = manual_command(&root, "list-items", &[]);
-    assert!(String::from_utf8_lossy(&listed.stdout).contains("UNTRACKED extras/own.md"));
+    let listed_text = String::from_utf8_lossy(&listed.stdout);
+    assert!(
+        listed_text.contains("UNTRACKED extras/own.md")
+            && !listed_text.contains("UNTRACKED IZP.toml")
+    );
     assert_eq!(fs::read(&manifest).unwrap(), before);
     let registered = manual_command(
         &root,
@@ -437,6 +441,28 @@ fn manual_items_require_explicit_registration_and_keep_missing_records() {
 }
 
 #[test]
+fn manual_items_detect_hand_edited_missing_and_malicious_paths_without_writes() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    let manifest = dir.join("IZP.toml");
+    let fixture = "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'intro'\ntitle = 'Intro'\n[[items]]\nid = 'manual-custom'\nsection = 'intro'\nkind = 'note'\ntitle = 'Gone'\npath = 'gone.md'\nrating = 9\ndone = true\n[[items]]\nid = 'manual-task'\nsection = 'intro'\nkind = 'task'\ntitle = 'No attachment'\ndone = false\n";
+    fs::write(&manifest, fixture).unwrap();
+    let output = manual_command(&root, "list-items", &[]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success()
+            && text.contains("manual-custom intro note Gone MISSING")
+            && text.contains("manual-task intro task No attachment FILELESS"),
+        "{text}"
+    );
+    assert_eq!(fs::read_to_string(&manifest).unwrap(), fixture);
+    let malicious = fixture.replace("gone.md", "../outside.md");
+    fs::write(&manifest, &malicious).unwrap();
+    assert!(!manual_command(&root, "list-items", &[]).status.success());
+    assert_eq!(fs::read_to_string(&manifest).unwrap(), malicious);
+}
+
+#[test]
 fn rejects_escaping_path() {
     let root = Workspace::new();
     let dir = manual_subject(&root);
@@ -454,6 +480,7 @@ fn rejects_escaping_path() {
             &["--section", "week-one", "--path", path, "--title", "Bad"],
         );
         assert!(!output.status.success(), "{path}");
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("unknown command"));
         assert_eq!(fs::read(&manifest).unwrap(), original);
     }
     #[cfg(unix)]

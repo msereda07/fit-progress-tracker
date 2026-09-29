@@ -1,9 +1,9 @@
-use crate::storage::{manifest, workspace};
+use crate::storage::{discovery, manifest, workspace};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; add-section --semester YEAR/TERM --subject CODE --title TITLE; list-sections --semester YEAR/TERM --subject CODE; add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE; list-items --semester YEAR/TERM --subject CODE. Optional global --root PATH (default: cwd).";
+const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; add-section --semester YEAR/TERM --subject CODE --title TITLE; list-sections --semester YEAR/TERM --subject CODE; add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE; register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE; list-items --semester YEAR/TERM --subject CODE. Optional global --root PATH (default: cwd).";
 
 fn flags(args: &[String]) -> Result<std::collections::HashMap<&str, &str>, String> {
     let mut options = std::collections::HashMap::new();
@@ -171,10 +171,11 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
                 println!("{code} {title}");
             }
         }
-        "add-section" | "add" | "list-items" | "list-sections" => {
+        "add-section" | "add" | "register" | "list-items" | "list-sections" => {
             let names: &[&str] = match command {
                 "add-section" => &["--semester", "--subject", "--title"],
                 "add" => &["--semester", "--subject", "--title", "--section", "--kind"],
+                "register" => &["--semester", "--subject", "--title", "--section", "--path"],
                 _ => &["--semester", "--subject"],
             };
             allowed(&options, names)?;
@@ -229,7 +230,19 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
                             .and_then(|_| file.sync_all())
                         {
                             if fs::read(note).is_ok_and(|bytes| bytes == initial.as_bytes()) {
-                                let _ = fs::remove_file(note);
+                                if fs::remove_file(note).is_err() {
+                                    return Err(format!(
+                                        "{}: {e}; recover note at {}",
+                                        note.display(),
+                                        note.display()
+                                    ));
+                                }
+                            } else {
+                                return Err(format!(
+                                    "{}: {e}; recover note at {}",
+                                    note.display(),
+                                    note.display()
+                                ));
                             }
                             return Err(format!("{}: {e}", note.display()));
                         }
@@ -248,13 +261,31 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
                     }
                     println!("{id}");
                 }
+                "register" => {
+                    let relative = options.get("--path").ok_or("missing --path")?;
+                    let file = discovery::relative_file(path.parent().unwrap(), relative)?;
+                    if !fs::metadata(&file)
+                        .map_err(|e| format!("{}: {e}", file.display()))?
+                        .is_file()
+                    {
+                        return Err(format!("not a regular file: {}", file.display()));
+                    }
+                    if file == path || file.file_name() == path.file_name() {
+                        return Err("cannot register subject manifest".into());
+                    }
+                    let id = manifest::add_item(
+                        &mut doc,
+                        options.get("--section").ok_or("missing --section")?,
+                        "note",
+                        options.get("--title").ok_or("missing --title")?,
+                        Some(relative),
+                    )?;
+                    manifest::replace_checked(&path, &original, &doc)?;
+                    println!("{id}");
+                }
                 "list-items" => {
-                    for entry in manifest::entries(&doc, "items")?.iter() {
-                        let status = if entry.get("path").is_some() {
-                            "TRACKED"
-                        } else {
-                            "FILELESS"
-                        };
+                    let (statuses, untracked) = discovery::statuses(path.parent().unwrap(), &doc)?;
+                    for (entry, status) in manifest::entries(&doc, "items")?.iter().zip(statuses) {
                         println!(
                             "{} {} {} {} {status}",
                             manifest::field(entry, "id")?,
@@ -262,6 +293,9 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
                             manifest::field(entry, "kind")?,
                             manifest::field(entry, "title")?
                         );
+                    }
+                    for relative in untracked {
+                        println!("UNTRACKED {relative}");
                     }
                 }
                 _ => unreachable!(),
