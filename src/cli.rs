@@ -3,7 +3,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; add-section --semester YEAR/TERM --subject CODE --title TITLE; list-sections --semester YEAR/TERM --subject CODE; add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE; register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE; list-items --semester YEAR/TERM --subject CODE; rate --semester YEAR/TERM --subject CODE --item ID --rating 1..10. Optional global --root PATH (default: cwd).";
+const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; add-section --semester YEAR/TERM --subject CODE --title TITLE; list-sections --semester YEAR/TERM --subject CODE; add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE; register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE; list-items --semester YEAR/TERM --subject CODE; rate --semester YEAR/TERM --subject CODE --item ID --rating 1..10; done --semester YEAR/TERM --subject CODE --item ID. Optional global --root PATH (default: cwd).";
 
 fn flags(args: &[String]) -> Result<std::collections::HashMap<&str, &str>, String> {
     let mut options = std::collections::HashMap::new();
@@ -171,12 +171,13 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
                 println!("{code} {title}");
             }
         }
-        "add-section" | "add" | "register" | "list-items" | "list-sections" | "rate" => {
+        "add-section" | "add" | "register" | "list-items" | "list-sections" | "rate" | "done" => {
             let names: &[&str] = match command {
                 "add-section" => &["--semester", "--subject", "--title"],
                 "add" => &["--semester", "--subject", "--title", "--section", "--kind"],
                 "register" => &["--semester", "--subject", "--title", "--section", "--path"],
                 "rate" => &["--semester", "--subject", "--item", "--rating"],
+                "done" => &["--semester", "--subject", "--item"],
                 _ => &["--semester", "--subject"],
             };
             allowed(&options, names)?;
@@ -314,6 +315,12 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
                     manifest::rate(&mut doc, item, rating)?;
                     manifest::replace_checked(&path, &original, &doc)?;
                     println!("{item} rating={rating}");
+                }
+                "done" => {
+                    let item = options.get("--item").ok_or("missing --item")?;
+                    let done = manifest::toggle_done(&mut doc, item)?;
+                    manifest::replace_checked(&path, &original, &doc)?;
+                    println!("{item} done={done}");
                 }
                 _ => unreachable!(),
             }

@@ -87,6 +87,17 @@ pub fn rate(doc: &mut DocumentMut, id: &str, weight: i64) -> Result<(), String> 
     Ok(())
 }
 
+pub fn toggle_done(doc: &mut DocumentMut, id: &str) -> Result<bool, String> {
+    let entry = selected(doc, id)?;
+    let next = !entry
+        .get("done")
+        .ok_or_else(|| format!("item {id}: missing done"))?
+        .as_bool()
+        .ok_or_else(|| format!("item {id}: done must be a Boolean"))?;
+    set_field(entry, "done", Value::from(next));
+    Ok(next)
+}
+
 pub fn entries<'a>(doc: &'a DocumentMut, key: &str) -> Result<&'a ArrayOfTables, String> {
     doc.get(key)
         .and_then(Item::as_array_of_tables)

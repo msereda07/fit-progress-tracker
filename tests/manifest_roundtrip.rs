@@ -66,7 +66,10 @@ fn completion_checked_write_preserves_inline_comment_and_conflicting_editor_byte
     let (mut doc, bytes) = manifest::load(&fixture.0).unwrap();
     manifest::toggle_done(&mut doc, "manual-1").unwrap();
     manifest::replace_checked(&fixture.0, &bytes, &doc).unwrap();
-    assert_eq!(fs::read_to_string(&fixture.0).unwrap(), external.replacen("done = false # hand edit", "done = true # hand edit", 1));
+    assert_eq!(
+        fs::read_to_string(&fixture.0).unwrap(),
+        external.replacen("done = false # hand edit", "done = true # hand edit", 1)
+    );
 }
 
 #[test]
@@ -74,7 +77,10 @@ fn completion_write_failure_does_not_change_original() {
     let fixture = Fixture::new(TEXT);
     let (mut doc, bytes) = manifest::load(&fixture.0).unwrap();
     manifest::toggle_done(&mut doc, "manual-1").unwrap();
-    let missing = fixture.0.with_file_name("nonexistent-manifest-parent").join("IZP.toml");
+    let missing = fixture
+        .0
+        .with_file_name("nonexistent-manifest-parent")
+        .join("IZP.toml");
     assert!(manifest::replace_checked(&missing, &bytes, &doc).is_err());
     assert_eq!(fs::read_to_string(&fixture.0).unwrap(), TEXT);
 }

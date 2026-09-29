@@ -559,19 +559,37 @@ fn completion_toggles_after_restart_and_keeps_external_edits_and_missing_link() 
     fs::write(&manifest, fixture).unwrap();
     for (before, after) in [(false, true), (true, false)] {
         let output = manual_command(&root, "done", &["--item", "custom"]);
-        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
         let text = fs::read_to_string(&manifest).unwrap();
-        assert!(text.contains(&format!("done = {after} # my status")), "{text}");
+        assert!(
+            text.contains(&format!("done = {after} # my status")),
+            "{text}"
+        );
         assert!(text.contains("rating = 11 # keep"));
         assert!(!text.contains(&format!("done = {before} # my status")));
         if after {
-            fs::write(&manifest, text.replace("title = 'Gone'", "title = 'New title'\nprivate = 'mine'")).unwrap();
+            fs::write(
+                &manifest,
+                text.replace("title = 'Gone'", "title = 'New title'\nprivate = 'mine'"),
+            )
+            .unwrap();
         }
     }
     let listed = manual_command(&root, "list-items", &[]);
     let text = String::from_utf8_lossy(&listed.stdout);
-    assert!(text.contains("New title MISSING rating=11 done=false"), "{text}");
-    assert!(fs::read_to_string(&manifest).unwrap().contains("private = 'mine'"));
+    assert!(
+        text.contains("New title MISSING rating=11 done=false"),
+        "{text}"
+    );
+    assert!(
+        fs::read_to_string(&manifest)
+            .unwrap()
+            .contains("private = 'mine'")
+    );
 }
 
 #[test]
@@ -581,12 +599,22 @@ fn completion_rejects_invalid_manifest_and_unknown_item_without_writes() {
     let manifest = dir.join("IZP.toml");
     let fixture = "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'one'\ndone = false\n";
     fs::write(&manifest, fixture).unwrap();
-    assert!(!manual_command(&root, "done", &["--item", "missing"]).status.success());
+    assert!(
+        !manual_command(&root, "done", &["--item", "missing"])
+            .status
+            .success()
+    );
     assert_eq!(fs::read_to_string(&manifest).unwrap(), fixture);
     let malformed = "code = 'IZP'\ntitle = [\n";
     fs::write(&manifest, malformed).unwrap();
     let result = manual_command(&root, "done", &["--item", "one"]);
     let error = String::from_utf8_lossy(&result.stderr);
-    assert!(!result.status.success() && error.contains("IZP.toml") && error.contains("line") && error.contains("column"), "{error}");
+    assert!(
+        !result.status.success()
+            && error.contains("IZP.toml")
+            && error.contains("line")
+            && error.contains("column"),
+        "{error}"
+    );
     assert_eq!(fs::read_to_string(&manifest).unwrap(), malformed);
 }
