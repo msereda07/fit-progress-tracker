@@ -4,7 +4,7 @@
 
 | Concern | Recommendation | Confidence |
 |---|---|---|
-| Manifest | TOML files named `<CODE>.meta`, parsed and validated in Rust | High: user decision |
+| Manifest | TOML files named `<CODE>.toml`, parsed and validated in Rust | High: updated user decision in Phase 1 discussion |
 | Import | Shared normalized course/section/item model with separate saved-HTML, Moodle-live, and public-web adapters | High: prevents tying storage to a source |
 | HTTP | Reuse reqwest/tokio already in Cargo.toml; reuse one authenticated client/session for Moodle files | High for existing deps; medium for auth details |
 | HTML | Choose a maintained HTML parser and HTML→Markdown converter only after evaluating saved Moodle example and ISS page; avoid regex-based markup parsing | Medium |

@@ -17,7 +17,7 @@ Deliver a usable Rust CLI that creates and lists local semester/subject folders 
 - **D-01:** An optional `--root` chooses the workspace directory; default to the current working directory.
 - **D-02:** Semester folders use a nested academic-year and term form, e.g. `2026-2027/winter/` (and a corresponding summer term).
 - **D-03:** Subject folders combine the code and human-readable title, e.g. `IZP-Introduction-to-Programming/`; the manifest inside is named `<CODE>.toml`, e.g. `IZP.toml`.
-- **D-04:** `<CODE>.toml` replaces the earlier `<CODE>.meta` name **project-wide**, including later saved/live/public imports. PROJECT.md and REQUIREMENTS.md were updated; remaining `.meta` examples in ROADMAP.md and research are superseded by this explicit user decision. Reconcile the roadmap example before marking planning complete.
+- **D-04:** `<CODE>.toml` replaces the earlier `<CODE>.meta` name **project-wide**, including later saved/live/public imports. PROJECT.md, REQUIREMENTS.md, and research were updated; the remaining `.meta` example in ROADMAP.md is superseded by this explicit user decision. Reconcile the roadmap example before marking planning complete.
 
 ### Manual items
 - **D-05:** When adding a manual item, let the student choose its type at the time of addition. Support notes and fileless tasks in the Phase 1 CLI; the exact menu labels and support for links are the agent's discretion.

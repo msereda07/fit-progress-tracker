@@ -3,13 +3,13 @@
 
 **FIT Learning Tracker**
 
-A local-first CLI for one FIT VUT student to collect course material from Moodle and public FIT course pages into semester/subject folders, then track study progress. It imports a saved Moodle HTML page or a selected semester of live enrolled courses, converts useful pages to Markdown, downloads course files, and stores each subject's sources, items, complexity ratings, subtasks, and completion in a human-editable TOML `<CODE>.meta` file.
+A local-first CLI for one FIT VUT student to collect course material from Moodle and public FIT course pages into semester/subject folders, then track study progress. It imports a saved Moodle HTML page or a selected semester of live enrolled courses, converts useful pages to Markdown, downloads course files, and stores each subject's sources, items, complexity ratings, subtasks, and completion in a human-editable TOML `<CODE>.toml` file.
 
 **Core Value:** I can see what I still need to study in each subject and how much complexity-weighted, rated work I have completed without losing my notes on refresh.
 
 ### Constraints
 
-- **Storage**: Subject folders and `<CODE>.meta` TOML files are human-editable and authoritative for local state — the user requested portable on-disk organization.
+- **Storage**: Subject folders and `<CODE>.toml` TOML files are human-editable and authoritative for local state — the user requested portable on-disk organization.
 - **Import scope**: Live Moodle plus saved HTML must both work in v1 — the user explicitly chose both.
 - **Privacy**: Interactive fallback must not require storing a password in subject files — subject manifests may be shared or versioned.
 - **Preservation**: Refresh must preserve manual edits, local items, and progress — these are the user's work.
@@ -20,7 +20,7 @@ A local-first CLI for one FIT VUT student to collect course material from Moodle
 
 | Concern | Recommendation | Confidence |
 |---|---|---|
-| Manifest | TOML files named `<CODE>.meta`, parsed and validated in Rust | High: user decision |
+| Manifest | TOML files named `<CODE>.toml`, parsed and validated in Rust | High: updated user decision in Phase 1 discussion |
 | Import | Shared normalized course/section/item model with separate saved-HTML, Moodle-live, and public-web adapters | High: prevents tying storage to a source |
 | HTTP | Reuse reqwest/tokio already in Cargo.toml; reuse one authenticated client/session for Moodle files | High for existing deps; medium for auth details |
 | HTML | Choose a maintained HTML parser and HTML→Markdown converter only after evaluating saved Moodle example and ISS page; avoid regex-based markup parsing | Medium |

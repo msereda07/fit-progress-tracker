@@ -1,3 +1,17 @@
+---
+gsd_state_version: 1.0
+milestone: v1.0
+milestone_name: milestone
+status: Ready for `/gsd-plan-phase 1`
+last_updated: "2026-09-29T09:42:41.967Z"
+progress:
+  total_phases: 6
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+---
+
 # Project State
 
 ## Project Reference
@@ -19,6 +33,7 @@ See: .planning/PROJECT.md (updated 2026-09-29)
 - Per-subject TOML `<CODE>.meta` plus ordinary files; source IDs anchor refreshes.
 - CLI first; unrated work is excluded from weighted progress and counted separately.
 - VUTIS API support for Moodle is unverified; use interactive login fallback if needed.
+- [Phase 1]: Use <CODE>.toml in CODE-name subject folders; supersedes earlier .meta note — Explicit user decision in Phase 1 discussion
 
 ## Notes
 
