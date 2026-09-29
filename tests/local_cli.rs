@@ -153,16 +153,55 @@ fn shell_semester_rejects_malformed_preference_and_invalid_selection() {
 fn shell_prompts_missing_inputs_and_uses_quoted_titles() {
     let root = Workspace::new();
     let dir = manual_subject(&root);
-    assert!(manual_command(&root, "add-section", &["--title", "Week One"]).status.success());
-    let output = shell(&root, "2026-2027/winter\nadd\nIZP\nweek-one\ntask\nRead chapter one\nrate --subject IZP\nmanual-1\n7\ndone\nIZP\nmanual-1\nadd --subject IZP --section week-one --kind note --title \"My \\\"quoted\\\" notes\"\nlist-items --subject IZP\nexit\n");
+    assert!(
+        manual_command(&root, "add-section", &["--title", "Week One"])
+            .status
+            .success()
+    );
+    let output = shell(
+        &root,
+        "2026-2027/winter\nadd\nIZP\nweek-one\ntask\nRead chapter one\nrate --subject IZP\nmanual-1\n7\ndone\nIZP\nmanual-1\nadd --subject IZP --section week-one --kind task --title \"My \\\"quoted\\\" notes\"\nlist-items --subject IZP\nexit\n",
+    );
     let out = String::from_utf8_lossy(&output.stdout);
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert!(out.contains("Read chapter one") && out.contains("rating=7 done=true") && out.contains("My \"quoted\" notes"), "{out}");
-    assert!(fs::read_to_string(dir.join("IZP.toml")).unwrap().contains("rating = 7"));
-    assert!(!cli(&root, &["rate", "--subject", "IZP", "--item", "manual-1"]).status.success(), "one-shot must not prompt");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        out.contains("Read chapter one")
+            && out.contains("rating=7 done=true")
+            && out.contains("My \"quoted\" notes"),
+        "{out}"
+    );
+    assert!(
+        fs::read_to_string(dir.join("IZP.toml"))
+            .unwrap()
+            .contains("rating = 7")
+    );
+    assert!(
+        !cli(&root, &["rate", "--subject", "IZP", "--item", "manual-1"])
+            .status
+            .success(),
+        "one-shot must not prompt"
+    );
     let help = cli(&root, &["--help"]);
     let text = String::from_utf8_lossy(&help.stdout);
-    for command in ["create-subject", "list-semesters", "list-subjects", "add-section", "list-sections", "add", "list-items", "register", "rate", "done", "semester", "exit", "--root"] {
+    for command in [
+        "create-subject",
+        "list-semesters",
+        "list-subjects",
+        "add-section",
+        "list-sections",
+        "add",
+        "list-items",
+        "register",
+        "rate",
+        "done",
+        "semester",
+        "exit",
+        "--root",
+    ] {
         assert!(text.contains(command), "missing {command}: {text}");
     }
 }
@@ -173,31 +212,54 @@ fn shell_reloads_external_edits_and_survives_parse_errors() {
     let dir = manual_subject(&root);
     let manifest = dir.join("IZP.toml");
     let mut child = Command::new(env!("CARGO_BIN_EXE_fit-progress-tracker"))
-        .arg("--root").arg(&root.0).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        .arg("--root")
+        .arg(&root.0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
     let mut stdin = child.stdin.take().unwrap();
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
     let mut line = String::new();
     stdout.read_line(&mut line).unwrap(); // Available semesters
-    line.clear(); stdout.read_line(&mut line).unwrap(); // semester listing
+    line.clear();
+    stdout.read_line(&mut line).unwrap(); // semester listing
     stdin.write_all(b"2026-2027/winter\n").unwrap();
-    line.clear(); stdout.read_line(&mut line).unwrap(); // active semester after selection
+    line.clear();
+    stdout.read_line(&mut line).unwrap(); // active semester after selection
     assert!(line.contains("Active semester"), "{line}");
     fs::write(&manifest, "code = 'IZP'\ntitle = 'Externally edited'\n[[items]]\nid = 'external'\nsection = 'week'\nkind = 'task'\ntitle = 'Disk first'\ndone = false\n").unwrap();
     stdin.write_all(b"list-items --subject IZP\n").unwrap();
-    line.clear(); stdout.read_line(&mut line).unwrap();
+    line.clear();
+    stdout.read_line(&mut line).unwrap();
     assert!(line.contains("Disk first"), "{line}");
     let broken = "code = 'IZP'\ntitle = [\n";
     fs::write(&manifest, broken).unwrap();
-    stdin.write_all(b"done --subject IZP --item external\n").unwrap();
-    // The shell prints its next prompt even after command failure; verify via stderr after exit.
+    stdin
+        .write_all(b"done --subject IZP --item external\n")
+        .unwrap();
+    stdin.write_all(b"--help\n").unwrap();
+    line.clear();
+    stdout.read_line(&mut line).unwrap();
+    assert!(line.contains("Commands:"), "{line}"); // command failed and shell accepted next command
     fs::write(&manifest, "code = 'IZP'\ntitle = 'Repaired'\n[[items]]\nid = 'external'\nsection = 'week'\nkind = 'task'\ntitle = 'Repaired item'\ndone = false\n").unwrap();
-    stdin.write_all(b"done --subject IZP --item external\nexit\n").unwrap();
+    stdin
+        .write_all(b"done --subject IZP --item external\nexit\n")
+        .unwrap();
     drop(stdin);
     let result = child.wait_with_output().unwrap();
     let err = String::from_utf8_lossy(&result.stderr);
     assert!(result.status.success(), "{err}");
-    assert!(err.contains("IZP.toml") && err.contains("line") && err.contains("column"), "{err}");
-    assert!(fs::read_to_string(manifest).unwrap().contains("done = true"));
+    assert!(
+        err.contains("IZP.toml") && err.contains("line") && err.contains("column"),
+        "{err}"
+    );
+    assert!(
+        fs::read_to_string(manifest)
+            .unwrap()
+            .contains("done = true")
+    );
 }
 
 #[test]

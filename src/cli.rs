@@ -3,7 +3,67 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; add-section --semester YEAR/TERM --subject CODE --title TITLE; list-sections --semester YEAR/TERM --subject CODE; add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE; register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE; list-items --semester YEAR/TERM --subject CODE; rate --semester YEAR/TERM --subject CODE --item ID --rating 1..10; done --semester YEAR/TERM --subject CODE --item ID; semester YEAR/TERM (shell); exit (shell). Optional global --root PATH (default: cwd). Without a subcommand enters shell; one-shot commands use saved semester when --semester is omitted, explicit --semester wins.";
+const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; add-section --semester YEAR/TERM --subject CODE --title TITLE; list-sections --semester YEAR/TERM --subject CODE; add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE; register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE; list-items --semester YEAR/TERM --subject CODE; rate --semester YEAR/TERM --subject CODE --item ID --rating 1..10; done --semester YEAR/TERM --subject CODE --item ID; semester YEAR/TERM (shell); exit (shell). Optional global --root PATH (default: cwd). Without a subcommand enters shell; one-shot commands use saved semester when --semester is omitted, explicit --semester wins. Shell supports double-quoted arguments and escaped quotes (\\\"); add/rate/done prompt for missing flags.";
+
+fn shell_words(line: &str) -> Result<Vec<String>, String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quoted = false;
+    let mut started = false;
+    let mut chars = line.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' if quoted && chars.peek() == Some(&'"') => {
+                word.push(chars.next().unwrap());
+            }
+            '"' => {
+                quoted = !quoted;
+                started = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if started {
+                    words.push(std::mem::take(&mut word));
+                    started = false;
+                }
+            }
+            c => {
+                word.push(c);
+                started = true;
+            }
+        }
+    }
+    if quoted {
+        return Err("unterminated double quote".into());
+    }
+    if started {
+        words.push(word);
+    }
+    Ok(words)
+}
+
+fn fill_shell_options(args: &mut Vec<String>) -> Result<bool, String> {
+    let required: &[&str] = match args.first().map(String::as_str) {
+        Some("add") => &["--subject", "--section", "--kind", "--title"],
+        Some("rate") => &["--subject", "--item", "--rating"],
+        Some("done") => &["--subject", "--item"],
+        _ => return Ok(true),
+    };
+    let missing = {
+        let options = flags(&args[1..])?;
+        required
+            .iter()
+            .filter(|name| !options.contains_key(**name))
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    for name in missing {
+        let Some(input) = prompt(name)? else {
+            return Ok(false);
+        };
+        args.extend([name.to_owned(), input]);
+    }
+    Ok(true)
+}
 
 fn flags(args: &[String]) -> Result<std::collections::HashMap<&str, &str>, String> {
     let mut options = std::collections::HashMap::new();
@@ -152,10 +212,21 @@ fn shell(root: &Path) -> Result<(), String> {
             }
             continue;
         }
-        let args = line
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
+        let mut args = match shell_words(line) {
+            Ok(args) => args,
+            Err(e) => {
+                eprintln!("{e}");
+                continue;
+            }
+        };
+        match fill_shell_options(&mut args) {
+            Ok(true) => (),
+            Ok(false) => break,
+            Err(e) => {
+                eprintln!("{e}");
+                continue;
+            }
+        }
         if let Err(e) = dispatch(root, &args, Some(&active)) {
             eprintln!("{e}");
         }
