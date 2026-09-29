@@ -1,8 +1,8 @@
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
-use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -43,10 +43,19 @@ fn cli(root: &Workspace, args: &[&str]) -> std::process::Output {
 
 fn shell(root: &Workspace, input: &str) -> std::process::Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_fit-progress-tracker"))
-        .arg("--root").arg(&root.0)
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-        .spawn().unwrap();
-    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+        .arg("--root")
+        .arg(&root.0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
     child.wait_with_output().unwrap()
 }
 
@@ -54,20 +63,54 @@ fn shell(root: &Workspace, input: &str) -> std::process::Output {
 fn shell_semester_switch_and_listing_survive_restart_without_subject_preference() {
     let root = Workspace::new();
     let winter = manual_subject(&root);
-    let summer = cli(&root, &["create-subject", "--semester", "2026-2027/summer", "--code", "IFJ", "--title", "Languages"]);
+    let summer = cli(
+        &root,
+        &[
+            "create-subject",
+            "--semester",
+            "2026-2027/summer",
+            "--code",
+            "IFJ",
+            "--title",
+            "Languages",
+        ],
+    );
     assert!(summer.status.success());
-    let first = shell(&root, "2026-2027/winter\nlist-subjects\nsemester 2026-2027/summer\nlist-subjects\nexit\n");
-    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+    let first = shell(
+        &root,
+        "2026-2027/winter\nlist-subjects\nsemester 2026-2027/summer\nlist-subjects\nexit\n",
+    );
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
     let out = String::from_utf8_lossy(&first.stdout);
-    assert!(out.contains("IZP Intro") && out.contains("IFJ Languages"), "{out}");
+    assert!(
+        out.contains("IZP Intro") && out.contains("IFJ Languages"),
+        "{out}"
+    );
     assert!(out.find("IZP Intro") < out.find("IFJ Languages"), "{out}");
     let preference = root.0.join(".fit-progress-tracker.toml");
-    assert!(fs::read_to_string(&preference).unwrap().contains("2026-2027/summer"));
-    assert!(!fs::read_to_string(winter.join("IZP.toml")).unwrap().contains("last_semester"));
+    assert!(
+        fs::read_to_string(&preference)
+            .unwrap()
+            .contains("2026-2027/summer")
+    );
+    assert!(
+        !fs::read_to_string(winter.join("IZP.toml"))
+            .unwrap()
+            .contains("last_semester")
+    );
     let second = shell(&root, "\nlist-subjects\nexit\n");
     assert!(second.status.success());
     let out = String::from_utf8_lossy(&second.stdout);
-    assert!(out.contains("2026-2027/summer") && out.contains("IFJ Languages") && !out.contains("IZP Intro"), "{out}");
+    assert!(
+        out.contains("2026-2027/summer")
+            && out.contains("IFJ Languages")
+            && !out.contains("IZP Intro"),
+        "{out}"
+    );
     let fallback = cli(&root, &["list-subjects"]);
     assert!(String::from_utf8_lossy(&fallback.stdout).contains("IFJ Languages"));
     let explicit = cli(&root, &["list-subjects", "--semester", "2026-2027/winter"]);
@@ -78,19 +121,31 @@ fn shell_semester_switch_and_listing_survive_restart_without_subject_preference(
 fn shell_semester_rejects_malformed_preference_and_invalid_selection() {
     let root = Workspace::new();
     let empty = shell(&root, "bad\n2026-2027/winter\nexit\n");
-    assert!(empty.status.success(), "{}", String::from_utf8_lossy(&empty.stderr));
+    assert!(
+        empty.status.success(),
+        "{}",
+        String::from_utf8_lossy(&empty.stderr)
+    );
     let pref = root.0.join(".fit-progress-tracker.toml");
     let original = fs::read(&pref).unwrap();
     let bad = "last_semester = '2026-2028/winter'\n";
     fs::write(&pref, bad).unwrap();
     let result = shell(&root, "exit\n");
     let error = String::from_utf8_lossy(&result.stderr);
-    assert!(!result.status.success() && error.contains(".fit-progress-tracker.toml") && error.contains("last_semester"), "{error}");
+    assert!(
+        !result.status.success()
+            && error.contains(".fit-progress-tracker.toml")
+            && error.contains("last_semester"),
+        "{error}"
+    );
     assert_eq!(fs::read(&pref).unwrap(), bad.as_bytes());
     fs::write(&pref, "last_semester = [\n").unwrap();
     let result = shell(&root, "exit\n");
     let error = String::from_utf8_lossy(&result.stderr);
-    assert!(!result.status.success() && error.contains("line") && error.contains("column"), "{error}");
+    assert!(
+        !result.status.success() && error.contains("line") && error.contains("column"),
+        "{error}"
+    );
     fs::write(&pref, original).unwrap();
 }
 

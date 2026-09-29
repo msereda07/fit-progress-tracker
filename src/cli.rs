@@ -1,9 +1,9 @@
 use crate::storage::{discovery, manifest, workspace};
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; add-section --semester YEAR/TERM --subject CODE --title TITLE; list-sections --semester YEAR/TERM --subject CODE; add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE; register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE; list-items --semester YEAR/TERM --subject CODE; rate --semester YEAR/TERM --subject CODE --item ID --rating 1..10; done --semester YEAR/TERM --subject CODE --item ID. Optional global --root PATH (default: cwd).";
+const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; add-section --semester YEAR/TERM --subject CODE --title TITLE; list-sections --semester YEAR/TERM --subject CODE; add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE; register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE; list-items --semester YEAR/TERM --subject CODE; rate --semester YEAR/TERM --subject CODE --item ID --rating 1..10; done --semester YEAR/TERM --subject CODE --item ID; semester YEAR/TERM (shell); exit (shell). Optional global --root PATH (default: cwd). Without a subcommand enters shell; one-shot commands use saved semester when --semester is omitted, explicit --semester wins.";
 
 fn flags(args: &[String]) -> Result<std::collections::HashMap<&str, &str>, String> {
     let mut options = std::collections::HashMap::new();
@@ -91,12 +91,106 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
         std::env::current_dir().map_err(|e| e.to_string())?
     };
     workspace::safe_path(&root)?;
+    if args.is_empty() {
+        return shell(&root);
+    }
+    dispatch(&root, &args, None)
+}
+
+fn prompt(label: &str) -> Result<Option<String>, String> {
+    print!("{label}: ");
+    io::stdout().flush().map_err(|e| e.to_string())?;
+    let mut line = String::new();
+    if io::stdin()
+        .read_line(&mut line)
+        .map_err(|e| e.to_string())?
+        == 0
+    {
+        return Ok(None);
+    }
+    Ok(Some(line.trim().to_owned()))
+}
+
+fn shell(root: &Path) -> Result<(), String> {
+    println!("Available semesters:");
+    dispatch(root, &["list-semesters".into()], None)?;
+    let saved = workspace::last_semester(root)?;
+    let mut active = loop {
+        let label = match &saved {
+            Some(s) => format!("Semester [{s}] (Enter to confirm)"),
+            None => "Semester YEAR/TERM".to_owned(),
+        };
+        let Some(input) = prompt(&label)? else {
+            return Ok(());
+        };
+        let selected = if input.is_empty() {
+            saved.as_deref().unwrap_or("")
+        } else {
+            &input
+        };
+        match workspace::save_semester(root, selected) {
+            Ok(()) => break selected.to_owned(),
+            Err(e) => eprintln!("{e}"),
+        }
+    };
+    println!("Active semester: {active}. Type --help for commands.");
+    while let Some(line) = prompt("fit")? {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "exit" {
+            break;
+        }
+        if let Some(input) = line.strip_prefix("semester ") {
+            match workspace::save_semester(root, input.trim()) {
+                Ok(()) => {
+                    active = input.trim().to_owned();
+                    println!("Active semester: {active}");
+                }
+                Err(e) => eprintln!("{e}"),
+            }
+            continue;
+        }
+        let args = line
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        if let Err(e) = dispatch(root, &args, Some(&active)) {
+            eprintln!("{e}");
+        }
+    }
+    Ok(())
+}
+
+fn dispatch(root: &Path, args: &[String], active: Option<&str>) -> Result<(), String> {
     let command = args.first().map(String::as_str).unwrap_or("--help");
     if command == "--help" || args.get(1).is_some_and(|s| s == "--help") {
         println!("{HELP}");
         return Ok(());
     }
-    let options = flags(&args[1..])?;
+    let mut resolved = args.to_vec();
+    let options = flags(&resolved[1..])?;
+    if !matches!(command, "list-semesters") && !options.contains_key("--semester") {
+        // Explicit flags bypass malformed saved preference; defaults use only validated state.
+        let fallback = if let Some(active) = active {
+            Some(active.to_owned())
+        } else {
+            workspace::last_semester(root)?
+        };
+        if let Some(fallback) = fallback {
+            resolved.extend(["--semester".to_owned(), fallback]);
+        }
+    }
+    let options = flags(&resolved[1..])?;
+    execute(root, command, &options)
+}
+
+fn execute(
+    root: &Path,
+    command: &str,
+    options: &std::collections::HashMap<&str, &str>,
+) -> Result<(), String> {
     match command {
         "create-subject" => {
             allowed(&options, &["--semester", "--code", "--title"])?;

@@ -1,5 +1,54 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use toml_edit::{DocumentMut, value};
+
+const PREFERENCE: &str = ".fit-progress-tracker.toml";
+
+pub fn last_semester(root: &Path) -> Result<Option<String>, String> {
+    let path = root.join(PREFERENCE);
+    safe_path(&path)?;
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    let doc: DocumentMut = text
+        .parse()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let selected = doc
+        .get("last_semester")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| format!("{}: last_semester must be YEAR/TERM", path.display()))?;
+    semester_parts(selected).map_err(|e| format!("{}: last_semester: {e}", path.display()))?;
+    Ok(Some(selected.to_owned()))
+}
+
+pub fn save_semester(root: &Path, selected: &str) -> Result<(), String> {
+    semester_parts(selected)?;
+    safe_path(root)?;
+    let path = root.join(PREFERENCE);
+    let old = match fs::read(&path) {
+        Ok(bytes) => Some(bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    // Validate the previous preference before updating it; never overwrite malformed state.
+    if old.is_some() {
+        last_semester(root)?;
+    }
+    let mut doc = match &old {
+        Some(bytes) => std::str::from_utf8(bytes)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .parse::<DocumentMut>()
+            .map_err(|e| format!("{}: {e}", path.display()))?,
+        None => DocumentMut::new(),
+    };
+    doc["last_semester"] = value(selected);
+    match old {
+        Some(bytes) => super::manifest::replace_checked(&path, &bytes, &doc),
+        None => super::manifest::publish_new(&path, &doc),
+    }
+}
 
 pub fn semester_parts(semester: &str) -> Result<(&str, &str), String> {
     let (year, term) = semester
