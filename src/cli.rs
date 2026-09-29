@@ -1,8 +1,9 @@
 use crate::storage::{manifest, workspace};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; list-sections --semester YEAR/TERM --subject CODE; list-items --semester YEAR/TERM --subject CODE. Optional global --root PATH (default: cwd).";
+const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; add-section --semester YEAR/TERM --subject CODE --title TITLE; list-sections --semester YEAR/TERM --subject CODE; add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE; list-items --semester YEAR/TERM --subject CODE. Optional global --root PATH (default: cwd).";
 
 fn flags(args: &[String]) -> Result<std::collections::HashMap<&str, &str>, String> {
     let mut options = std::collections::HashMap::new();
@@ -56,6 +57,25 @@ fn subject_manifests(dir: &Path) -> Result<Vec<PathBuf>, String> {
     }
     found.sort();
     Ok(found)
+}
+
+fn selected_manifest(
+    root: &Path,
+    options: &std::collections::HashMap<&str, &str>,
+) -> Result<PathBuf, String> {
+    let dir = semester(root, options.get("--semester").ok_or("missing --semester")?)?;
+    let code = options.get("--subject").ok_or("missing --subject")?;
+    workspace::code(code)?;
+    let mut selected = None;
+    for path in subject_manifests(&dir)? {
+        let (doc, _) = manifest::load(&path)?;
+        if doc.get("code").and_then(|v| v.as_str()) == Some(code) {
+            if selected.replace(path).is_some() {
+                return Err(format!("duplicate subject code: {code}"));
+            }
+        }
+    }
+    selected.ok_or_else(|| format!("subject not found: {code}"))
 }
 
 pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
@@ -151,14 +171,101 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
                 println!("{code} {title}");
             }
         }
-        "list-items" | "list-sections" => {
-            allowed(&options, &["--semester", "--subject"])?;
-            semester(
-                &root,
-                options.get("--semester").ok_or("missing --semester")?,
-            )?;
-            workspace::code(options.get("--subject").ok_or("missing --subject")?)?;
-            return Err(format!("{command} is not implemented yet"));
+        "add-section" | "add" | "list-items" | "list-sections" => {
+            let names: &[&str] = match command {
+                "add-section" => &["--semester", "--subject", "--title"],
+                "add" => &["--semester", "--subject", "--title", "--section", "--kind"],
+                _ => &["--semester", "--subject"],
+            };
+            allowed(&options, names)?;
+            let path = selected_manifest(&root, &options)?;
+            let (mut doc, original) = manifest::load(&path)?;
+            match command {
+                "add-section" => {
+                    let title = options.get("--title").ok_or("missing --title")?;
+                    let id = manifest::add_section(&mut doc, title)?;
+                    manifest::replace_checked(&path, &original, &doc)?;
+                    println!("{id}");
+                }
+                "list-sections" => {
+                    for entry in manifest::entries(&doc, "sections")?.iter() {
+                        println!(
+                            "{} {}",
+                            manifest::field(entry, "id")?,
+                            manifest::field(entry, "title")?
+                        );
+                    }
+                }
+                "add" => {
+                    let section = options.get("--section").ok_or("missing --section")?;
+                    let kind = options.get("--kind").ok_or("missing --kind")?;
+                    if !matches!(*kind, "note" | "task") {
+                        return Err("--kind must be note or task".into());
+                    }
+                    let title = options.get("--title").ok_or("missing --title")?;
+                    let filename = if *kind == "note" {
+                        Some(format!(
+                            "{}.md",
+                            workspace::slug(title)?.to_ascii_lowercase()
+                        ))
+                    } else {
+                        None
+                    };
+                    let id =
+                        manifest::add_item(&mut doc, section, kind, title, filename.as_deref())?;
+                    let note = filename
+                        .as_ref()
+                        .map(|name| path.parent().unwrap().join(name));
+                    let initial = format!("# {title}\n");
+                    if let Some(note) = &note {
+                        workspace::safe_path(note)?;
+                        let mut file = OpenOptions::new()
+                            .write(true)
+                            .create_new(true)
+                            .open(note)
+                            .map_err(|e| format!("{}: {e}", note.display()))?;
+                        if let Err(e) = file
+                            .write_all(initial.as_bytes())
+                            .and_then(|_| file.sync_all())
+                        {
+                            if fs::read(note).is_ok_and(|bytes| bytes == initial.as_bytes()) {
+                                let _ = fs::remove_file(note);
+                            }
+                            return Err(format!("{}: {e}", note.display()));
+                        }
+                    }
+                    if let Err(e) = manifest::replace_checked(&path, &original, &doc) {
+                        if let Some(note) = &note {
+                            if fs::read(note).is_ok_and(|bytes| bytes == initial.as_bytes()) {
+                                if fs::remove_file(note).is_err() {
+                                    return Err(format!("{e}; recover note at {}", note.display()));
+                                }
+                            } else {
+                                return Err(format!("{e}; recover note at {}", note.display()));
+                            }
+                        }
+                        return Err(e);
+                    }
+                    println!("{id}");
+                }
+                "list-items" => {
+                    for entry in manifest::entries(&doc, "items")?.iter() {
+                        let status = if entry.get("path").is_some() {
+                            "TRACKED"
+                        } else {
+                            "FILELESS"
+                        };
+                        println!(
+                            "{} {} {} {} {status}",
+                            manifest::field(entry, "id")?,
+                            manifest::field(entry, "section")?,
+                            manifest::field(entry, "kind")?,
+                            manifest::field(entry, "title")?
+                        );
+                    }
+                }
+                _ => unreachable!(),
+            }
         }
         _ => return Err(format!("unknown command: {command}\n{HELP}")),
     }
