@@ -329,6 +329,34 @@ fn lists_both_terms_and_uses_current_directory_by_default() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn unrelated_root_symlinks_do_not_block_semester_listing_or_shell() {
+    use std::os::unix::fs::symlink;
+    let root = Workspace::new();
+    manual_subject(&root);
+    symlink("2026-2027", root.0.join("latest")).unwrap();
+    symlink("2026-2027", root.0.join("2027-2028")).unwrap();
+    symlink("winter", root.0.join("2026-2027/summer")).unwrap();
+    let listed = cli(&root, &["list-semesters"]);
+    assert!(
+        listed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&listed.stdout).trim(),
+        "2026-2027/winter"
+    );
+    let session = shell(&root, "2026-2027/winter\nlist-subjects\nexit\n");
+    assert!(
+        session.status.success(),
+        "{}",
+        String::from_utf8_lossy(&session.stderr)
+    );
+    assert!(String::from_utf8_lossy(&session.stdout).contains("IZP Intro"));
+}
+
 #[test]
 fn rejects_invalid_paths_and_duplicate_codes_without_touching_existing_files() {
     let root = Workspace::new();

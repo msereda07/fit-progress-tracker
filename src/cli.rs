@@ -324,17 +324,19 @@ fn execute(
             if root.exists() {
                 for year in fs::read_dir(&root).map_err(|e| e.to_string())? {
                     let year = year.map_err(|e| e.to_string())?;
-                    workspace::safe_path(&year.path())?;
-                    if !year.file_type().map_err(|e| e.to_string())?.is_dir() {
+                    let year_name = year.file_name();
+                    let label = format!("{}/winter", year_name.to_string_lossy());
+                    if workspace::semester_parts(&label).is_err()
+                        || !year.file_type().map_err(|e| e.to_string())?.is_dir()
+                    {
                         continue;
                     }
+                    workspace::safe_path(&year.path())?;
                     for term in ["winter", "summer"] {
-                        let label = format!("{}/{term}", year.file_name().to_string_lossy());
-                        if workspace::semester_parts(&label).is_ok()
-                            && year.path().join(term).is_dir()
-                        {
-                            workspace::safe_path(&year.path().join(term))?;
-                            println!("{label}");
+                        let path = year.path().join(term);
+                        if fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir()) {
+                            workspace::safe_path(&path)?;
+                            println!("{}/{term}", year_name.to_string_lossy());
                         }
                     }
                 }
