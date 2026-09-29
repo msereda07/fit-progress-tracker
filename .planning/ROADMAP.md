@@ -16,7 +16,7 @@
 ## Phase Details
 
 ### Phase 1: Local subjects and study commands
-**Goal:** A student can use the CLI to create a semester/subject folder, add personal material, and keep ratings and completion in a subject-local TOML manifest.
+**Goal:** As a FIT student, I want to use the CLI to create semester/subject folders, add personal study items, and keep ratings and completion in subject-local TOML manifests, so that my study work survives restarts.
 **Mode:** mvp
 **Requirements:** DATA-01, DATA-03, PROG-01, PROG-02, CLI-01
 **UI hint:** no
