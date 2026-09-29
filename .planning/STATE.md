@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-last_updated: "2026-09-29T15:14:08.233Z"
+status: planning
+last_updated: "2026-09-29T17:28:44.976Z"
 progress:
   total_phases: 6
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 4
-  completed_plans: 1
-  percent: 0
+  completed_plans: 4
+  percent: 17
 ---
 
 # Project State
@@ -19,14 +19,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-29)
 
 **Core value:** I can see what I still need to study in each subject and how much complexity-weighted, rated work I have completed without losing my notes on refresh.
-**Current focus:** Phase 1 — Local subjects and study commands
+**Current focus:** Phase 2 — weighted progress and subtasks
 
 ## Position
 
 - **Milestone:** v1
-- **Phase:** 1 of 6 (pending planning)
+- **Phase:** 2 of 6 (weighted progress and subtasks)
 - **Plans:** 0 created
-- **Status:** Executing Phase 1
+- **Status:** Ready to plan
 
 ## Decisions
 

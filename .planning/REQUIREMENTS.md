@@ -7,10 +7,10 @@
 
 ### Subject storage
 
-- [ ] **DATA-01**: Student can keep each imported subject in a chosen semester folder with one human-editable TOML `<CODE>.toml` manifest beside the course files.
+- [x] **DATA-01**: Student can keep each imported subject in a chosen semester folder with one human-editable TOML `<CODE>.toml` manifest beside the course files.
 - [ ] **DATA-02**: Student can see imported items associated with stable source IDs/URLs and relative local paths, even if upstream names or sections change.
-- [ ] **DATA-03**: Student can add local Markdown notes and manually created study items to a subject without an external source.
-- [ ] **DATA-04**: Student can add subtasks to an item; rated subtasks replace the parent as progress contributors, and the parent is done when all subtasks are done.
+- [x] **DATA-03**: Student can add local Markdown notes and manually created study items to a subject without an external source.
+- [ ] **DATA-04**: Student can add, rate, and complete subtasks; rated subtasks replace the parent as progress contributors, and the parent is done when all subtasks are done.
 
 ### Saved Moodle import and refresh
 
@@ -33,11 +33,11 @@
 
 ### Progress and CLI
 
-- [ ] **PROG-01**: Student can assign or change a 1–10 complexity rating on any study item or subtask.
-- [ ] **PROG-02**: Student can toggle done/not-done on items or subtasks through the CLI.
+- [x] **PROG-01**: Student can assign or change a 1–10 complexity rating on a study item through the CLI.
+- [x] **PROG-02**: Student can toggle done/not-done on a study item through the CLI.
 - [ ] **PROG-03**: Student can see each subject's completed rated weight divided by total rated weight, with the unrated-item count alongside the progress bar.
 - [ ] **PROG-04**: Student sees an explicit 'not rated' state rather than a percentage when a subject has no rated progress contributors.
-- [ ] **CLI-01**: Student can use CLI commands to create and list local semesters, subjects, sections and items, add manual content, rate items, and mark them done.
+- [x] **CLI-01**: Student can use CLI commands to create and list local semesters, subjects, sections and items, add manual content, rate items, and mark them done.
 
 ## v2 Requirements
 
@@ -61,9 +61,9 @@ Each v1 requirement maps to exactly one phase.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| DATA-01 | Phase 1 | Pending |
+| DATA-01 | Phase 1 | Complete |
 | DATA-02 | Phase 3 | Pending |
-| DATA-03 | Phase 1 | Pending |
+| DATA-03 | Phase 1 | Complete |
 | DATA-04 | Phase 2 | Pending |
 | MOOD-01 | Phase 3 | Pending |
 | MOOD-02 | Phase 3 | Pending |
@@ -75,11 +75,11 @@ Each v1 requirement maps to exactly one phase.
 | WEB-01 | Phase 5 | Pending |
 | WEB-02 | Phase 5 | Pending |
 | WEB-03 | Phase 5 | Pending |
-| PROG-01 | Phase 1 | Pending |
-| PROG-02 | Phase 1 | Pending |
+| PROG-01 | Phase 1 | Complete |
+| PROG-02 | Phase 1 | Complete |
 | PROG-03 | Phase 2 | Pending |
 | PROG-04 | Phase 2 | Pending |
-| CLI-01 | Phase 1 | Pending |
+| CLI-01 | Phase 1 | Complete |
 
 **Coverage:**
 - v1 requirements: 19 total
@@ -88,4 +88,4 @@ Each v1 requirement maps to exactly one phase.
 
 ---
 *Requirements defined: 2026-09-29*
-*Last updated: 2026-09-29 after Phase 1 discussion*
+*Last updated: 2026-09-29 after Phase 1 verification*

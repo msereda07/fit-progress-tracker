@@ -6,7 +6,7 @@
 
 ## Phases
 
-- [ ] **Phase 1: Local subjects and study commands** — A usable local CLI can create, browse, rate and complete subject items.
+- [x] **Phase 1: Local subjects and study commands** — A usable local CLI can create, browse, rate and complete subject items. (completed 2026-09-29)
 - [ ] **Phase 2: Weighted progress and subtasks** — The CLI shows meaningful subject progress with unrated coverage.
 - [ ] **Phase 3: Saved Moodle course import** — The supplied HTML becomes sections, Markdown and reachable attachments.
 - [ ] **Phase 4: Safe re-import** — Repeated import preserves local work and identifies upstream changes/removals.

@@ -1,23 +1,24 @@
 ---
 phase: 01-local-subjects-and-study-commands
-verified: 2026-09-29T16:32:49Z
-status: human_needed
+verified: 2026-09-29T17:26:24Z
+status: passed
 score: 19/19 must-haves verified
 overrides_applied: 0
-human_verification:
-  - test: "Use the CLI in a disposable workspace to create an IZP subject, add a section and note/task, rate and complete an item, then restart and list it."
-    expected: "The folder and Markdown note exist; after restart the same item ID, rating, completion and note content remain visible."
-    why_human: "MVP user-flow acceptance and terminal prompt usability require a student's hands-on confirmation, beyond automated process tests."
-  - test: "Hand-edit the subject TOML and a Markdown note between shell commands, then list, rate and toggle the item."
-    expected: "Edits appear on the next command; hand-added fields/comments and the note survive; malformed TOML reports its location without being rewritten."
-    why_human: "Confirm real editor workflow and error-message clarity in the student's environment."
+re_verification:
+  previous_status: human_needed
+  previous_score: 19/19
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 1: Local subjects and study commands — Verification
 
 **Phase goal:** As a FIT student, I want to use the CLI to create semester/subject folders, add personal study items, and keep ratings and completion in subject-local TOML manifests, so that my study work survives restarts.
-**Status:** human_needed — automated checks support the scoped user story; hands-on MVP flow remains to be accepted.
-**Re-verification:** No previous VERIFICATION.md existed.
+**Status:** passed — automated checks and both student-approved hands-on MVP checks support the scoped user story.
+**Re-verification:** Yes — prior `human_needed` report had 19/19 verified; both pending UAT checks have now passed. No implementation gap was closed or overridden in this rerun.
+
+Previously recorded `cli.rs` and `local_cli.rs` line ranges below are historical references from before commit `37bcfca`; the help fix inserted 21 lines in `cli.rs` and 20 lines in `local_cli.rs`. Explicitly updated re-verification references use current lines. The underlying command/storage paths were rechecked in the current source.
 
 ## User Flow Coverage
 
@@ -27,7 +28,7 @@ human_verification:
 | Create subject and section | Nested `YEAR/TERM/CODE-title/CODE.toml`; list by code | `src/cli.rs:289-363,377-390`, `src/storage/manifest.rs:10-17,120-134`; `tests/local_cli.rs:265-298,679-697` | VERIFIED |
 | Add personal material | Note is a real Markdown file; task is fileless; selected pre-existing files require registration | `src/cli.rs:392-477`, `src/storage/discovery.rs:8-95`; `tests/local_cli.rs:679-903` | VERIFIED |
 | Rate and complete | 1–10 CLI rating, item completion toggle, visible on listing | `src/cli.rs:478-514`, `src/storage/manifest.rs:44-99`; `tests/local_cli.rs:949-1033` | VERIFIED |
-| Restart / keep study work | Each process and shell command rereads authoritative TOML; note bytes and hand edits retained | `src/cli.rs:130-161,374-376`, `src/storage/manifest.rs:19-42,228-245`; `tests/local_cli.rs:209-263,679-775,993-1033`, `tests/manifest_roundtrip.rs:27-73` | VERIFIED; human walkthrough pending |
+| Restart / keep study work | Each process and shell command rereads authoritative TOML; note bytes and hand edits retained | `src/cli.rs:151-163,395-396`, `src/storage/manifest.rs:19-42,228-245`; `tests/local_cli.rs:229-283,699-794,1013-1053`, `tests/manifest_roundtrip.rs:27-73`; `01-HUMAN-UAT.md:15-28` | VERIFIED; student walkthrough passed |
 
 ## Goal Achievement — Observable Truths
 
@@ -37,7 +38,7 @@ The three ROADMAP success criteria are included independently; plan truths add d
 | --- | --- | --- | --- |
 | 1 | ROADMAP SC1: create the example `IZP.toml` and note, then list subject/items | VERIFIED | `cli.rs:289-390,392-495`; `local_cli.rs:265-298,679-775` exercises separate create/add/list commands and checks actual note bytes. |
 | 2 | ROADMAP SC2: add manual item, rate 1–10, mark done and see after restart | VERIFIED | `cli.rs:392-514`; `local_cli.rs:949-1033`; independently launched CLI processes read persisted TOML. |
-| 3 | ROADMAP SC3: CLI help documents local create/list/add/rate/done | VERIFIED | `cli.rs:6,260-265`; ran `target/debug/fit-progress-tracker --help`, successful with all commands. |
+| 3 | ROADMAP SC3: CLI help documents local create/list/add/rate/done | VERIFIED | `cli.rs:6-27,281-285` prints readable command list for `help` and `--help`; `local_cli.rs:209-227` verifies matching formatted output; reran `target/debug/fit-progress-tracker --help` successfully. |
 | 4 | D-01: `--root` or cwd | VERIFIED | `cli.rs:164-176`; `local_cli.rs:300-330`. |
 | 5 | D-02: nested year/term, winter and summer | VERIFIED | `workspace.rs:53-70`, `cli.rs:91-96,322-343`; `local_cli.rs:300-330`. |
 | 6 | D-03: code-title folder and `<CODE>.toml` | VERIFIED | `cli.rs:309-320`; exact example asserted `local_cli.rs:265-298`. |
@@ -55,7 +56,7 @@ The three ROADMAP success criteria are included independently; plan truths add d
 | 18 | D-09: remember semester in workspace preference, not subject TOML | VERIFIED | `workspace.rs:5-50`, `cli.rs:200-219,228-235`; `local_cli.rs:94-117`. |
 | 19 | D-10: shell prompts missing add/rate/done fields, one-shot accepts complete flags | VERIFIED | `cli.rs:44-66,245-253,260-280`; `local_cli.rs:153-207`. |
 
-**Score: 19/19 verified in code/tests; user-flow acceptance remains human-needed.** No failed must-have was overridden.
+**Score: 19/19 verified in code/tests; 2/2 hands-on UAT checks approved by the student (`01-HUMAN-UAT.md:11-34`).** No failed must-have was overridden.
 
 ## Required Artifacts, Links and Data Flow
 
@@ -65,7 +66,7 @@ The three ROADMAP success criteria are included independently; plan truths add d
 | `src/storage/manifest.rs` | Yes: parse, validate, field edits, publish/checked replace | Called by `cli.rs:130-142,319,375-380,407-513`; bytes from real `<CODE>.toml`, not a fixture in production | VERIFIED |
 | `src/storage/discovery.rs` | Yes: recursive actual-file scan and missing/fileless classification | `cli.rs:458,479` consumes filesystem results, prints `TRACKED`/`MISSING`/`UNTRACKED` (`cli.rs:480-495`) | VERIFIED |
 | `src/storage/workspace.rs` | Yes: validated semester preference and path rules | `cli.rs:91-95,200-235,329-339`; preference reread from workspace TOML | VERIFIED |
-| `tests/local_cli.rs`, `tests/manifest_roundtrip.rs` | Yes: 22 process and 4 persistence tests actually executed | Cargo integration targets exercise production binary/library | VERIFIED |
+| `tests/local_cli.rs`, `tests/manifest_roundtrip.rs` | Yes: 23 process and 4 persistence tests actually executed | Cargo integration targets exercise production binary/library | VERIFIED |
 | `src/legacy_tui_main.rs` | Exists, archived original TUI source as intended | Deliberately outside compilation, not a runtime feature; no missing link | VERIFIED for archival purpose |
 
 The SDK artifact check passed 12/12 plan artifact declarations. Its key-link check reported 0/7 because it searched for literal target paths (`storage/manifest.rs`, etc.) rather than Rust module calls; manual trace above verifies all seven actual links: main→CLI, CLI→manifest (create/list, add/register, rate/done, shell), CLI→discovery, CLI→workspace. The shell stores only root/semester, not cached manifest documents. No hardcoded empty props or static data feed the CLI listings.
@@ -86,8 +87,8 @@ All five Phase 1 requirement IDs appear in plans; none is orphaned. Literal impo
 
 | Check | Observed result | Status |
 | --- | --- | --- |
-| `cargo test --all-targets` | Exit 0; 22/22 CLI integration and 4/4 TOML roundtrip tests pass; 0 unit tests. 27 warnings originate in legacy `src/logic` / `src/models`, not this CLI path. | PASS |
-| `target/debug/fit-progress-tracker --help` | Exit 0; all local commands, root, shell and one-shot usage printed. | PASS |
+| `cargo test --all-targets` (re-verification) | Exit 0; 23/23 CLI integration and 4/4 TOML roundtrip tests pass; 0 unit tests. 27 warnings originate in legacy `src/logic` / `src/models`, not this CLI path. | PASS |
+| `target/debug/fit-progress-tracker --help` (re-verification) | Exit 0; formatted multiline list includes local commands, root, shell and one-shot usage. `help`/`--help` parity is covered by `local_cli.rs:209-227`; fix present in commit `37bcfca` (`cli.rs:6-27,281-285`). | PASS |
 | CR-02, commit `32da9bf` | `cli.rs:98-142` selects filename matching folder code and checks document code; `local_cli.rs:511-592` tests unrelated/malformed TOML, absent manifest and mismatches. Commit exists in git history. | VERIFIED |
 | WR-01, commit `d6d49b8` | `cli.rs:325-340` filters year and directory types before safe-path validation; `local_cli.rs:332-358` tests unrelated and candidate symlinks during list/shell. | VERIFIED |
 | WR-02, commit `9db66af` | `cli.rs:458-467` excludes only selected manifest path; `local_cli.rs:830-881` registers nested `extras/IZP.toml`, rejects root manifest. | VERIFIED |
@@ -99,28 +100,32 @@ All five Phase 1 requirement IDs appear in plans; none is orphaned. Literal impo
 
 - CR-01 remains real: `manifest.rs:228-245` compares then renames, so a second uncooperative writer could race between comparison and replacement. The plans and `01-RESEARCH.md:168-172,265-269` explicitly accept a single-writer Phase 1 boundary. The checked conflict test (`manifest_roundtrip.rs:40-54`) proves detection of changes *before* the final comparison, not concurrent compare/rename safety. This is a documented limitation, not a claim of concurrent editor support or a Phase 1 blocker under the scoped acceptance. Revisit if such support becomes a requirement.
 - One potentially misleading test: `local_cli.rs:993-1033` exercises separate processes and edits between them; it does not establish crash/power-loss durability or a concurrent writer guarantee. Directory sync is attempted in `manifest.rs:241-245`; no crash injection test exists. Power-loss and multiprocess behavior are outside the stated Phase 1 acceptance.
-- Error-path coverage exists for malformed TOML, missing item, snapshot conflict and failed path (`local_cli.rs:1035-1059`, `manifest_roundtrip.rs:40-85`), but real editor/terminal clarity still needs human judgement.
+- Error-path coverage exists for malformed TOML, missing item, snapshot conflict and failed path (`local_cli.rs:1035-1059` in the original report; `manifest_roundtrip.rs:40-85`); real editor/terminal clarity was subsequently approved by the student in `01-HUMAN-UAT.md`.
 - Phase-modified CLI/storage/test files have no `TBD`, `FIXME`, `XXX`, placeholder or empty-handler markers. Pre-existing unrelated compiler warnings were not treated as Phase 1 debt. No in-scope blocker or orphaned runtime artifact found.
 - `.planning/ROADMAP.md`, `.planning/STATE.md`, `Cargo.toml`, TUI source and examples were already dirty at verification start; none was edited here. The requested verification report may be ignored by the repository's Markdown ignore rule; it is present on disk and intentionally not committed.
 
-## Human Verification Required
+## Human Verification — Approved
+
+**Student confirmation:** `01-HUMAN-UAT.md:11-34` records 2 total, 2 passed, 0 issues, 0 pending, 0 skipped and 0 blocked, after the help-format feedback was fixed in commit `37bcfca`. This is user-supplied hands-on acceptance, not a claim that automated tests reproduced the editor experience.
 
 ### 1. Complete the student CLI flow
 
 **Test:** In a disposable root, create `2026-2027/winter/IZP-Introduction-to-Programming`, add a section, add a note and a task, rate an item and run `done`; exit, reopen, list subject/items and inspect the Markdown file.
 **Expected:** The exact folder/manifest and note exist, the item remains rated and done after restart, and help/prompts are understandable.
 **Why human:** MVP user-story walkthrough and interactive usability cannot be established by process tests alone.
+**Result:** PASSED — student confirmed the full CLI create/add/rate/done/restart walkthrough and the reformatted help/prompts (`01-HUMAN-UAT.md:11-17`).
 
 ### 2. Use a real text editor between shell commands
 
 **Test:** While the shell is open, hand-edit `<CODE>.toml` to add an unknown field/comment and edit the Markdown note; list/rate/done again. Optionally introduce malformed TOML and repair it.
 **Expected:** New edits appear on the next command; comment/field/note content stays; malformed input identifies file and location without destroying work, and the shell permits retry.
 **Why human:** Verifies actual editor interaction and diagnostic clarity in the student's environment.
+**Result:** PASSED — student confirmed real editor changes between shell commands, including preservation and malformed-TOML recovery (`01-HUMAN-UAT.md:19-21`).
 
 ## Gaps Summary
 
-No Phase 1 scoped implementation gaps identified. Request the two hands-on checks before treating this MVP user story as accepted. CR-01 is disclosed, not silently treated as solved.
+No Phase 1 scoped implementation gaps remain. The student approved both hands-on checks, and the help-feedback fix is present and regression-tested. CR-01 remains a documented **single-writer limitation**, not a solved concurrency guarantee: the final byte comparison and rename in `manifest.rs:238-241` can race with an uncooperative second writer (`01-REVIEW-FIX.md:54-56`).
 
 ---
 
-_Verified: 2026-09-29T16:32:49Z — gsd-verifier; no commit made._
+_Re-verified: 2026-09-29T17:26:24Z — gsd-verifier; no commit made._

@@ -12,17 +12,17 @@ I can see what I still need to study in each subject and how much complexity-wei
 
 ### Validated
 
-(None yet — existing Rust code is an incomplete scaffold, not a delivered workflow.)
+- ✓ Create and browse local semester/subject folders, add notes and fileless items, rate and complete items via CLI, and persist human-editable `<CODE>.toml` — Phase 1, verified by tests and student UAT.
 
 ### Active
 
 - [ ] Import saved Moodle HTML and live Moodle courses for a user-selected working semester, preferring VUTIS API where it actually supports Moodle access and falling back to interactive login.
 - [ ] Mirror Moodle sections in local subject folders, convert useful HTML pages into Markdown, and download linked course attachments.
 - [ ] Import public FIT course pages into a subject as Markdown with source URLs; download same-site files with configurable crawl depth and retain external links.
-- [ ] Persist stable source identities, local paths, manual items, ratings, completion, and optional subtasks in one TOML `<CODE>.toml` manifest per subject.
-- [ ] Rate items 1–10, complete items or subtasks, and show complexity-weighted subject progress over rated work only; make unrated coverage visible.
+- [ ] Extend subject manifests with stable external source identities and subtasks while preserving existing manual items and progress.
+- [ ] Show complexity-weighted subject progress over rated items and subtasks only; make unrated coverage visible.
 - [ ] Re-import without overwriting edited Markdown or personal metadata; flag changed or vanished sources.
-- [ ] Provide CLI commands for import, browse, add manual notes/tasks, rate, complete, and view progress.
+- [ ] Provide CLI commands for saved/live/public imports, subtask management, and progress views.
 
 ### Out of Scope
 
@@ -77,4 +77,4 @@ This document evolves at phase transitions and milestone boundaries.
 2. Audit out-of-scope reasons and update context with real usage.
 
 ---
-*Last updated: 2026-09-29 after Phase 1 discussion*
+*Last updated: 2026-09-29 after Phase 1 verification*
