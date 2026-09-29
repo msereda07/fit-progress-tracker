@@ -462,7 +462,7 @@ fn execute(
                     {
                         return Err(format!("not a regular file: {}", file.display()));
                     }
-                    if file == path || file.file_name() == path.file_name() {
+                    if file == path {
                         return Err("cannot register subject manifest".into());
                     }
                     let id = manifest::add_item(

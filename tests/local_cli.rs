@@ -775,6 +775,59 @@ fn manual_items_require_explicit_registration_and_keep_missing_records() {
 }
 
 #[test]
+fn register_nested_file_with_manifest_name_but_not_root_manifest() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    assert!(
+        manual_command(&root, "add-section", &["--title", "Week One"])
+            .status
+            .success()
+    );
+    fs::create_dir(dir.join("extras")).unwrap();
+    fs::write(dir.join("extras/IZP.toml"), "my notes").unwrap();
+    let nested = manual_command(
+        &root,
+        "register",
+        &[
+            "--section",
+            "week-one",
+            "--path",
+            "extras/IZP.toml",
+            "--title",
+            "Notes",
+        ],
+    );
+    assert!(
+        nested.status.success(),
+        "{}",
+        String::from_utf8_lossy(&nested.stderr)
+    );
+    let manifest = dir.join("IZP.toml");
+    let before = fs::read(&manifest).unwrap();
+    let root_file = manual_command(
+        &root,
+        "register",
+        &[
+            "--section",
+            "week-one",
+            "--path",
+            "IZP.toml",
+            "--title",
+            "Bad",
+        ],
+    );
+    assert!(!root_file.status.success());
+    assert!(
+        String::from_utf8_lossy(&root_file.stderr).contains("cannot register subject manifest")
+    );
+    assert_eq!(fs::read(&manifest).unwrap(), before);
+    assert!(
+        String::from_utf8_lossy(&manual_command(&root, "list-items", &[]).stdout)
+            .contains("Notes TRACKED")
+    );
+}
+
+#[test]
 fn manual_items_detect_hand_edited_missing_and_malicious_paths_without_writes() {
     let root = Workspace::new();
     let dir = manual_subject(&root);
