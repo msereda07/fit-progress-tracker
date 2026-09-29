@@ -7,7 +7,7 @@
 
 ### Subject storage
 
-- [ ] **DATA-01**: Student can keep each imported subject in a chosen semester folder with one human-editable TOML `<CODE>.meta` manifest beside the course files.
+- [ ] **DATA-01**: Student can keep each imported subject in a chosen semester folder with one human-editable TOML `<CODE>.toml` manifest beside the course files.
 - [ ] **DATA-02**: Student can see imported items associated with stable source IDs/URLs and relative local paths, even if upstream names or sections change.
 - [ ] **DATA-03**: Student can add local Markdown notes and manually created study items to a subject without an external source.
 - [ ] **DATA-04**: Student can add subtasks to an item; rated subtasks replace the parent as progress contributors, and the parent is done when all subtasks are done.
@@ -88,4 +88,4 @@ Each v1 requirement maps to exactly one phase.
 
 ---
 *Requirements defined: 2026-09-29*
-*Last updated: 2026-09-29 after roadmap creation*
+*Last updated: 2026-09-29 after Phase 1 discussion*
