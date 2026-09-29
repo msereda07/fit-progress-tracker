@@ -427,6 +427,89 @@ fn malformed_manifest_reports_location_and_preserves_bytes() {
     assert_eq!(fs::read(manifest).unwrap(), malformed);
 }
 
+#[test]
+fn unrelated_toml_is_not_a_subject_manifest() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    let manifest = dir.join("IZP.toml");
+    fs::write(
+        dir.join("settings.toml"),
+        "code = 'IZP'\ntitle = 'Imposter'\n",
+    )
+    .unwrap();
+    let list = cli(&root, &["list-subjects", "--semester", "2026-2027/winter"]);
+    assert!(list.status.success());
+    assert_eq!(String::from_utf8_lossy(&list.stdout).trim(), "IZP Intro");
+    fs::write(dir.join("settings.toml"), "not valid = [\n").unwrap();
+    let fixture = "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'one'\ndone = false\n";
+    fs::write(&manifest, fixture).unwrap();
+    for output in [
+        cli(&root, &["list-subjects", "--semester", "2026-2027/winter"]),
+        manual_command(&root, "rate", &["--item", "one", "--rating", "3"]),
+        manual_command(&root, "done", &["--item", "one"]),
+        cli(
+            &root,
+            &[
+                "create-subject",
+                "--semester",
+                "2026-2027/winter",
+                "--code",
+                "IFJ",
+                "--title",
+                "Languages",
+            ],
+        ),
+    ] {
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    assert!(
+        fs::read_to_string(&manifest)
+            .unwrap()
+            .contains("done = true")
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("settings.toml")).unwrap(),
+        "not valid = [\n"
+    );
+    fs::remove_file(&manifest).unwrap();
+    let absent = manual_command(&root, "done", &["--item", "one"]);
+    assert!(!absent.status.success());
+    assert!(String::from_utf8_lossy(&absent.stderr).contains("subject not found"));
+}
+
+#[test]
+fn real_manifest_with_mismatched_code_is_not_selected_or_overwritten() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    let manifest = dir.join("IZP.toml");
+    let wrong = "code = 'IFJ'\ntitle = 'Wrong'\n[[items]]\nid = 'one'\ndone = false\n";
+    fs::write(&manifest, wrong).unwrap();
+    for output in [
+        cli(&root, &["list-subjects", "--semester", "2026-2027/winter"]),
+        manual_command(&root, "done", &["--item", "one"]),
+        cli(
+            &root,
+            &[
+                "create-subject",
+                "--semester",
+                "2026-2027/winter",
+                "--code",
+                "OTHER",
+                "--title",
+                "Other",
+            ],
+        ),
+    ] {
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("IZP.toml: code must match IZP"));
+    }
+    assert_eq!(fs::read_to_string(manifest).unwrap(), wrong);
+}
+
 #[cfg(unix)]
 #[test]
 fn refuses_symlink_escape_for_root_descendants() {

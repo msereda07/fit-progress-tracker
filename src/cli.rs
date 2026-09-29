@@ -103,13 +103,21 @@ fn subject_manifests(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
         let entry = entry.map_err(|e| e.to_string())?;
-        workspace::safe_path(&entry.path())?;
         if !entry.file_type().map_err(|e| e.to_string())?.is_dir() {
             continue;
         }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let Some((code, _)) = name.split_once('-') else {
+            continue;
+        };
+        if workspace::code(code).is_err() {
+            continue;
+        }
+        workspace::safe_path(&entry.path())?;
         for file in fs::read_dir(entry.path()).map_err(|e| e.to_string())? {
             let file = file.map_err(|e| e.to_string())?;
-            if file.path().extension().is_some_and(|ext| ext == "toml") {
+            if file.file_name() == format!("{code}.toml").as_str() {
                 workspace::safe_path(&file.path())?;
                 found.push(file.path());
             }
@@ -117,6 +125,21 @@ fn subject_manifests(dir: &Path) -> Result<Vec<PathBuf>, String> {
     }
     found.sort();
     Ok(found)
+}
+
+fn load_subject(path: &Path) -> Result<(toml_edit::DocumentMut, Vec<u8>), String> {
+    let (doc, bytes) = manifest::load(path)?;
+    let folder = path
+        .parent()
+        .unwrap()
+        .file_name()
+        .unwrap()
+        .to_string_lossy();
+    let (code, _) = folder.split_once('-').unwrap(); // filtered by subject_manifests
+    if doc.get("code").and_then(|v| v.as_str()) != Some(code) {
+        return Err(format!("{}: code must match {code}", path.display()));
+    }
+    Ok((doc, bytes))
 }
 
 fn selected_manifest(
@@ -128,7 +151,7 @@ fn selected_manifest(
     workspace::code(code)?;
     let mut selected = None;
     for path in subject_manifests(&dir)? {
-        let (doc, _) = manifest::load(&path)?;
+        let (doc, _) = load_subject(&path)?;
         if doc.get("code").and_then(|v| v.as_str()) == Some(code) {
             if selected.replace(path).is_some() {
                 return Err(format!("duplicate subject code: {code}"));
@@ -274,7 +297,7 @@ fn execute(
             let title = options.get("--title").ok_or("missing --title")?;
             let slug = workspace::slug(title)?;
             for path in subject_manifests(&dir)? {
-                let (doc, _) = manifest::load(&path)?;
+                let (doc, _) = load_subject(&path)?;
                 if doc.get("code").and_then(|v| v.as_str()) == Some(code)
                     || path
                         .file_name()
@@ -324,7 +347,7 @@ fn execute(
                 options.get("--semester").ok_or("missing --semester")?,
             )?;
             for path in subject_manifests(&dir)? {
-                let (doc, _) = manifest::load(&path)?;
+                let (doc, _) = load_subject(&path)?;
                 let code = doc
                     .get("code")
                     .and_then(|v| v.as_str())
@@ -347,7 +370,7 @@ fn execute(
             };
             allowed(&options, names)?;
             let path = selected_manifest(&root, &options)?;
-            let (mut doc, original) = manifest::load(&path)?;
+            let (mut doc, original) = load_subject(&path)?;
             match command {
                 "add-section" => {
                     let title = options.get("--title").ok_or("missing --title")?;
