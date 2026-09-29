@@ -422,6 +422,59 @@ fn rejects_invalid_paths_and_duplicate_codes_without_touching_existing_files() {
 }
 
 #[test]
+fn repeated_title_separators_create_safe_subject_section_and_note_names() {
+    let root = Workspace::new();
+    let created = cli(
+        &root,
+        &[
+            "create-subject",
+            "--semester",
+            "2026-2027/winter",
+            "--code",
+            "IZP",
+            "--title",
+            "  Week--One__  ",
+        ],
+    );
+    assert!(
+        created.status.success(),
+        "{}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+    let dir = root.0.join("2026-2027/winter/IZP-Week-One");
+    assert!(dir.join("IZP.toml").exists());
+    let section = manual_command(&root, "add-section", &["--title", "  Week  Two-- "]);
+    assert!(section.status.success());
+    assert_eq!(String::from_utf8_lossy(&section.stdout).trim(), "week-two");
+    let note = manual_command(
+        &root,
+        "add",
+        &[
+            "--section",
+            "week-two",
+            "--kind",
+            "note",
+            "--title",
+            "  Read__ More-- ",
+        ],
+    );
+    assert!(
+        note.status.success(),
+        "{}",
+        String::from_utf8_lossy(&note.stderr)
+    );
+    assert!(dir.join("read-more.md").exists());
+    for bad in ["   --__  ", "Chapter/One", "Chapter\\One", "Chapter.One"] {
+        assert!(
+            !manual_command(&root, "add-section", &["--title", bad])
+                .status
+                .success(),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
 fn malformed_manifest_reports_location_and_preserves_bytes() {
     let root = Workspace::new();
     assert!(

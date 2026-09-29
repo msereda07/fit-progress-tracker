@@ -85,8 +85,10 @@ pub fn slug(title: &str) -> Result<String, String> {
     for ch in title.chars() {
         if ch.is_ascii_alphanumeric() {
             result.push(ch);
-        } else if matches!(ch, ' ' | '-' | '_') && !result.ends_with('-') && !result.is_empty() {
-            result.push('-');
+        } else if matches!(ch, ' ' | '-' | '_') {
+            if !result.is_empty() && !result.ends_with('-') {
+                result.push('-');
+            }
         } else {
             return Err("title contains unsafe characters".into());
         }
