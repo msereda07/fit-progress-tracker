@@ -257,13 +257,34 @@ fn existing_subject_directory_is_not_reused() {
 }
 
 fn manual_subject(root: &Workspace) -> PathBuf {
-    let output = cli(root, &["create-subject", "--semester", "2026-2027/winter", "--code", "IZP", "--title", "Intro"]);
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let output = cli(
+        root,
+        &[
+            "create-subject",
+            "--semester",
+            "2026-2027/winter",
+            "--code",
+            "IZP",
+            "--title",
+            "Intro",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     root.0.join("2026-2027/winter/IZP-Intro")
 }
 
 fn manual_command(root: &Workspace, command: &str, extra: &[&str]) -> std::process::Output {
-    let mut args = vec![command, "--semester", "2026-2027/winter", "--subject", "IZP"];
+    let mut args = vec![
+        command,
+        "--semester",
+        "2026-2027/winter",
+        "--subject",
+        "IZP",
+    ];
     args.extend_from_slice(extra);
     cli(root, &args)
 }
@@ -274,24 +295,185 @@ fn manual_items_survive_restart_and_note_collision_preserves_bytes() {
     let dir = manual_subject(&root);
     let manifest = dir.join("IZP.toml");
     let section = manual_command(&root, "add-section", &["--title", "Week One"]);
-    assert!(section.status.success(), "{}", String::from_utf8_lossy(&section.stderr));
-    let section_id = String::from_utf8(section.stdout).unwrap().trim().to_string();
-    assert!(String::from_utf8_lossy(&manual_command(&root, "list-sections", &[]).stdout).contains(&section_id));
-    let note = manual_command(&root, "add", &["--section", &section_id, "--kind", "note", "--title", "Read Me"]);
-    assert!(note.status.success(), "{}", String::from_utf8_lossy(&note.stderr));
-    let task = manual_command(&root, "add", &["--section", &section_id, "--kind", "task", "--title", "Practice"]);
-    assert!(task.status.success(), "{}", String::from_utf8_lossy(&task.stderr));
+    assert!(
+        section.status.success(),
+        "{}",
+        String::from_utf8_lossy(&section.stderr)
+    );
+    let section_id = String::from_utf8(section.stdout)
+        .unwrap()
+        .trim()
+        .to_string();
+    assert!(
+        String::from_utf8_lossy(&manual_command(&root, "list-sections", &[]).stdout)
+            .contains(&section_id)
+    );
+    let note = manual_command(
+        &root,
+        "add",
+        &[
+            "--section",
+            &section_id,
+            "--kind",
+            "note",
+            "--title",
+            "Read Me",
+        ],
+    );
+    assert!(
+        note.status.success(),
+        "{}",
+        String::from_utf8_lossy(&note.stderr)
+    );
+    let task = manual_command(
+        &root,
+        "add",
+        &[
+            "--section",
+            &section_id,
+            "--kind",
+            "task",
+            "--title",
+            "Practice",
+        ],
+    );
+    assert!(
+        task.status.success(),
+        "{}",
+        String::from_utf8_lossy(&task.stderr)
+    );
     let text = fs::read_to_string(&manifest).unwrap();
-    assert!(text.contains("path = \"read-me.md\"") && text.contains("title = \"Practice\""), "{text}");
+    assert!(
+        text.contains("path = \"read-me.md\"") && text.contains("title = \"Practice\""),
+        "{text}"
+    );
     let listed = manual_command(&root, "list-items", &[]);
     let output = String::from_utf8_lossy(&listed.stdout);
-    assert!(listed.status.success() && output.contains("Read Me") && output.contains("Practice") && output.contains("FILELESS") && output.contains(&section_id), "{output}");
+    assert!(
+        listed.status.success()
+            && output.contains("Read Me")
+            && output.contains("Practice")
+            && output.contains("FILELESS")
+            && output.contains(&section_id),
+        "{output}"
+    );
     let original_note = fs::read(dir.join("read-me.md")).unwrap();
     let original_manifest = fs::read(&manifest).unwrap();
-    assert!(!manual_command(&root, "add", &["--section", &section_id, "--kind", "note", "--title", "Read Me"]).status.success());
+    assert!(
+        !manual_command(
+            &root,
+            "add",
+            &[
+                "--section",
+                &section_id,
+                "--kind",
+                "note",
+                "--title",
+                "Read Me"
+            ]
+        )
+        .status
+        .success()
+    );
     assert_eq!(fs::read(dir.join("read-me.md")).unwrap(), original_note);
     assert_eq!(fs::read(&manifest).unwrap(), original_manifest);
-    let bad = manual_command(&root, "add", &["--section", "missing", "--kind", "note", "--title", "Other"]);
+    let bad = manual_command(
+        &root,
+        "add",
+        &["--section", "missing", "--kind", "note", "--title", "Other"],
+    );
     assert!(!bad.status.success());
     assert!(!dir.join("other.md").exists());
+}
+
+#[test]
+fn manual_items_require_explicit_registration_and_keep_missing_records() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    let section = manual_command(&root, "add-section", &["--title", "Week One"]);
+    assert!(section.status.success());
+    fs::create_dir(dir.join("extras")).unwrap();
+    fs::write(dir.join("extras/own.md"), "mine").unwrap();
+    let manifest = dir.join("IZP.toml");
+    let before = fs::read(&manifest).unwrap();
+    let listed = manual_command(&root, "list-items", &[]);
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("UNTRACKED extras/own.md"));
+    assert_eq!(fs::read(&manifest).unwrap(), before);
+    let registered = manual_command(
+        &root,
+        "register",
+        &[
+            "--section",
+            "week-one",
+            "--path",
+            "extras/own.md",
+            "--title",
+            "Own",
+        ],
+    );
+    assert!(
+        registered.status.success(),
+        "{}",
+        String::from_utf8_lossy(&registered.stderr)
+    );
+    let text =
+        String::from_utf8_lossy(&manual_command(&root, "list-items", &[]).stdout).to_string();
+    assert!(
+        text.contains("TRACKED") && !text.contains("UNTRACKED extras/own.md"),
+        "{text}"
+    );
+    let mut edited = fs::read_to_string(&manifest).unwrap();
+    edited.push_str("rating = 8 # keep\n");
+    fs::write(&manifest, edited).unwrap();
+    fs::remove_file(dir.join("extras/own.md")).unwrap();
+    let text =
+        String::from_utf8_lossy(&manual_command(&root, "list-items", &[]).stdout).to_string();
+    assert!(text.contains("MISSING") && text.contains("Own"), "{text}");
+    assert!(
+        fs::read_to_string(manifest)
+            .unwrap()
+            .contains("rating = 8 # keep")
+    );
+}
+
+#[test]
+fn rejects_escaping_path() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    assert!(
+        manual_command(&root, "add-section", &["--title", "Week One"])
+            .status
+            .success()
+    );
+    let manifest = dir.join("IZP.toml");
+    let original = fs::read(&manifest).unwrap();
+    for path in ["../elsewhere", "/etc/passwd", "extras/../../oops"] {
+        let output = manual_command(
+            &root,
+            "register",
+            &["--section", "week-one", "--path", path, "--title", "Bad"],
+        );
+        assert!(!output.status.success(), "{path}");
+        assert_eq!(fs::read(&manifest).unwrap(), original);
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("/etc/passwd", dir.join("outside.md")).unwrap();
+        let output = manual_command(
+            &root,
+            "register",
+            &[
+                "--section",
+                "week-one",
+                "--path",
+                "outside.md",
+                "--title",
+                "Bad",
+            ],
+        );
+        assert!(!output.status.success());
+        assert_eq!(fs::read(&manifest).unwrap(), original);
+        let output = manual_command(&root, "list-items", &[]);
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("UNTRACKED outside.md"));
+    }
 }
