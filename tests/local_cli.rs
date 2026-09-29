@@ -207,6 +207,26 @@ fn shell_prompts_missing_inputs_and_uses_quoted_titles() {
 }
 
 #[test]
+fn help_and_help_flag_show_the_same_readable_command_list() {
+    let root = Workspace::new();
+    let named = cli(&root, &["help"]);
+    let flagged = cli(&root, &["--help"]);
+    assert!(
+        named.status.success(),
+        "{}",
+        String::from_utf8_lossy(&named.stderr)
+    );
+    assert!(flagged.status.success());
+    assert_eq!(named.stdout, flagged.stdout);
+    let text = String::from_utf8_lossy(&named.stdout);
+    assert!(text.starts_with("Commands:\n"), "{text}");
+    assert!(text.contains("\n  create-subject "), "{text}");
+    assert!(text.contains("\n  rate "), "{text}");
+    assert!(text.contains("\n  done "), "{text}");
+    assert!(text.contains("\nOptions:\n"), "{text}");
+}
+
+#[test]
 fn shell_reloads_external_edits_and_survives_parse_errors() {
     let root = Workspace::new();
     let dir = manual_subject(&root);

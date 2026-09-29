@@ -3,7 +3,28 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-const HELP: &str = "Commands: create-subject --semester YEAR/TERM --code CODE --title TITLE; list-semesters; list-subjects --semester YEAR/TERM; add-section --semester YEAR/TERM --subject CODE --title TITLE; list-sections --semester YEAR/TERM --subject CODE; add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE; register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE; list-items --semester YEAR/TERM --subject CODE; rate --semester YEAR/TERM --subject CODE --item ID --rating 1..10; done --semester YEAR/TERM --subject CODE --item ID; semester YEAR/TERM (shell); exit (shell). Optional global --root PATH (default: cwd). Without a subcommand enters shell; one-shot commands use saved semester when --semester is omitted, explicit --semester wins. Shell supports double-quoted arguments and escaped quotes (\\\"); add/rate/done prompt for missing flags.";
+const HELP: &str = r#"Commands:
+  create-subject --semester YEAR/TERM --code CODE --title TITLE
+  list-semesters
+  list-subjects --semester YEAR/TERM
+  add-section --semester YEAR/TERM --subject CODE --title TITLE
+  list-sections --semester YEAR/TERM --subject CODE
+  add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE
+  register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE
+  list-items --semester YEAR/TERM --subject CODE
+  rate --semester YEAR/TERM --subject CODE --item ID --rating 1..10
+  done --semester YEAR/TERM --subject CODE --item ID
+  semester YEAR/TERM  (interactive shell)
+  exit                (interactive shell)
+  help, --help
+
+Options:
+  --root PATH  Workspace directory (default: current directory)
+  --semester   Defaults to the last selected semester when omitted
+
+Run without a command to enter the interactive shell. Shell commands accept
+double-quoted arguments and escaped quotes (\"). add, rate, and done prompt
+for missing values in the shell; one-shot commands require all values."#;
 
 fn shell_words(line: &str) -> Result<Vec<String>, String> {
     let mut words = Vec::new();
@@ -259,7 +280,7 @@ fn shell(root: &Path) -> Result<(), String> {
 
 fn dispatch(root: &Path, args: &[String], active: Option<&str>) -> Result<(), String> {
     let command = args.first().map(String::as_str).unwrap_or("--help");
-    if command == "--help" || args.get(1).is_some_and(|s| s == "--help") {
+    if matches!(command, "help" | "--help") || args.get(1).is_some_and(|s| s == "--help") {
         println!("{HELP}");
         return Ok(());
     }
