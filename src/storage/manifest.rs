@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, value};
+use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, Value, value};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -28,7 +28,63 @@ pub fn load(path: &Path) -> Result<(DocumentMut, Vec<u8>), String> {
             doc[key] = Item::ArrayOfTables(ArrayOfTables::new());
         }
     }
+    for entry in entries(&doc, "items")?.iter() {
+        let id = field(entry, "id")?;
+        rating(entry).map_err(|e| format!("{}: item {id}: {e}", path.display()))?;
+        if entry.get("done").is_some_and(|v| v.as_bool().is_none()) {
+            return Err(format!(
+                "{}: item {id}: done must be a Boolean",
+                path.display()
+            ));
+        }
+    }
     Ok((doc, bytes))
+}
+
+pub fn rating(entry: &Table) -> Result<Option<i64>, String> {
+    match entry.get("rating") {
+        None => Ok(None),
+        Some(v) => match v.as_integer() {
+            Some(n) if n >= 0 => Ok(Some(n)),
+            _ => Err("rating must be a nonnegative integer".into()),
+        },
+    }
+}
+
+fn selected<'a>(doc: &'a mut DocumentMut, id: &str) -> Result<&'a mut Table, String> {
+    let matches: Vec<_> = entries(doc, "items")?
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry.get("id").and_then(Item::as_str) == Some(id))
+        .map(|(index, _)| index)
+        .collect();
+    if matches.len() != 1 {
+        return Err(format!(
+            "expected one item with id {id}, found {}",
+            matches.len()
+        ));
+    }
+    Ok(entries_mut(doc, "items")?.get_mut(matches[0]).unwrap())
+}
+
+fn set_field(entry: &mut Table, key: &str, replacement: Value) {
+    if let Some(old) = entry.get_mut(key).and_then(Item::as_value_mut) {
+        let decor = old.decor().clone();
+        let mut replacement = replacement;
+        *replacement.decor_mut() = decor;
+        *old = replacement;
+    } else {
+        entry[key] = Item::Value(replacement);
+    }
+}
+
+pub fn rate(doc: &mut DocumentMut, id: &str, weight: i64) -> Result<(), String> {
+    if weight < 0 {
+        return Err("rating must be nonnegative".into());
+    }
+    let entry = selected(doc, id)?;
+    set_field(entry, "rating", Value::from(weight));
+    Ok(())
 }
 
 pub fn entries<'a>(doc: &'a DocumentMut, key: &str) -> Result<&'a ArrayOfTables, String> {

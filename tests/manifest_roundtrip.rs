@@ -31,7 +31,10 @@ fn rating_edit_preserves_comments_and_other_weights() {
     manifest::rate(&mut doc, "manual-1", 10).unwrap();
     manifest::replace_checked(&fixture.0, &original, &doc).unwrap();
     let result = fs::read_to_string(&fixture.0).unwrap();
-    assert_eq!(result, TEXT.replace("rating = 0 # my weight", "rating = 10 # my weight"));
+    assert_eq!(
+        result,
+        TEXT.replace("rating = 0 # my weight", "rating = 10 # my weight")
+    );
 }
 
 #[test]
