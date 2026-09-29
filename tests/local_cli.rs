@@ -504,3 +504,30 @@ fn rejects_escaping_path() {
         assert!(!String::from_utf8_lossy(&output.stdout).contains("UNTRACKED outside.md"));
     }
 }
+
+#[test]
+fn rating_cli_bounds_and_disk_values_across_processes() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    let manifest = dir.join("IZP.toml");
+    fs::write(&manifest, "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'custom'\ntitle = 'Study'\nkind = 'task'\nsection = 'week'\ndone = false\n").unwrap();
+    for rating in ["0", "11", "-1", "1.5", "none"] {
+        let before = fs::read(&manifest).unwrap();
+        let output = manual_command(&root, "rate", &["--item", "custom", "--rating", rating]);
+        assert!(!output.status.success(), "{rating}");
+        assert_eq!(fs::read(&manifest).unwrap(), before);
+    }
+    for rating in ["1", "10"] {
+        let output = manual_command(&root, "rate", &["--item", "custom", "--rating", rating]);
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert!(fs::read_to_string(&manifest).unwrap().contains(&format!("rating = {rating}")));
+    }
+    let listed = manual_command(&root, "list-items", &[]);
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("rating=10"));
+    let edited = fs::read_to_string(&manifest).unwrap().replace("rating = 10", "rating = 0");
+    fs::write(&manifest, edited).unwrap();
+    assert!(String::from_utf8_lossy(&manual_command(&root, "list-items", &[]).stdout).contains("rating=0"));
+    let edited = fs::read_to_string(&manifest).unwrap().replace("rating = 0", "rating = 11");
+    fs::write(&manifest, edited).unwrap();
+    assert!(String::from_utf8_lossy(&manual_command(&root, "list-items", &[]).stdout).contains("rating=11"));
+}
