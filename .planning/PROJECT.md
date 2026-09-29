@@ -37,6 +37,7 @@ I can see what I still need to study in each subject and how much complexity-wei
 - `examples/Kurz_ Formální jazyky a překladače (IFJ 26_27Z) _ E-LEARNING VUT.html` is a saved Moodle example.
 - Public example: https://www.fit.vut.cz/study/course/ISS/public/ ; its page includes local resources, linked subpages, and off-site media.
 - Chosen shape: `2026-2027/winter/IZP-Introduction-to-Programming/IZP.toml`, section folders, Markdown pages, downloaded PDFs/attachments, plus manually created items.
+- Workspace-level app preferences belong in root `.fpt.toml` (for now only the last selected semester); subject items, ratings, subtasks and derived progress bars belong in `<CODE>.toml`. The Phase 1 `.fit-progress-tracker.toml` preference is legacy and should be left untouched when switching to the new name.
 - VUTIS API documentation: https://doc.vut.cz/cs/VUTIS/API ; external fetch returned 403 during initialization. Verify whether it exposes Moodle content/auth before designing live import. Interactive Moodle login is the fallback if the API cannot serve Moodle.
 - Source IDs/URLs, rather than filenames, identify imports across renames and section moves. Local edits and completion survive re-import; removed upstream items remain local and are flagged.
 - Every imported item can be rated and completed. Unrated items are excluded from progress; display their count beside the bar. A parent with subtasks contributes through rated subtasks only, and becomes complete when all are done.
@@ -45,6 +46,7 @@ I can see what I still need to study in each subject and how much complexity-wei
 ## Constraints
 
 - **Storage**: Subject folders and `<CODE>.toml` TOML files are human-editable and authoritative for local state — the user requested portable on-disk organization.
+- **Config separation**: `.fpt.toml` at workspace root holds only app-level preferences, not subject content — each subject manifest remains the authoritative home for its work and progress.
 - **Import scope**: Live Moodle plus saved HTML must both work in v1 — the user explicitly chose both.
 - **Privacy**: Interactive fallback must not require storing a password in subject files — subject manifests may be shared or versioned.
 - **Preservation**: Refresh must preserve manual edits, local items, and progress — these are the user's work.
@@ -55,6 +57,7 @@ I can see what I still need to study in each subject and how much complexity-wei
 |----------|-----------|---------|
 | CLI first; retain existing Rust as context | User prioritizes working commands over a TUI | — Pending |
 | One TOML `<CODE>.toml` per subject | Manifest and progress stay with course files; updated in Phase 1 discussion | — Pending |
+| Root `.fpt.toml` for app-level preference only | Keep last semester separate from subject data; Phase 2 discussion supersedes old app config filename | — Pending |
 | Moodle section hierarchy mirrored on disk | Keep course context while producing readable Markdown/files | — Pending |
 | 1–10 complexity weights; unrated items excluded | Weighted bar reflects rated workload, not an invented default | — Pending |
 | Subtasks replace parent for progress | Avoid counting one piece of work twice | — Pending |
@@ -77,4 +80,4 @@ This document evolves at phase transitions and milestone boundaries.
 2. Audit out-of-scope reasons and update context with real usage.
 
 ---
-*Last updated: 2026-09-29 after Phase 1 verification*
+*Last updated: 2026-09-29 after Phase 2 discussion*

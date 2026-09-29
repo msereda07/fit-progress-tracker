@@ -10,6 +10,7 @@ A local-first CLI for one FIT VUT student to collect course material from Moodle
 ### Constraints
 
 - **Storage**: Subject folders and `<CODE>.toml` TOML files are human-editable and authoritative for local state — the user requested portable on-disk organization.
+- **Config separation**: `.fpt.toml` at workspace root holds only app-level preferences, not subject content — each subject manifest remains the authoritative home for its work and progress.
 - **Import scope**: Live Moodle plus saved HTML must both work in v1 — the user explicitly chose both.
 - **Privacy**: Interactive fallback must not require storing a password in subject files — subject manifests may be shared or versioned.
 - **Preservation**: Refresh must preserve manual edits, local items, and progress — these are the user's work.

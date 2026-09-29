@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-last_updated: "2026-09-29T17:28:44.976Z"
+last_updated: "2026-09-29T21:58:46.041Z"
 progress:
   total_phases: 6
   completed_phases: 1
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-09-29)
 - **Milestone:** v1
 - **Phase:** 2 of 6 (weighted progress and subtasks)
 - **Plans:** 0 created
-- **Status:** Ready to plan
+- **Status:** Ready to plan Phase 2 (context captured)
 
 ## Decisions
 
@@ -34,6 +34,7 @@ See: .planning/PROJECT.md (updated 2026-09-29)
 - CLI first; unrated work is excluded from weighted progress and counted separately.
 - VUTIS API support for Moodle is unverified; use interactive login fallback if needed.
 - [Phase 1]: Use <CODE>.toml in CODE-name subject folders; supersedes earlier .meta note — Explicit user decision in Phase 1 discussion
+- [Phase 2]: Workspace .fpt.toml stores only app preferences; each <CODE>.toml owns subject work and progress — Explicit user decision in Phase 2 discussion; old preference file remains untouched
 
 ## Notes
 
