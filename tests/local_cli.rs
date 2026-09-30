@@ -1578,6 +1578,31 @@ fn subtask_happy_path_inherits_hand_edited_zero_but_not_explicit_rating() {
 const SELECTOR_TREE: &str = "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week-one'\ntitle = 'One'\n[[sections]]\nid = 'week-two'\ntitle = 'Two'\n[[items]]\nid = 'one'\nsection = 'week-one'\nkind = 'task'\ntitle = 'Project'\ndone = false # parent note\n[[items.subtasks]]\ntitle = 'Finished'\ndone = true\n[[items.subtasks]]\ntitle = 'Research'\ndone = false # research note\n[[items.subtasks.subtasks]]\ntitle = 'Read'\ndone = false # child note\n[[items]]\nid = 'two'\nsection = 'week-two'\nkind = 'task'\ntitle = 'Project'\ndone = false\n[[items.subtasks]]\ntitle = 'Research'\ndone = false\n[[items.subtasks.subtasks]]\ntitle = 'Read'\ndone = false\n";
 
 #[test]
+fn root_id_title_collision_rejects_mutations_but_legacy_id_and_number_work() {
+    let root = Workspace::new();
+    let manifest = manual_subject(&root).join("IZP.toml");
+    let text = "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'manual-1'\nsection = 'week'\nkind = 'task'\ntitle = 'Alpha'\ndone = false\n[[items]]\nid = 'manual-2'\nsection = 'week'\nkind = 'task'\ntitle = 'manual-1'\ndone = false\n[[items]]\nid = 'legacy-id'\nsection = 'week'\nkind = 'task'\ntitle = 'Other'\ndone = false\n";
+    fs::write(&manifest, text).unwrap();
+    for (command, extra) in [
+        ("done", vec!["--section", "week", "--item", "manual-1"]),
+        ("rate", vec!["--section", "week", "--item", "manual-1", "--rating", "7"]),
+        ("add-subtask", vec!["--section", "week", "--item", "manual-1", "--title", "Read"]),
+    ] {
+        let result = manual_command(&root, command, &extra);
+        assert!(!result.status.success(), "{command}");
+        assert!(String::from_utf8_lossy(&result.stderr).contains("numeric path"));
+        assert_eq!(fs::read(&manifest).unwrap(), text.as_bytes());
+    }
+    assert!(manual_command(&root, "done", &["--section", "week", "--item", "2"]).status.success());
+    assert!(manual_command(&root, "done", &["--section", "week", "--item", "legacy-id"]).status.success());
+    let doc = fs::read_to_string(&manifest).unwrap().parse::<toml_edit::DocumentMut>().unwrap();
+    let items = doc["items"].as_array_of_tables().unwrap();
+    assert_eq!(items.get(0).unwrap()["done"].as_bool(), Some(false));
+    assert_eq!(items.get(1).unwrap()["done"].as_bool(), Some(true));
+    assert_eq!(items.get(2).unwrap()["done"].as_bool(), Some(true));
+}
+
+#[test]
 fn subtask_selectors_numbered_and_title_paths_are_section_local() {
     let root = Workspace::new();
     let manifest = manual_subject(&root).join("IZP.toml");

@@ -165,29 +165,17 @@ pub fn resolve(
             "invalid title path; use a displayed numeric path for titles containing '/'".into(),
         );
     }
-    // Stable root IDs have priority over titles, for existing scripts.
-    let ids: Vec<_> = roots
+    // Consider both names: an ID script remains valid unless it conflicts with a title.
+    let matches: Vec<_> = roots
         .iter()
         .enumerate()
         .filter(|(_, t)| {
-            t.get("id").and_then(Item::as_str) == Some(parts[0])
+            (t.get("id").and_then(Item::as_str) == Some(parts[0])
+                || t.get("title").and_then(Item::as_str) == Some(parts[0]))
                 && section.is_none_or(|s| t.get("section").and_then(Item::as_str) == Some(s))
         })
         .map(|(i, _)| i)
         .collect();
-    let matches: Vec<_> = if ids.is_empty() {
-        roots
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| {
-                t.get("title").and_then(Item::as_str) == Some(parts[0])
-                    && section.is_none_or(|s| t.get("section").and_then(Item::as_str) == Some(s))
-            })
-            .map(|(i, _)| i)
-            .collect()
-    } else {
-        ids
-    };
     let mut candidates: Vec<Vec<usize>> = matches.into_iter().map(|i| vec![i]).collect();
     for part in parts.iter().skip(1) {
         candidates = candidates
@@ -207,7 +195,7 @@ pub fn resolve(
     }
     if candidates.len() != 1 {
         return Err(format!(
-            "item {target} {}: specify --section or use a displayed numeric path for titles containing '/'",
+            "item {target} {}: specify --section or use a displayed numeric path",
             if candidates.is_empty() {
                 "not found"
             } else {
