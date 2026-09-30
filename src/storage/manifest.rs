@@ -110,10 +110,11 @@ pub fn rating(entry: &Table) -> Result<Option<i64>, String> {
 }
 
 fn numeric_path(target: &str) -> bool {
-    target
-        .split('.')
-        .next()
-        .is_some_and(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()))
+    target.split('.').all(|part| {
+        !part.is_empty()
+            && part.bytes().all(|c| c.is_ascii_digit())
+            && part.parse::<usize>().is_ok_and(|n| n > 0)
+    })
 }
 
 pub fn resolve(
@@ -126,42 +127,36 @@ pub fn resolve(
     }
     let roots = entries(doc, "items")?;
     let numeric = numeric_path(target);
-    if numeric && section.is_none() {
-        return Err("numeric --item requires --section".into());
-    }
-    if numeric {
+    let numbered = if numeric && section.is_some() {
         let indices: Vec<usize> = target
             .split('.')
-            .map(|part| {
-                if part.is_empty() || !part.bytes().all(|c| c.is_ascii_digit()) {
-                    return Err("invalid numeric item path".to_owned());
+            .map(|part| part.parse::<usize>().expect("validated numeric path"))
+            .collect();
+        let numbered_path = (|| -> Result<Vec<usize>, String> {
+            let root = roots
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.get("section").and_then(Item::as_str) == section)
+                .nth(indices[0] - 1)
+                .map(|(i, _)| i)
+                .ok_or("item number not found in section")?;
+            let mut path = vec![root];
+            for &number in &indices[1..] {
+                let children = table_at(doc, &path)?
+                    .get("subtasks")
+                    .and_then(Item::as_array_of_tables)
+                    .ok_or("subtask number not found")?;
+                if children.get(number - 1).is_none() {
+                    return Err("subtask number not found".into());
                 }
-                part.parse::<usize>()
-                    .ok()
-                    .filter(|n| *n > 0)
-                    .ok_or_else(|| "invalid numeric item path".to_owned())
-            })
-            .collect::<Result<_, _>>()?;
-        let root = roots
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| t.get("section").and_then(Item::as_str) == section)
-            .nth(indices[0] - 1)
-            .map(|(i, _)| i)
-            .ok_or("item number not found in section")?;
-        let mut path = vec![root];
-        for &number in &indices[1..] {
-            let children = table_at(doc, &path)?
-                .get("subtasks")
-                .and_then(Item::as_array_of_tables)
-                .ok_or("subtask number not found")?;
-            if children.get(number - 1).is_none() {
-                return Err("subtask number not found".into());
+                path.push(number - 1);
             }
-            path.push(number - 1);
-        }
-        return Ok(path);
-    }
+            Ok(path)
+        })();
+        Some(numbered_path)
+    } else {
+        None
+    };
     let parts: Vec<_> = target.split('/').collect();
     if parts.iter().any(|p| p.is_empty()) {
         return Err(
@@ -196,9 +191,24 @@ pub fn resolve(
             })
             .collect();
     }
+    if let Some(numbered) = numbered {
+        match numbered {
+            Ok(path) if !candidates.contains(&path) => candidates.push(path),
+            Ok(_) => (),
+            Err(error) if candidates.is_empty() => return Err(error),
+            Err(_) => (),
+        }
+    } else if numeric && section.is_none() {
+        return Err("numeric --item requires --section".into());
+    }
     if candidates.len() != 1 {
+        let guidance = if numeric && candidates.len() > 1 {
+            "numeric path conflicts with a title; use an unambiguous stable ID or rename the title"
+        } else {
+            "specify --section or use a displayed numeric path"
+        };
         return Err(format!(
-            "item {target} {}: specify --section or use a displayed numeric path",
+            "item {target} {}: {guidance}",
             if candidates.is_empty() {
                 "not found"
             } else {

@@ -1603,6 +1603,32 @@ fn root_id_title_collision_rejects_mutations_but_legacy_id_and_number_work() {
 }
 
 #[test]
+fn numeric_looking_titles_use_title_paths_and_digit_collision_rejects() {
+    let root = Workspace::new();
+    let manifest = manual_subject(&root).join("IZP.toml");
+    let text = "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'one'\nsection = 'week'\nkind = 'task'\ntitle = '1'\ndone = false\n[[items.subtasks]]\ntitle = 'Read'\ndone = false\n[[items]]\nid = 'two'\nsection = 'week'\nkind = 'task'\ntitle = '1.2 Notes'\ndone = false\n[[items]]\nid = 'three'\nsection = 'week'\nkind = 'task'\ntitle = '2'\ndone = false\n";
+    fs::write(&manifest, text).unwrap();
+    for (command, extra) in [
+        ("done", vec!["--section", "week", "--item", "2"]),
+        ("rate", vec!["--section", "week", "--item", "2", "--rating", "4"]),
+    ] {
+        let result = manual_command(&root, command, &extra);
+        assert!(!result.status.success(), "{command}");
+        assert!(String::from_utf8_lossy(&result.stderr).contains("ambiguous"));
+        assert_eq!(fs::read(&manifest).unwrap(), text.as_bytes());
+    }
+    assert!(manual_command(&root, "done", &["--section", "week", "--item", "1/Read"]).status.success());
+    assert!(manual_command(&root, "rate", &["--section", "week", "--item", "1.2 Notes", "--rating", "6"]).status.success());
+    assert!(manual_command(&root, "done", &["--section", "week", "--item", "3"]).status.success());
+    let doc = fs::read_to_string(&manifest).unwrap().parse::<toml_edit::DocumentMut>().unwrap();
+    let items = doc["items"].as_array_of_tables().unwrap();
+    assert_eq!(items.get(0).unwrap()["subtasks"].as_array_of_tables().unwrap().get(0).unwrap()["done"].as_bool(), Some(true));
+    assert_eq!(items.get(1).unwrap()["rating"].as_integer(), Some(6));
+    assert_eq!(items.get(1).unwrap()["done"].as_bool(), Some(false));
+    assert_eq!(items.get(2).unwrap()["done"].as_bool(), Some(true));
+}
+
+#[test]
 fn subtask_selectors_numbered_and_title_paths_are_section_local() {
     let root = Workspace::new();
     let manifest = manual_subject(&root).join("IZP.toml");
