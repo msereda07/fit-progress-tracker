@@ -609,15 +609,15 @@ pub fn add_subtask(
     }
     let path = resolve(doc, Some(section), target)?;
     let parent = table_at_mut(doc, &path)?;
-    if parent
-        .get("subtasks")
-        .is_some_and(|v| v.as_array_of_tables().is_none())
-    {
+    if parent.get("subtasks").is_some_and(|v| {
+        v.as_array_of_tables().is_none() && !v.as_array().is_some_and(|a| a.is_empty())
+    }) {
         return Err("subtasks must be an array of tables".into());
     }
-    let first = parent
-        .get("subtasks")
-        .is_none_or(|v| v.as_array_of_tables().is_some_and(ArrayOfTables::is_empty));
+    let first = parent.get("subtasks").is_none_or(|v| {
+        v.as_array_of_tables().is_some_and(ArrayOfTables::is_empty)
+            || v.as_array().is_some_and(|a| a.is_empty())
+    });
     if parent
         .get("subtasks")
         .and_then(Item::as_array_of_tables)
@@ -642,7 +642,26 @@ pub fn add_subtask(
     if first && parent.get("done_override").is_some() {
         set_field(parent, "done_override", Value::from(false));
     }
-    if parent.get("subtasks").is_none() {
+    if parent.get("subtasks").and_then(Item::as_array).is_some() {
+        // An AoT has no value decoration; keep the old inline comment on its first header.
+        if let Some(suffix) = parent["subtasks"]
+            .as_value()
+            .and_then(|v| v.decor().suffix())
+            .and_then(|raw| raw.as_str())
+        {
+            child.decor_mut().set_suffix(suffix.to_owned());
+        }
+        parent
+            .key_mut("subtasks")
+            .expect("subtasks key exists")
+            .leaf_decor_mut()
+            .set_suffix("");
+    }
+    if parent
+        .get("subtasks")
+        .and_then(Item::as_array_of_tables)
+        .is_none()
+    {
         parent["subtasks"] = Item::ArrayOfTables(ArrayOfTables::new());
     }
     parent

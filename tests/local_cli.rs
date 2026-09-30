@@ -1173,6 +1173,56 @@ fn completion_rejects_invalid_manifest_and_unknown_item_without_writes() {
 }
 
 #[test]
+fn add_subtask_converts_hand_edited_empty_array_without_losing_parent_state() {
+    let root = Workspace::new();
+    let manifest = manual_subject(&root).join("IZP.toml");
+    let edited = "# student\ncode = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\nrating = 6 # my weight\ndone = true # my status\nprivate = 'mine'\nsubtasks = [] # planned work\n";
+    fs::write(&manifest, edited).unwrap();
+
+    let added = manual_command(
+        &root,
+        "add-subtask",
+        &["--section", "week", "--item", "Project", "--title", "Read"],
+    );
+    assert!(
+        added.status.success(),
+        "{}",
+        String::from_utf8_lossy(&added.stderr)
+    );
+    let saved = fs::read_to_string(&manifest).unwrap();
+    assert!(
+        saved.contains("# student") && saved.contains("private = 'mine'"),
+        "{saved}"
+    );
+    assert!(
+        saved.contains("[[items.subtasks]] # planned work"),
+        "{saved}"
+    );
+    assert!(saved.contains("rating = 6 # my weight"), "{saved}");
+    assert!(saved.contains("done = false # my status"), "{saved}");
+    let doc = saved.parse::<toml_edit::DocumentMut>().unwrap();
+    let parent = doc["items"].as_array_of_tables().unwrap().get(0).unwrap();
+    assert_eq!(parent["rating"].as_integer(), Some(6));
+    assert_eq!(parent["done"].as_bool(), Some(false));
+    let child = parent["subtasks"]
+        .as_array_of_tables()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    assert_eq!(child["title"].as_str(), Some("Read"));
+    assert_eq!(child["rating"].as_integer(), Some(6));
+    assert_eq!(child["done"].as_bool(), Some(false));
+    let listed = manual_command(&root, "list-items", &[]);
+    assert!(
+        listed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("Project/Read"));
+    assert_eq!(fs::read_to_string(&manifest).unwrap(), saved);
+}
+
+#[test]
 fn subtask_happy_path_survives_restart_and_preserves_hand_edits() {
     let root = Workspace::new();
     let dir = manual_subject(&root);
