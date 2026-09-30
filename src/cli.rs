@@ -10,11 +10,11 @@ const HELP: &str = r#"Commands:
   add-section --semester YEAR/TERM --subject CODE --title TITLE
   list-sections --semester YEAR/TERM --subject CODE
   add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE
-  add-subtask --semester YEAR/TERM --subject CODE --section ID --item ID|TITLE/PATH --title TITLE [--rating 1..10]
+  add-subtask --semester YEAR/TERM --subject CODE --section ID --item ID|TITLE/PATH|1.2 --title TITLE [--rating 1..10]
   register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE
   list-items --semester YEAR/TERM --subject CODE
-  rate --semester YEAR/TERM --subject CODE --item ID --rating 1..10
-  done --semester YEAR/TERM --subject CODE --item ID
+  rate --semester YEAR/TERM --subject CODE [--section ID] --item ID|TITLE/PATH|1.2 --rating 1..10
+  done --semester YEAR/TERM --subject CODE [--section ID] --item ID|TITLE/PATH|1.2
   semester YEAR/TERM  (interactive shell)
   exit                (interactive shell)
   help, --help
@@ -22,6 +22,7 @@ const HELP: &str = r#"Commands:
 Options:
   --root PATH  Workspace directory (default: current directory)
   --semester   Defaults to the last selected semester when omitted
+  --section    Required for numbered paths; disambiguates titles between sections
 
 Run without a command to enter the interactive shell. Shell commands accept
 double-quoted arguments and escaped quotes (\"). add, rate, and done prompt
@@ -398,8 +399,8 @@ fn execute(
                     "--rating",
                 ],
                 "register" => &["--semester", "--subject", "--title", "--section", "--path"],
-                "rate" => &["--semester", "--subject", "--item", "--rating"],
-                "done" => &["--semester", "--subject", "--item"],
+                "rate" => &["--semester", "--subject", "--section", "--item", "--rating"],
+                "done" => &["--semester", "--subject", "--section", "--item"],
                 _ => &["--semester", "--subject"],
             };
             allowed(&options, names)?;
@@ -531,22 +532,32 @@ fn execute(
                 }
                 "list-items" => {
                     let (statuses, untracked) = discovery::statuses(path.parent().unwrap(), &doc)?;
+                    let mut numbers = std::collections::HashMap::<&str, usize>::new();
                     for (entry, status) in manifest::entries(&doc, "items")?.iter().zip(statuses) {
+                        let section = manifest::field(entry, "section")?;
+                        let number = numbers.entry(section).or_default();
+                        *number += 1;
                         println!(
-                            "{} {} {} {} {status} rating={} done={}",
+                            "{} {} {} {} {status} rating={} done={} state={} number={}",
                             manifest::field(entry, "id")?,
-                            manifest::field(entry, "section")?,
+                            section,
                             manifest::field(entry, "kind")?,
                             manifest::field(entry, "title")?,
                             manifest::rating(entry)?
                                 .map_or_else(|| "unrated".into(), |n| n.to_string()),
-                            entry.get("done").and_then(|v| v.as_bool()).unwrap_or(false)
+                            entry.get("done").and_then(|v| v.as_bool()).unwrap_or(false),
+                            manifest::completion_state(entry),
+                            number
                         );
                         if let Some(children) = entry
                             .get("subtasks")
                             .and_then(toml_edit::Item::as_array_of_tables)
                         {
-                            list_children(children, manifest::field(entry, "title")?)?;
+                            list_children(
+                                children,
+                                manifest::field(entry, "title")?,
+                                &number.to_string(),
+                            )?;
                         }
                     }
                     for relative in untracked {
@@ -562,13 +573,19 @@ fn execute(
                     if !(1..=10).contains(&rating) || !input.bytes().all(|c| c.is_ascii_digit()) {
                         return Err("--rating must be an integer from 1 to 10".into());
                     }
-                    manifest::rate(&mut doc, item, rating)?;
+                    manifest::rate_target(
+                        &mut doc,
+                        options.get("--section").copied(),
+                        item,
+                        rating,
+                    )?;
                     manifest::replace_checked(&path, &original, &doc)?;
                     println!("{item} rating={rating}");
                 }
                 "done" => {
                     let item = options.get("--item").ok_or("missing --item")?;
-                    let done = manifest::toggle_done(&mut doc, item)?;
+                    let done =
+                        manifest::toggle_target(&mut doc, options.get("--section").copied(), item)?;
                     manifest::replace_checked(&path, &original, &doc)?;
                     println!("{item} done={done}");
                 }
@@ -580,23 +597,29 @@ fn execute(
     Ok(())
 }
 
-fn list_children(children: &toml_edit::ArrayOfTables, path: &str) -> Result<(), String> {
-    for child in children.iter() {
+fn list_children(
+    children: &toml_edit::ArrayOfTables,
+    path: &str,
+    number: &str,
+) -> Result<(), String> {
+    for (index, child) in children.iter().enumerate() {
         let title = manifest::field(child, "title")?;
         let full_path = format!("{path}/{title}");
+        let child_number = format!("{number}.{}", index + 1);
         println!(
-            "  {full_path} FILELESS rating={} done={}",
+            "  {child_number} {full_path} FILELESS rating={} done={} state={}",
             manifest::rating(child)?.map_or_else(|| "unrated".into(), |n| n.to_string()),
             child
                 .get("done")
                 .and_then(toml_edit::Item::as_bool)
-                .unwrap_or(false)
+                .unwrap_or(false),
+            manifest::completion_state(child)
         );
         if let Some(nested) = child
             .get("subtasks")
             .and_then(toml_edit::Item::as_array_of_tables)
         {
-            list_children(nested, &full_path)?;
+            list_children(nested, &full_path, &child_number)?;
         }
     }
     Ok(())

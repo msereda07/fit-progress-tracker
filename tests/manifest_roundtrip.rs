@@ -135,6 +135,7 @@ fn subtasks_reject_duplicate_roots_and_nested_siblings_without_rewriting() {
         ),
         format!("{base}[[items.subtasks]]\ntitle = 'Read'\nrating = -1\ndone = false\n"),
         format!("{base}[[items.subtasks]]\ntitle = 'Read'\ndone = 'no'\n"),
+        format!("{base}[[items.subtasks]]\ntitle = 'Read'\ndone = false\ndone_override = 'yes'\n"),
         format!("{base}subtasks = 'not an array of tables'\n"),
     ] {
         let fixture = Fixture::new(&text);
@@ -142,7 +143,6 @@ fn subtasks_reject_duplicate_roots_and_nested_siblings_without_rewriting() {
         assert_eq!(fs::read(&fixture.0).unwrap(), text.as_bytes());
     }
 }
-
 
 #[test]
 fn subtasks_legacy_done_parent_reopens_without_erasing_child_or_comments() {
@@ -156,5 +156,32 @@ fn subtasks_legacy_done_parent_reopens_without_erasing_child_or_comments() {
     assert!(saved.contains("done_override = false # manual"));
     assert!(saved.contains("done = false # child"));
     let (doc, _) = manifest::load(&fixture.0).unwrap();
-    assert_eq!(doc["items"].as_array_of_tables().unwrap().get(0).unwrap()["done"].as_bool(), Some(false));
+    assert_eq!(
+        doc["items"].as_array_of_tables().unwrap().get(0).unwrap()["done"].as_bool(),
+        Some(false)
+    );
+}
+
+#[test]
+fn subtasks_legacy_parent_done_alone_counts_for_ancestors_then_rederives() {
+    let text = "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'project'\nsection = 'week'\ntitle = 'Project'\ndone = false\n[[items.subtasks]]\ntitle = 'Research'\ndone = true # legacy manual override\n[[items.subtasks.subtasks]]\ntitle = 'Read'\ndone = false # untouched\n";
+    let fixture = Fixture::new(text);
+    let (mut doc, bytes) = manifest::load(&fixture.0).unwrap();
+    let parent = doc["items"].as_array_of_tables().unwrap().get(0).unwrap();
+    assert_eq!(manifest::completion_state(parent), "done");
+    assert_eq!(
+        manifest::toggle_target(&mut doc, Some("week"), "Project/Research").unwrap(),
+        false
+    );
+    manifest::replace_checked(&fixture.0, &bytes, &doc).unwrap();
+    let saved = fs::read_to_string(&fixture.0).unwrap();
+    assert!(
+        saved.contains("done = false # legacy manual override")
+            && saved.contains("done = false # untouched")
+    );
+    let (doc, _) = manifest::load(&fixture.0).unwrap();
+    assert_eq!(
+        manifest::completion_state(doc["items"].as_array_of_tables().unwrap().get(0).unwrap()),
+        "not done"
+    );
 }

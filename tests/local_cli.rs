@@ -1491,7 +1491,16 @@ fn subtask_selectors_numbered_and_title_paths_are_section_local() {
     fs::write(&manifest, SELECTOR_TREE).unwrap();
     let listing = manual_command(&root, "list-items", &[]);
     let display = String::from_utf8_lossy(&listing.stdout);
-    assert!(listing.status.success() && display.contains("1.2.1") && display.matches("1.1 ").count() == 2, "{display}");
+    assert!(
+        listing.status.success()
+            && display.contains("1.2.1")
+            && display
+                .lines()
+                .filter(|line| line.starts_with("  1.1 "))
+                .count()
+                == 2,
+        "{display}"
+    );
     let before = fs::read(&manifest).unwrap();
     let missing_section = manual_command(&root, "done", &["--item", "1.2.1"]);
     assert!(!missing_section.status.success());
@@ -1500,18 +1509,69 @@ fn subtask_selectors_numbered_and_title_paths_are_section_local() {
     assert!(!ambiguous.status.success());
     assert!(String::from_utf8_lossy(&ambiguous.stderr).contains("--section"));
     assert_eq!(fs::read(&manifest).unwrap(), before);
-    let rated = manual_command(&root, "rate", &["--section", "week-two", "--item", "1.1.1", "--rating", "7"]);
-    assert!(rated.status.success(), "{}", String::from_utf8_lossy(&rated.stderr));
-    let done = manual_command(&root, "done", &["--section", "week-one", "--item", "Project/Research/Read"]);
-    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
-    let doc = fs::read_to_string(&manifest).unwrap().parse::<toml_edit::DocumentMut>().unwrap();
+    let rated = manual_command(
+        &root,
+        "rate",
+        &["--section", "week-two", "--item", "1.1.1", "--rating", "7"],
+    );
+    assert!(
+        rated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&rated.stderr)
+    );
+    let done = manual_command(
+        &root,
+        "done",
+        &["--section", "week-one", "--item", "Project/Research/Read"],
+    );
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    let doc = fs::read_to_string(&manifest)
+        .unwrap()
+        .parse::<toml_edit::DocumentMut>()
+        .unwrap();
     let items = doc["items"].as_array_of_tables().unwrap();
-    let read = |root: usize, child: usize| items.get(root).unwrap()["subtasks"].as_array_of_tables().unwrap().get(child).unwrap()["subtasks"].as_array_of_tables().unwrap().get(0).unwrap();
+    let read = |root: usize, child: usize| {
+        items.get(root).unwrap()["subtasks"]
+            .as_array_of_tables()
+            .unwrap()
+            .get(child)
+            .unwrap()["subtasks"]
+            .as_array_of_tables()
+            .unwrap()
+            .get(0)
+            .unwrap()
+    };
     assert_eq!(read(0, 1)["done"].as_bool(), Some(true));
     assert_eq!(read(1, 0)["done"].as_bool(), Some(false));
     assert_eq!(read(1, 0)["rating"].as_integer(), Some(7));
     let next = manual_command(&root, "done", &["--section", "week-two", "--item", "1.1.1"]);
     assert!(next.status.success());
+    let added = manual_command(
+        &root,
+        "add-subtask",
+        &[
+            "--section",
+            "week-two",
+            "--item",
+            "1.1",
+            "--title",
+            "Review",
+        ],
+    );
+    assert!(
+        added.status.success(),
+        "{}",
+        String::from_utf8_lossy(&added.stderr)
+    );
+    assert!(
+        fs::read_to_string(&manifest)
+            .unwrap()
+            .contains("title = \"Review\"")
+    );
 }
 
 #[test]
@@ -1520,45 +1580,107 @@ fn subtask_selectors_parent_override_rolls_up_and_reopens_without_changing_leave
     let manifest = manual_subject(&root).join("IZP.toml");
     fs::write(&manifest, SELECTOR_TREE).unwrap();
     let done = manual_command(&root, "done", &["--section", "week-one", "--item", "1.2"]);
-    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
     let listing = String::from_utf8(manual_command(&root, "list-items", &[]).stdout).unwrap();
-    assert!(listing.contains("Project") && listing.contains("state=done") && listing.contains("Read FILELESS rating=unrated done=false"), "{listing}");
+    assert!(
+        listing.contains("Project")
+            && listing.contains("state=done")
+            && listing.contains("Read FILELESS rating=unrated done=false"),
+        "{listing}"
+    );
     let text = fs::read_to_string(&manifest).unwrap();
-    assert!(text.contains("done_override = true") && text.contains("done = false # child note"), "{text}");
-    let reopened = manual_command(&root, "done", &["--section", "week-one", "--item", "Project/Research"]);
+    assert!(
+        text.contains("done_override = true") && text.contains("done = false # child note"),
+        "{text}"
+    );
+    let reopened = manual_command(
+        &root,
+        "done",
+        &["--section", "week-one", "--item", "Project/Research"],
+    );
     assert!(reopened.status.success());
     let listing = String::from_utf8(manual_command(&root, "list-items", &[]).stdout).unwrap();
     assert!(listing.contains("state=working"), "{listing}");
-    assert!(!fs::read_to_string(&manifest).unwrap().contains("done_override = true"));
+    assert!(
+        !fs::read_to_string(&manifest)
+            .unwrap()
+            .contains("done_override = true")
+    );
     let sibling = manual_command(&root, "done", &["--section", "week-one", "--item", "1.1"]);
     assert!(sibling.status.success());
     let listing = String::from_utf8(manual_command(&root, "list-items", &[]).stdout).unwrap();
     assert!(listing.contains("state=not done"), "{listing}");
-    assert!(fs::read_to_string(&manifest).unwrap().contains("done = false # child note"));
+    assert!(
+        fs::read_to_string(&manifest)
+            .unwrap()
+            .contains("done = false # child note")
+    );
+}
+
+#[test]
+fn subtask_selectors_unique_full_title_path_needs_no_section() {
+    let root = Workspace::new();
+    let manifest = manual_subject(&root).join("IZP.toml");
+    let text = SELECTOR_TREE.replacen("title = 'Research'", "title = 'Practice'", 1);
+    fs::write(&manifest, text).unwrap();
+    let result = manual_command(&root, "done", &["--item", "Project/Practice/Read"]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let text = fs::read_to_string(manifest).unwrap();
+    assert!(text.contains("title = 'Practice'\ndone = false # research note\n[[items.subtasks.subtasks]]\ntitle = 'Read'\ndone = true # child note"));
 }
 
 #[test]
 fn subtask_selectors_legacy_parent_and_slash_title_preserve_comments_and_fail_safely() {
     let root = Workspace::new();
     let manifest = manual_subject(&root).join("IZP.toml");
-    let text = SELECTOR_TREE.replace("done = false # parent note", "done = true # parent note\ndone_override = true # override note").replace("title = 'Finished'", "title = 'Read/Write'");
+    let text = SELECTOR_TREE
+        .replace(
+            "done = false # parent note",
+            "done = true # parent note\ndone_override = true # override note",
+        )
+        .replace("title = 'Finished'", "title = 'Read/Write'");
     fs::write(&manifest, &text).unwrap();
     let before = fs::read(&manifest).unwrap();
-    let failed = manual_command(&root, "done", &["--section", "week-one", "--item", "Project/Read/Write"]);
+    let failed = manual_command(
+        &root,
+        "done",
+        &["--section", "week-one", "--item", "Project/Read/Write"],
+    );
     assert!(!failed.status.success());
     assert!(String::from_utf8_lossy(&failed.stderr).contains("numeric"));
     assert_eq!(fs::read(&manifest).unwrap(), before);
     let off = manual_command(&root, "done", &["--section", "week-one", "--item", "1"]);
-    assert!(off.status.success(), "{}", String::from_utf8_lossy(&off.stderr));
+    assert!(
+        off.status.success(),
+        "{}",
+        String::from_utf8_lossy(&off.stderr)
+    );
     let saved = fs::read_to_string(&manifest).unwrap();
-    assert!(saved.contains("done = false # parent note") && saved.contains("done_override = false # override note") && saved.contains("done = false # child note"), "{saved}");
+    assert!(
+        saved.contains("done = false # parent note")
+            && saved.contains("done_override = false # override note")
+            && saved.contains("done = false # child note"),
+        "{saved}"
+    );
     let listing = String::from_utf8(manual_command(&root, "list-items", &[]).stdout).unwrap();
     assert!(listing.contains("state=working"), "{listing}");
     let slash = manual_command(&root, "done", &["--section", "week-one", "--item", "1.1"]);
     assert!(slash.status.success());
     let duplicate = saved.replace("title = 'Research'", "title = 'Read/Write'");
     fs::write(&manifest, &duplicate).unwrap();
-    let failed = manual_command(&root, "rate", &["--section", "week-one", "--item", "1.1", "--rating", "3"]);
+    let failed = manual_command(
+        &root,
+        "rate",
+        &["--section", "week-one", "--item", "1.1", "--rating", "3"],
+    );
     assert!(!failed.status.success());
     assert_eq!(fs::read(&manifest).unwrap(), duplicate.as_bytes());
 }

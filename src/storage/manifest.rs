@@ -53,6 +53,12 @@ fn validate_tree(entry: &Table, context: &str) -> Result<(), String> {
     if entry.get("done").is_some_and(|v| v.as_bool().is_none()) {
         return Err(format!("{context}: done must be a Boolean"));
     }
+    if entry
+        .get("done_override")
+        .is_some_and(|v| v.as_bool().is_none())
+    {
+        return Err(format!("{context}: done_override must be a Boolean"));
+    }
     if let Some(children) = entry.get("subtasks") {
         let children = children
             .as_array_of_tables()
@@ -84,20 +90,176 @@ pub fn rating(entry: &Table) -> Result<Option<i64>, String> {
     }
 }
 
-fn selected<'a>(doc: &'a mut DocumentMut, id: &str) -> Result<&'a mut Table, String> {
-    let matches: Vec<_> = entries(doc, "items")?
+fn numeric_path(target: &str) -> bool {
+    target
+        .split('.')
+        .next()
+        .is_some_and(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()))
+}
+
+pub fn resolve(
+    doc: &DocumentMut,
+    section: Option<&str>,
+    target: &str,
+) -> Result<Vec<usize>, String> {
+    if target.is_empty() {
+        return Err("missing --item".into());
+    }
+    let roots = entries(doc, "items")?;
+    let numeric = numeric_path(target);
+    if numeric && section.is_none() {
+        return Err("numeric --item requires --section".into());
+    }
+    if numeric {
+        let indices: Vec<usize> = target
+            .split('.')
+            .map(|part| {
+                if part.is_empty() || !part.bytes().all(|c| c.is_ascii_digit()) {
+                    return Err("invalid numeric item path".to_owned());
+                }
+                part.parse::<usize>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| "invalid numeric item path".to_owned())
+            })
+            .collect::<Result<_, _>>()?;
+        let root = roots
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.get("section").and_then(Item::as_str) == section)
+            .nth(indices[0] - 1)
+            .map(|(i, _)| i)
+            .ok_or("item number not found in section")?;
+        let mut path = vec![root];
+        for &number in &indices[1..] {
+            let children = table_at(doc, &path)?
+                .get("subtasks")
+                .and_then(Item::as_array_of_tables)
+                .ok_or("subtask number not found")?;
+            if children.get(number - 1).is_none() {
+                return Err("subtask number not found".into());
+            }
+            path.push(number - 1);
+        }
+        return Ok(path);
+    }
+    let parts: Vec<_> = target.split('/').collect();
+    if parts.iter().any(|p| p.is_empty()) {
+        return Err(
+            "invalid title path; use a displayed numeric path for titles containing '/'".into(),
+        );
+    }
+    // Stable root IDs have priority over titles, for existing scripts.
+    let ids: Vec<_> = roots
         .iter()
         .enumerate()
-        .filter(|(_, entry)| entry.get("id").and_then(Item::as_str) == Some(id))
-        .map(|(index, _)| index)
+        .filter(|(_, t)| {
+            t.get("id").and_then(Item::as_str) == Some(parts[0])
+                && section.is_none_or(|s| t.get("section").and_then(Item::as_str) == Some(s))
+        })
+        .map(|(i, _)| i)
         .collect();
-    if matches.len() != 1 {
+    let matches: Vec<_> = if ids.is_empty() {
+        roots
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| {
+                t.get("title").and_then(Item::as_str) == Some(parts[0])
+                    && section.is_none_or(|s| t.get("section").and_then(Item::as_str) == Some(s))
+            })
+            .map(|(i, _)| i)
+            .collect()
+    } else {
+        ids
+    };
+    let mut candidates: Vec<Vec<usize>> = matches.into_iter().map(|i| vec![i]).collect();
+    for part in parts.iter().skip(1) {
+        candidates = candidates
+            .into_iter()
+            .filter_map(|mut path| {
+                let children = table_at(doc, &path)
+                    .ok()?
+                    .get("subtasks")?
+                    .as_array_of_tables()?;
+                let index = children
+                    .iter()
+                    .position(|t| t.get("title").and_then(Item::as_str) == Some(part))?;
+                path.push(index);
+                Some(path)
+            })
+            .collect();
+    }
+    if candidates.len() != 1 {
         return Err(format!(
-            "expected one item with id {id}, found {}",
-            matches.len()
+            "item {target} {}: specify --section or use a displayed numeric path for titles containing '/'",
+            if candidates.is_empty() {
+                "not found"
+            } else {
+                "ambiguous"
+            }
         ));
     }
-    Ok(entries_mut(doc, "items")?.get_mut(matches[0]).unwrap())
+    Ok(candidates.remove(0))
+}
+
+fn table_at<'a>(doc: &'a DocumentMut, path: &[usize]) -> Result<&'a Table, String> {
+    let mut table = entries(doc, "items")?
+        .get(path[0])
+        .ok_or("item not found")?;
+    for &index in &path[1..] {
+        table = table
+            .get("subtasks")
+            .and_then(Item::as_array_of_tables)
+            .and_then(|t| t.get(index))
+            .ok_or("subtask not found")?;
+    }
+    Ok(table)
+}
+
+fn table_at_mut<'a>(doc: &'a mut DocumentMut, path: &[usize]) -> Result<&'a mut Table, String> {
+    let mut table = entries_mut(doc, "items")?
+        .get_mut(path[0])
+        .ok_or("item not found")?;
+    for &index in &path[1..] {
+        table = table
+            .get_mut("subtasks")
+            .and_then(Item::as_array_of_tables_mut)
+            .and_then(|t| t.get_mut(index))
+            .ok_or("subtask not found")?;
+    }
+    Ok(table)
+}
+
+pub fn completion_state(entry: &Table) -> &'static str {
+    let Some(children) = entry
+        .get("subtasks")
+        .and_then(Item::as_array_of_tables)
+        .filter(|c| !c.is_empty())
+    else {
+        return if entry.get("done").and_then(Item::as_bool) == Some(true) {
+            "done"
+        } else {
+            "not done"
+        };
+    };
+    if entry.get("done_override").and_then(Item::as_bool) == Some(true)
+        || entry.get("done").and_then(Item::as_bool) == Some(true)
+    {
+        return "done";
+    }
+    let (mut any, mut all) = (false, true);
+    for child in children.iter() {
+        let state = completion_state(child);
+        any |= state != "not done";
+        all &= state == "done";
+    }
+    if all {
+        "done"
+    } else if any {
+        "working"
+    } else {
+        "not done"
+    }
 }
 
 fn set_field(entry: &mut Table, key: &str, replacement: Value) {
@@ -112,22 +274,57 @@ fn set_field(entry: &mut Table, key: &str, replacement: Value) {
 }
 
 pub fn rate(doc: &mut DocumentMut, id: &str, weight: i64) -> Result<(), String> {
+    rate_target(doc, None, id, weight)
+}
+
+pub fn rate_target(
+    doc: &mut DocumentMut,
+    section: Option<&str>,
+    target: &str,
+    weight: i64,
+) -> Result<(), String> {
     if weight < 0 {
         return Err("rating must be nonnegative".into());
     }
-    let entry = selected(doc, id)?;
+    let path = resolve(doc, section, target)?;
+    let entry = table_at_mut(doc, &path)?;
     set_field(entry, "rating", Value::from(weight));
     Ok(())
 }
 
 pub fn toggle_done(doc: &mut DocumentMut, id: &str) -> Result<bool, String> {
-    let entry = selected(doc, id)?;
-    let next = !entry
-        .get("done")
-        .ok_or_else(|| format!("item {id}: missing done"))?
-        .as_bool()
-        .ok_or_else(|| format!("item {id}: done must be a Boolean"))?;
-    set_field(entry, "done", Value::from(next));
+    toggle_target(doc, None, id)
+}
+
+pub fn toggle_target(
+    doc: &mut DocumentMut,
+    section: Option<&str>,
+    target: &str,
+) -> Result<bool, String> {
+    let path = resolve(doc, section, target)?;
+    let entry = table_at_mut(doc, &path)?;
+    let parent = entry
+        .get("subtasks")
+        .and_then(Item::as_array_of_tables)
+        .is_some_and(|c| !c.is_empty());
+    let next = completion_state(entry) != "done";
+    if parent {
+        if next {
+            set_field(entry, "done_override", Value::from(true));
+        } else {
+            if entry.get("done_override").is_some() {
+                set_field(entry, "done_override", Value::from(false));
+            }
+            if entry.get("done").is_some() {
+                set_field(entry, "done", Value::from(false));
+            }
+        }
+    } else {
+        if entry.get("done").is_none() {
+            return Err(format!("item {target}: missing done"));
+        }
+        set_field(entry, "done", Value::from(next));
+    }
     Ok(next)
 }
 
@@ -220,28 +417,6 @@ pub fn add_item(
     Ok(id)
 }
 
-fn child_mut<'a>(parent: &'a mut Table, title: &str) -> Result<&'a mut Table, String> {
-    let children = parent
-        .get_mut("subtasks")
-        .and_then(Item::as_array_of_tables_mut)
-        .ok_or_else(|| format!("subtask not found: {title}"))?;
-    let matches: Vec<_> = children
-        .iter()
-        .enumerate()
-        .filter(|(_, child)| child.get("title").and_then(Item::as_str) == Some(title))
-        .map(|(index, _)| index)
-        .collect();
-    if matches.len() != 1 {
-        return Err(format!(
-            "expected one subtask named {title}, found {}",
-            matches.len()
-        ));
-    }
-    children
-        .get_mut(matches[0])
-        .ok_or_else(|| format!("subtask not found: {title}"))
-}
-
 pub fn add_subtask(
     doc: &mut DocumentMut,
     section: &str,
@@ -255,30 +430,8 @@ pub fn add_subtask(
     if weight.is_some_and(|n| n < 0) {
         return Err("rating must be nonnegative".into());
     }
-    let mut parts = target.split('/');
-    let root = parts.next().ok_or("missing --item")?;
-    let matches: Vec<_> = entries(doc, "items")?
-        .iter()
-        .enumerate()
-        .filter(|(_, entry)| {
-            entry.get("section").and_then(Item::as_str) == Some(section)
-                && (entry.get("id").and_then(Item::as_str) == Some(root)
-                    || entry.get("title").and_then(Item::as_str) == Some(root))
-        })
-        .map(|(index, _)| index)
-        .collect();
-    if matches.len() != 1 {
-        return Err(format!(
-            "expected one item {root} in section {section}, found {}",
-            matches.len()
-        ));
-    }
-    let mut parent = entries_mut(doc, "items")?
-        .get_mut(matches[0])
-        .ok_or("item not found")?;
-    for part in parts {
-        parent = child_mut(parent, part)?;
-    }
+    let path = resolve(doc, Some(section), target)?;
+    let parent = table_at_mut(doc, &path)?;
     if parent
         .get("subtasks")
         .is_some_and(|v| v.as_array_of_tables().is_none())
@@ -308,6 +461,9 @@ pub fn add_subtask(
     }
     if first && parent.get("done").and_then(Item::as_bool) == Some(true) {
         set_field(parent, "done", Value::from(false));
+    }
+    if first && parent.get("done_override").is_some() {
+        set_field(parent, "done_override", Value::from(false));
     }
     if parent.get("subtasks").is_none() {
         parent["subtasks"] = Item::ArrayOfTables(ArrayOfTables::new());
