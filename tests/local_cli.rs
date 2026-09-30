@@ -1684,3 +1684,65 @@ fn subtask_selectors_legacy_parent_and_slash_title_preserve_comments_and_fail_sa
     assert!(!failed.status.success());
     assert_eq!(fs::read(&manifest).unwrap(), duplicate.as_bytes());
 }
+
+const PROGRESS_TREE: &str = "# student\ncode = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\nrating = 99 # inactive parent\ndone = false\n[[items.subtasks]]\ntitle = 'Finished'\nrating = 4\ndone = true\n[[items.subtasks]]\ntitle = 'Research'\nrating = 88 # inactive intermediate\ndone = false\n[[items.subtasks.subtasks]]\ntitle = 'Read'\nrating = 6\ndone = false # keep child\n[[items.subtasks.subtasks]]\ntitle = 'Unrated'\ndone = false\n";
+
+#[test]
+fn weighted_progress_rates_and_completes_leaves_in_cli_and_toml() {
+    let root = Workspace::new();
+    let manifest = manual_subject(&root).join("IZP.toml");
+    fs::write(&manifest, PROGRESS_TREE).unwrap();
+    let listed = manual_command(&root, "list-items", &[]);
+    let out = String::from_utf8_lossy(&listed.stdout);
+    assert!(listed.status.success(), "{}", String::from_utf8_lossy(&listed.stderr));
+    assert!(out.contains("[####      ] 40% rated 4/10; unrated 1"), "{out}");
+    assert!(out.contains("Research") && out.contains("[          ] 0%"), "{out}");
+    let saved = fs::read_to_string(&manifest).unwrap();
+    assert!(saved.contains("progress = \"[####      ] 40%\""), "{saved}");
+    assert!(saved.contains("unrated = 1"), "{saved}");
+    assert!(saved.contains("rating = 99 # inactive parent") && saved.contains("done = false # keep child"));
+
+    let rated = manual_command(&root, "rate", &["--section", "week", "--item", "Project/Research/Unrated", "--rating", "2"]);
+    assert!(rated.status.success(), "{}", String::from_utf8_lossy(&rated.stderr));
+    assert!(String::from_utf8_lossy(&rated.stdout).contains("[###       ] 33% rated 4/12; unrated 0"));
+    let done = manual_command(&root, "done", &["--section", "week", "--item", "Project/Research/Read"]);
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    assert!(String::from_utf8_lossy(&done.stdout).contains("[########  ] 83% rated 10/12; unrated 0"));
+    let saved = fs::read_to_string(&manifest).unwrap();
+    assert!(saved.contains("progress = \"[########  ] 83%\""), "{saved}");
+}
+
+#[test]
+fn weighted_progress_intermediate_override_and_reopen_keep_child_states() {
+    let root = Workspace::new();
+    let manifest = manual_subject(&root).join("IZP.toml");
+    fs::write(&manifest, PROGRESS_TREE).unwrap();
+    let done = manual_command(&root, "done", &["--section", "week", "--item", "Project/Research"]);
+    assert!(done.status.success());
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(out.contains("[##########] 100% rated 10/10; unrated 1"), "{out}");
+    let saved = fs::read_to_string(&manifest).unwrap();
+    assert!(saved.contains("done = false # keep child") && saved.contains("done_override = true"), "{saved}");
+    let reopened = manual_command(&root, "done", &["--section", "week", "--item", "Project/Research"]);
+    assert!(reopened.status.success());
+    assert!(String::from_utf8_lossy(&reopened.stdout).contains("[####      ] 40% rated 4/10; unrated 1"));
+    let saved = fs::read_to_string(&manifest).unwrap();
+    assert!(saved.contains("done = false # keep child") && !saved.contains("done_override = true"));
+}
+
+#[test]
+fn not_rated_and_zero_weight_are_distinct_on_disk_and_cli() {
+    let root = Workspace::new();
+    let manifest = manual_subject(&root).join("IZP.toml");
+    let empty = manual_command(&root, "list-items", &[]);
+    assert!(String::from_utf8_lossy(&empty.stdout).contains("[          ] not rated rated 0/0; unrated 0"));
+    assert!(fs::read_to_string(&manifest).unwrap().contains("progress = \"[          ] not rated\""));
+    fs::write(&manifest, "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'parent'\ntitle = 'Parent'\nsection = 'week'\nkind = 'task'\nrating = 11\ndone = false\n[[items.subtasks]]\ntitle = 'No rating'\ndone = false\n").unwrap();
+    let listed = manual_command(&root, "list-items", &[]);
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("[          ] not rated rated 0/0; unrated 1"));
+    assert!(fs::read_to_string(&manifest).unwrap().contains("unrated = 1"));
+    fs::write(&manifest, "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'zero'\nsection = 'week'\nkind = 'task'\ntitle = 'Zero'\nrating = 0\ndone = true\n").unwrap();
+    let listed = manual_command(&root, "list-items", &[]);
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("[          ] 0% (zero rated weight) rated 0/0; unrated 0"));
+    assert!(fs::read_to_string(&manifest).unwrap().contains("progress = \"[          ] 0% (zero rated weight)\""));
+}

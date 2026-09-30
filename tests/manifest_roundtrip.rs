@@ -185,3 +185,19 @@ fn subtasks_legacy_parent_done_alone_counts_for_ancestors_then_rederives() {
         "not done"
     );
 }
+
+#[test]
+fn progress_two_maximum_ratings_publish_checked_and_keep_hand_edits() {
+    let text = "# student\ncode = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'project'\nsection = 'week'\ntitle = 'Project'\nrating = 7 # inactive\ndone = false\n[[items.subtasks]]\ntitle = 'First'\nrating = 9223372036854775807 # keep\ndone = true\n[[items.subtasks]]\ntitle = 'Second'\nrating = 9223372036854775807\ndone = false\n";
+    let fixture = Fixture::new(text);
+    let (mut doc, bytes) = manifest::load(&fixture.0).unwrap();
+    let stats = manifest::refresh_progress(&mut doc).unwrap();
+    assert_eq!(stats.to_string(), "[#####     ] 50% rated 9223372036854775807/18446744073709551614; unrated 0");
+    manifest::replace_checked(&fixture.0, &bytes, &doc).unwrap();
+    let saved = fs::read_to_string(&fixture.0).unwrap();
+    assert!(saved.starts_with("# student\ncode = 'IZP'\ntitle = 'Intro'\nprogress = \"[#####     ] 50%\"\nunrated = 0\n"), "{saved}");
+    assert!(saved.contains("rating = 9223372036854775807 # keep\ndone = true") && saved.contains("rating = 7 # inactive"));
+    assert!(saved.contains("progress = \"[#####     ] 50%\""));
+    assert_eq!(manifest::refresh_progress(&mut doc).unwrap().to_string(), stats.to_string());
+    assert_eq!(fs::read_to_string(&fixture.0).unwrap(), doc.to_string());
+}
