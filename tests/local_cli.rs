@@ -1972,6 +1972,32 @@ fn weighted_progress_hand_rated_eleven_and_subject_listing_do_not_write_on_scan(
 const REFRESH_TREE: &str = "# student\ncode = 'IZP'\ntitle = 'Intro'\nprivate = 'leave me'\nprogress = '[          ] not rated' # subject bar\nunrated = 9 # coverage\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\nrating = 99 # inactive\ndone = false\nprogress = '[          ] not rated' # parent bar\n[[items.subtasks]]\ntitle = 'Research'\ndone = false\nprogress = '[          ] not rated' # nested bar\n[[items.subtasks.subtasks]]\ntitle = 'Read'\nrating = 4 # student estimate\ndone = false # hand state\nprivate = 'child note'\n[[items.subtasks.subtasks]]\ntitle = 'Zero'\nrating = 0 # rated zero\ndone = true\n[[items.subtasks.subtasks]]\ntitle = 'Unrated'\ndone = false\n";
 
 #[test]
+fn removing_last_child_refreshes_leaf_without_touching_other_subject() {
+    let root = Workspace::new();
+    let manifest = manual_subject(&root).join("IZP.toml");
+    assert!(cli(&root, &["create-subject", "--semester", "2026-2027/winter", "--code", "IFJ", "--title", "Languages"]).status.success());
+    let neighbor = root.0.join("2026-2027/winter/IFJ-Languages/IFJ.toml");
+    let neighbor_bytes = fs::read(&neighbor).unwrap();
+    for subtasks in ["", "subtasks = [] # empty children\n"] {
+        let hand_edit = format!("# student\ncode = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\nrating = 5 # own rating\ndone = false # reopened\nprivate = 'keep' # note\nprogress = '[##########] 100%' # stale bar\n{subtasks}");
+        fs::write(&manifest, &hand_edit).unwrap();
+        let listed = manual_command(&root, "list-items", &[]);
+        assert!(listed.status.success(), "{}", String::from_utf8_lossy(&listed.stderr));
+        let out = String::from_utf8_lossy(&listed.stdout);
+        assert!(out.contains("Project FILELESS rating=5 done=false state=not done number=1"), "{out}");
+        assert!(!out.contains("number=1 progress="), "{out}");
+        assert!(out.contains("rated 0/5; unrated 0"), "{out}");
+        let saved = fs::read_to_string(&manifest).unwrap();
+        assert!(!saved.contains("stale bar"), "{saved}");
+        assert!(saved.contains("rating = 5 # own rating\ndone = false # reopened\nprivate = 'keep' # note"), "{saved}");
+        assert!(saved.contains(subtasks), "{saved}");
+        assert_eq!(fs::read(&neighbor).unwrap(), neighbor_bytes);
+        assert!(manual_command(&root, "list-items", &[]).status.success());
+        assert_eq!(fs::read_to_string(&manifest).unwrap(), saved);
+    }
+}
+
+#[test]
 fn weighted_refresh_selected_read_updates_stale_bars_and_keeps_neighbor_bytes() {
     let root = Workspace::new();
     let manifest = manual_subject(&root).join("IZP.toml");

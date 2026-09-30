@@ -76,6 +76,9 @@ fn validate_tree(entry: &Table, subject: &Path, context: &str) -> Result<(), Str
         return Err(format!("{context}: done_override must be a Boolean"));
     }
     if let Some(children) = entry.get("subtasks") {
+        if children.as_array().is_some_and(|array| array.is_empty()) {
+            return Ok(());
+        }
         let children = children
             .as_array_of_tables()
             .ok_or_else(|| format!("{context}: subtasks must be an array of tables"))?;
@@ -389,6 +392,7 @@ fn update_parents(entry: &mut Table, inherited: bool) -> Result<Progress, String
         set_field(entry, "progress", Value::from(stats.bar()?));
         Ok(stats)
     } else {
+        entry.remove("progress");
         fold(entry, inherited)
     }
 }
