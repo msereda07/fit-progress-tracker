@@ -223,7 +223,7 @@ fn legacy_preference_does_not_replace_malformed_new_preference() {
     let pref = root.0.join(".fpt.toml");
     let malformed = b"last_semester = [\n";
     fs::write(&pref, malformed).unwrap();
-    let restart = shell(&root, "2026-2027/winter\nexit\n");
+    let restart = shell(&root, "");
     assert!(!restart.status.success());
     assert!(String::from_utf8_lossy(&restart.stderr).contains(".fpt.toml"));
     let explicit = cli(&root, &["list-subjects", "--semester", "2026-2027/winter"]);

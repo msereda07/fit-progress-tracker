@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, value};
 
-const PREFERENCE: &str = ".fit-progress-tracker.toml";
+const PREFERENCE: &str = ".fpt.toml";
 
 pub fn last_semester(root: &Path) -> Result<Option<String>, String> {
     let path = root.join(PREFERENCE);
