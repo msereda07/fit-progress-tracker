@@ -35,9 +35,9 @@
 2. The bar equals completed rated weight divided by all rated weight, and displays unrated contributor count alongside it.
 3. A subject with no rated contributors displays 'not rated' instead of a fabricated percentage.
 
-**Plans:** 5 plans
+**Plans:** 1/5 plans executed
 Plans:
-- [ ] 02-01-PLAN.md — Add and list nested subtasks end to end
+- [x] 02-01-PLAN.md — Add and list nested subtasks end to end
 - [ ] 02-02-PLAN.md — Address and complete nested work with parent overrides
 - [ ] 02-03-PLAN.md — Show leaf-weighted subject and task progress
 - [ ] 02-04-PLAN.md — Refresh derived bars from hand edits on selected-subject commands
