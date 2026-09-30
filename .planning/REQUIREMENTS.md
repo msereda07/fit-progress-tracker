@@ -24,6 +24,7 @@
 - [ ] **LIVE-01**: Student can select an accessible working semester before live import and import every enrolled course in that semester.
 - [ ] **LIVE-02**: Student can fetch Moodle course pages and protected downloadable attachments using an authenticated session, preferring VUTIS API only if its available endpoints provide that access; otherwise use interactive login.
 - [ ] **LIVE-03**: Student can see per-course and per-file failures during bulk import while successfully imported subjects remain usable.
+- [ ] **LIVE-04**: Student can import one selected live Moodle course's useful pages and protected files using locally supplied VUT OAuth client credentials; if those credentials cannot access Moodle, the import reports the access boundary and Phase 3 remains blocked rather than claiming success.
 
 ### Public course pages
 
@@ -72,6 +73,7 @@ Each v1 requirement maps to exactly one phase.
 | LIVE-01 | Phase 6 | Pending |
 | LIVE-02 | Phase 6 | Pending |
 | LIVE-03 | Phase 6 | Pending |
+| LIVE-04 | Phase 3 | Pending |
 | WEB-01 | Phase 5 | Pending |
 | WEB-02 | Phase 5 | Pending |
 | WEB-03 | Phase 5 | Pending |
@@ -82,10 +84,10 @@ Each v1 requirement maps to exactly one phase.
 | CLI-01 | Phase 1 | Complete |
 
 **Coverage:**
-- v1 requirements: 19 total
-- Mapped to phases: 19
+- v1 requirements: 20 total
+- Mapped to phases: 20
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-09-29*
-*Last updated: 2026-09-29 after Phase 1 verification*
+*Last updated: 2026-09-30 after Phase 3 reprioritization*

@@ -8,7 +8,7 @@
 
 - [x] **Phase 1: Local subjects and study commands** — A usable local CLI can create, browse, rate and complete subject items. (completed 2026-09-29)
 - [x] **Phase 2: Weighted progress and subtasks** — The CLI shows meaningful subject progress with unrated coverage. (completed 2026-09-30)
-- [ ] **Phase 3: Saved Moodle course import** — The supplied HTML becomes sections, Markdown and reachable attachments.
+- [ ] **Phase 3: Moodle import and OAuth access** — The saved page and one authenticated live course become local subject material.
 - [ ] **Phase 4: Safe re-import** — Repeated import preserves local work and identifies upstream changes/removals.
 - [ ] **Phase 5: Public FIT course pages** — Import and refresh a same-site course page at a selected crawl depth.
 - [ ] **Phase 6: Live semester import** — Select a semester and fetch all enrolled Moodle subjects using proven auth.
@@ -43,16 +43,17 @@ Plans:
 - [x] 02-04-PLAN.md — Refresh derived bars from hand edits on selected-subject commands
 - [x] 02-05-PLAN.md — Switch last-semester preference to isolated .fpt.toml
 
-### Phase 3: Saved Moodle course import
-**Goal:** A student imports the provided saved Moodle HTML into a browsable subject hierarchy and downloads reachable course attachments.
+### Phase 3: Moodle import and OAuth access
+**Goal:** As a FIT student, I want to import saved Moodle HTML and one authenticated live course into subject folders, so that I can study its pages and files locally.
 **Mode:** mvp
-**Requirements:** DATA-02, MOOD-01, MOOD-02
+**Requirements:** DATA-02, MOOD-01, MOOD-02, LIVE-04
 **UI hint:** no
 **Success Criteria**:
 1. Importing the checked-in IFJ example yields a subject manifest, section folders and readable Markdown with stable Moodle source IDs.
 2. Reachable attached course files are saved locally; failures are reported and their items/links remain visible.
-3. Rating an imported item and renaming its upstream label in sample input does not produce a duplicate item when re-imported.
-4. Research before this phase confirms the actual VUTIS/Moodle access options for Phase 6, recording evidence and the fallback.
+3. With VUT OAuth client credentials loaded only from a local ignored secret source, the CLI resolves a selected course's Moodle URL where supported, then imports that live Moodle course's useful pages and protected attachments through a verified authenticated path into the same subject structure.
+4. If VUT OAuth finds a Moodle link but cannot access its page or files, the importer reports which authorization step failed without exposing credentials; Phase 3 stays blocked until one live course import succeeds. Interactive Moodle login is considered in Phase 6.
+5. Stable source identities keep an imported item's rating and local path associated across upstream label changes without creating a duplicate.
 
 ### Phase 4: Safe re-import
 **Goal:** A student refreshes imported material without losing local notes, ratings, subtasks or edits.
@@ -81,7 +82,7 @@ Plans:
 **UI hint:** no
 **Success Criteria**:
 1. CLI presents accessible semesters, accepts one selection, and imports all of its enrolled courses into separate folders.
-2. Authenticated course pages and protected files are fetched using VUTIS API if verified capable, otherwise an interactive Moodle login/session.
+2. Reuse the working Phase 3 Moodle adapter to fetch authenticated pages and protected files for every course; if the VUT OAuth route cannot serve the bulk flow, use an interactive Moodle login/session.
 3. A failed course or attachment is reported with context while other imported subjects stay usable and existing local edits remain intact.
 
 ## Coverage
@@ -90,9 +91,9 @@ Plans:
 |-------|--------------|
 | 1 | DATA-01, DATA-03, PROG-01, PROG-02, CLI-01 |
 | 2 | DATA-04, PROG-03, PROG-04 |
-| 3 | DATA-02, MOOD-01, MOOD-02 |
+| 3 | DATA-02, MOOD-01, MOOD-02, LIVE-04 |
 | 4 | MOOD-03, MOOD-04 |
 | 5 | WEB-01, WEB-02, WEB-03 |
 | 6 | LIVE-01, LIVE-02, LIVE-03 |
 
-**19/19 v1 requirements mapped exactly once.**
+**20/20 v1 requirements mapped exactly once.**
