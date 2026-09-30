@@ -1078,3 +1078,100 @@ fn completion_rejects_invalid_manifest_and_unknown_item_without_writes() {
     );
     assert_eq!(fs::read_to_string(&manifest).unwrap(), malformed);
 }
+
+#[test]
+fn subtask_happy_path_survives_restart_and_preserves_hand_edits() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    let manifest = dir.join("IZP.toml");
+    assert!(manual_command(&root, "add-section", &["--title", "Week One"]).status.success());
+    assert!(manual_command(&root, "add-section", &["--title", "Week Two"]).status.success());
+    assert!(manual_command(&root, "add", &["--section", "week-one", "--kind", "task", "--title", "Project"]).status.success());
+    assert!(manual_command(&root, "rate", &["--item", "manual-1", "--rating", "6"]).status.success());
+    assert!(manual_command(&root, "done", &["--item", "manual-1"]).status.success());
+    let edited = fs::read_to_string(&manifest).unwrap().replace("rating = 6", "rating = 6 # my weight\nprivate = 'mine'");
+    fs::write(&manifest, edited).unwrap();
+
+    let first = manual_command(&root, "add-subtask", &["--section", "week-one", "--item", "Project", "--title", "Read"]);
+    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+    let text = fs::read_to_string(&manifest).unwrap();
+    assert!(text.contains("[[items.subtasks]]") && text.contains("rating = 6 # my weight") && text.contains("private = 'mine'"), "{text}");
+    let doc = text.parse::<toml_edit::DocumentMut>().unwrap();
+    let parent = doc["items"].as_array_of_tables().unwrap().get(0).unwrap();
+    assert_eq!(parent.get("done").unwrap().as_bool(), Some(false));
+    assert_eq!(parent.get("rating").unwrap().as_integer(), Some(6));
+    assert_eq!(parent.get("subtasks").unwrap().as_array_of_tables().unwrap().get(0).unwrap().get("rating").unwrap().as_integer(), Some(6));
+
+    for (item, title, rating) in [("Project/Read", "Chapter", Some("3")), ("Project/Read/Chapter", "Exercise", None)] {
+        let mut args = vec!["--section", "week-one", "--item", item, "--title", title];
+        if let Some(rating) = rating { args.extend(["--rating", rating]); }
+        let result = manual_command(&root, "add-subtask", &args);
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    }
+    let listed = manual_command(&root, "list-items", &[]);
+    let output = String::from_utf8_lossy(&listed.stdout);
+    assert!(listed.status.success() && output.contains("Project/Read") && output.contains("Project/Read/Chapter/Exercise"), "{output}");
+    let doc = fs::read_to_string(&manifest).unwrap().parse::<toml_edit::DocumentMut>().unwrap();
+    let read = doc["items"].as_array_of_tables().unwrap().get(0).unwrap().get("subtasks").unwrap().as_array_of_tables().unwrap().get(0).unwrap();
+    let chapter = read.get("subtasks").unwrap().as_array_of_tables().unwrap().get(0).unwrap();
+    assert_eq!(chapter.get("rating").unwrap().as_integer(), Some(3));
+    assert_eq!(chapter.get("subtasks").unwrap().as_array_of_tables().unwrap().get(0).unwrap().get("rating").unwrap().as_integer(), Some(3));
+    assert_eq!(read.get("rating").unwrap().as_integer(), Some(6));
+
+    let before = fs::read(&manifest).unwrap();
+    let duplicate = manual_command(&root, "add-subtask", &["--section", "week-one", "--item", "Project", "--title", "Read"]);
+    assert!(!duplicate.status.success());
+    assert_eq!(fs::read(&manifest).unwrap(), before);
+    assert!(manual_command(&root, "add-subtask", &["--section", "week-one", "--item", "Project/Read/Chapter", "--title", "Read"]).status.success());
+    assert!(manual_command(&root, "add", &["--section", "week-two", "--kind", "task", "--title", "Project"]).status.success());
+    assert!(manual_command(&root, "add-subtask", &["--section", "week-two", "--item", "Project", "--title", "Read"]).status.success());
+    let shell_output = shell(&root, "2026-2027/winter\nlist-items --subject IZP\nexit\n");
+    assert!(shell_output.status.success());
+    assert!(String::from_utf8_lossy(&shell_output.stdout).contains("Project/Read/Chapter/Exercise"));
+}
+
+#[test]
+fn subtask_happy_path_rejects_top_level_duplicates_before_file_creation() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    let manifest = dir.join("IZP.toml");
+    assert!(manual_command(&root, "add-section", &["--title", "Week One"]).status.success());
+    let first = manual_command(&root, "add", &["--section", "week-one", "--kind", "note", "--title", "Read"]);
+    assert!(first.status.success());
+    let note = dir.join("read.md");
+    let note_bytes = fs::read(&note).unwrap();
+    let before = fs::read(&manifest).unwrap();
+    let duplicate = manual_command(&root, "add", &["--section", "week-one", "--kind", "task", "--title", "Read"]);
+    assert!(!duplicate.status.success());
+    assert_eq!(fs::read(&manifest).unwrap(), before);
+    let duplicate = manual_command(&root, "add", &["--section", "week-one", "--kind", "note", "--title", "Read"]);
+    assert!(!duplicate.status.success());
+    assert_eq!(fs::read(&note).unwrap(), note_bytes);
+    assert_eq!(fs::read(&manifest).unwrap(), before);
+    fs::write(dir.join("other.md"), "existing").unwrap();
+    let duplicate = manual_command(&root, "register", &["--section", "week-one", "--path", "other.md", "--title", "Read"]);
+    assert!(!duplicate.status.success());
+    assert_eq!(fs::read(&manifest).unwrap(), before);
+    assert_eq!(fs::read_to_string(dir.join("other.md")).unwrap(), "existing");
+}
+
+#[test]
+fn subtask_happy_path_inherits_hand_edited_zero_but_not_explicit_rating() {
+    let root = Workspace::new();
+    let dir = manual_subject(&root);
+    let manifest = dir.join("IZP.toml");
+    assert!(manual_command(&root, "add-section", &["--title", "Week One"]).status.success());
+    assert!(manual_command(&root, "add", &["--section", "week-one", "--kind", "task", "--title", "Zero"]).status.success());
+    assert!(manual_command(&root, "add", &["--section", "week-one", "--kind", "task", "--title", "Rated"]).status.success());
+    let edited = fs::read_to_string(&manifest).unwrap().replace("done = false", "rating = 0 # zero\ndone = false");
+    fs::write(&manifest, edited).unwrap();
+    assert!(manual_command(&root, "add-subtask", &["--section", "week-one", "--item", "Zero", "--title", "Child"]).status.success());
+    assert!(manual_command(&root, "add-subtask", &["--section", "week-one", "--item", "Rated", "--title", "Child", "--rating", "7"]).status.success());
+    let doc = fs::read_to_string(&manifest).unwrap().parse::<toml_edit::DocumentMut>().unwrap();
+    let items = doc["items"].as_array_of_tables().unwrap();
+    for (index, expected) in [(0, 0), (1, 7)] {
+        assert_eq!(items.get(index).unwrap().get("subtasks").unwrap().as_array_of_tables().unwrap().get(0).unwrap().get("rating").unwrap().as_integer(), Some(expected));
+    }
+    assert_eq!(items.get(1).unwrap().get("rating").unwrap().as_integer(), Some(0));
+    assert!(fs::read_to_string(&manifest).unwrap().contains("rating = 0 # zero"));
+}

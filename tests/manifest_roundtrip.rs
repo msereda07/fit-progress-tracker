@@ -84,3 +84,33 @@ fn completion_write_failure_does_not_change_original() {
     assert!(manifest::replace_checked(&missing, &bytes, &doc).is_err());
     assert_eq!(fs::read_to_string(&fixture.0).unwrap(), TEXT);
 }
+
+#[test]
+fn subtasks_nested_tables_attach_to_correct_root_and_retain_order_and_comments() {
+    let text = "# student\ncode = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'one'\nsection = 'week'\ntitle = 'Project'\ndone = false # keep\n[[items.subtasks]]\ntitle = 'Read'\nrating = 0 # zero\ndone = false\n[[items.subtasks.subtasks]]\ntitle = 'Chapter'\ndone = false\n[[items.subtasks]]\ntitle = 'Write'\ndone = false\n[[items]]\nid = 'two'\nsection = 'week'\ntitle = 'Other'\ndone = false\n[[items.subtasks]]\ntitle = 'Read'\ndone = false\n";
+    let fixture = Fixture::new(text);
+    let (doc, original) = manifest::load(&fixture.0).unwrap();
+    let roots = manifest::entries(&doc, "items").unwrap();
+    let children = roots.get(0).unwrap().get("subtasks").unwrap().as_array_of_tables().unwrap();
+    assert_eq!(children.get(0).unwrap().get("title").unwrap().as_str(), Some("Read"));
+    assert_eq!(children.get(1).unwrap().get("title").unwrap().as_str(), Some("Write"));
+    assert_eq!(roots.get(1).unwrap().get("subtasks").unwrap().as_array_of_tables().unwrap().get(0).unwrap().get("title").unwrap().as_str(), Some("Read"));
+    assert_eq!(original, text.as_bytes());
+    assert_eq!(doc.to_string(), text);
+}
+
+#[test]
+fn subtasks_reject_duplicate_roots_and_nested_siblings_without_rewriting() {
+    let base = "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'one'\nsection = 'week'\ntitle = 'Same'\ndone = false\n[[items]]\nid = 'two'\nsection = 'week'\ntitle = 'Other'\ndone = false\n";
+    for text in [
+        base.replace("title = 'Other'", "title = 'Same'"),
+        format!("{base}[[items.subtasks]]\ntitle = 'Read'\ndone = false\n[[items.subtasks]]\ntitle = 'Read'\ndone = false\n"),
+        format!("{base}[[items.subtasks]]\ntitle = 'Read'\nrating = -1\ndone = false\n"),
+        format!("{base}[[items.subtasks]]\ntitle = 'Read'\ndone = 'no'\n"),
+        format!("{base}subtasks = 'not an array of tables'\n"),
+    ] {
+        let fixture = Fixture::new(&text);
+        assert!(manifest::load(&fixture.0).is_err(), "should reject {text}");
+        assert_eq!(fs::read(&fixture.0).unwrap(), text.as_bytes());
+    }
+}
