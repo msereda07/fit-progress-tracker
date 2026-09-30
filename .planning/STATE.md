@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-last_updated: "2026-09-30T16:53:29.172Z"
+last_updated: "2026-09-30T22:36:12.258Z"
 progress:
   total_phases: 6
   completed_phases: 2
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-09-29)
 - **Milestone:** v1
 - **Phase:** 3 of 6 (Moodle import and OAuth access)
 - **Plans:** 0 created
-- **Status:** Ready to plan
+- **Status:** Ready to plan Phase 3 (context captured)
 
 ## Decisions
 
@@ -36,6 +36,7 @@ See: .planning/PROJECT.md (updated 2026-09-29)
 - [Phase 1]: Use <CODE>.toml in CODE-name subject folders; supersedes earlier .meta note — Explicit user decision in Phase 1 discussion
 - [Phase 2]: Workspace .fpt.toml stores only app preferences; each <CODE>.toml owns subject work and progress — Explicit user decision in Phase 2 discussion; old preference file remains untouched
 - [Phase 3]: One saved-HTML and one live Moodle course import via local VUT OAuth are required; failed Moodle access blocks Phase 3 — User reprioritized Moodle scraping ahead of refresh/public pages; bulk semester and interactive fallback remain Phase 6
+- [Phase 3]: Same-source reimport versions changed pages/files side by side, retains one progress item pointing to newest copy; hand-created files are never overwritten — User decision in Phase 3 discussion; full missing-source reconciliation remains Phase 4
 
 ## Notes
 
