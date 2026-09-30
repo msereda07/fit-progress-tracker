@@ -13,16 +13,16 @@ I can see what I still need to study in each subject and how much complexity-wei
 ### Validated
 
 - ✓ Create and browse local semester/subject folders, add notes and fileless items, rate and complete items via CLI, and persist human-editable `<CODE>.toml` — Phase 1, verified by tests and student UAT.
+- ✓ Nest subtasks, derive parent completion, show and refresh leaf-weighted subject/task bars with unrated coverage, and store app preference in workspace `.fpt.toml` — Phase 2, verified by tests and student UAT.
 
 ### Active
 
 - [ ] Import saved Moodle HTML and live Moodle courses for a user-selected working semester, preferring VUTIS API where it actually supports Moodle access and falling back to interactive login.
 - [ ] Mirror Moodle sections in local subject folders, convert useful HTML pages into Markdown, and download linked course attachments.
 - [ ] Import public FIT course pages into a subject as Markdown with source URLs; download same-site files with configurable crawl depth and retain external links.
-- [ ] Extend subject manifests with stable external source identities and subtasks while preserving existing manual items and progress.
-- [ ] Show complexity-weighted subject progress over rated items and subtasks only; make unrated coverage visible.
+- [ ] Extend subject manifests with stable external source identities while preserving existing manual items, subtasks and progress.
 - [ ] Re-import without overwriting edited Markdown or personal metadata; flag changed or vanished sources.
-- [ ] Provide CLI commands for saved/live/public imports, subtask management, and progress views.
+- [ ] Provide CLI commands for saved/live/public imports.
 
 ### Out of Scope
 
@@ -37,7 +37,7 @@ I can see what I still need to study in each subject and how much complexity-wei
 - `examples/Kurz_ Formální jazyky a překladače (IFJ 26_27Z) _ E-LEARNING VUT.html` is a saved Moodle example.
 - Public example: https://www.fit.vut.cz/study/course/ISS/public/ ; its page includes local resources, linked subpages, and off-site media.
 - Chosen shape: `2026-2027/winter/IZP-Introduction-to-Programming/IZP.toml`, section folders, Markdown pages, downloaded PDFs/attachments, plus manually created items.
-- Workspace-level app preferences belong in root `.fpt.toml` (for now only the last selected semester); subject items, ratings, subtasks and derived progress bars belong in `<CODE>.toml`. The Phase 1 `.fit-progress-tracker.toml` preference is legacy and should be left untouched when switching to the new name.
+- Workspace-level app preferences belong in root `.fpt.toml` (for now only the last selected semester); subject items, ratings, subtasks and derived progress bars belong in `<CODE>.toml`. The Phase 1 `.fit-progress-tracker.toml` preference is legacy and remains untouched.
 - VUTIS API documentation: https://doc.vut.cz/cs/VUTIS/API ; external fetch returned 403 during initialization. Verify whether it exposes Moodle content/auth before designing live import. Interactive Moodle login is the fallback if the API cannot serve Moodle.
 - Source IDs/URLs, rather than filenames, identify imports across renames and section moves. Local edits and completion survive re-import; removed upstream items remain local and are flagged.
 - Every imported item can be rated and completed. Unrated items are excluded from progress; display their count beside the bar. A parent with subtasks contributes through rated subtasks only, and becomes complete when all are done.
@@ -57,10 +57,10 @@ I can see what I still need to study in each subject and how much complexity-wei
 |----------|-----------|---------|
 | CLI first; retain existing Rust as context | User prioritizes working commands over a TUI | — Pending |
 | One TOML `<CODE>.toml` per subject | Manifest and progress stay with course files; updated in Phase 1 discussion | — Pending |
-| Root `.fpt.toml` for app-level preference only | Keep last semester separate from subject data; Phase 2 discussion supersedes old app config filename | — Pending |
+| Root `.fpt.toml` for app-level preference only | Keep last semester separate from subject data; Phase 2 discussion supersedes old app config filename | ✓ Good |
 | Moodle section hierarchy mirrored on disk | Keep course context while producing readable Markdown/files | — Pending |
-| 1–10 complexity weights; unrated items excluded | Weighted bar reflects rated workload, not an invented default | — Pending |
-| Subtasks replace parent for progress | Avoid counting one piece of work twice | — Pending |
+| 1–10 CLI complexity weights; unrated items excluded | Weighted bar reflects rated workload, not an invented default | ✓ Good |
+| Subtasks replace parent for progress | Avoid counting one piece of work twice | ✓ Good |
 | Stable source identity; edited imports and missing sources retained/flagged | Re-import must not destroy personal work | — Pending |
 | Same-site public crawl with user-set depth | Capture course materials without crawling unrelated sites | — Pending |
 | VUTIS API first, interactive login if unsuitable for Moodle | Preferred integration needs verification | — Pending |
@@ -80,4 +80,4 @@ This document evolves at phase transitions and milestone boundaries.
 2. Audit out-of-scope reasons and update context with real usage.
 
 ---
-*Last updated: 2026-09-29 after Phase 2 discussion*
+*Last updated: 2026-09-30 after Phase 2 verification*
