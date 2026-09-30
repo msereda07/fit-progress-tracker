@@ -1585,17 +1585,34 @@ fn root_id_title_collision_rejects_mutations_but_legacy_id_and_number_work() {
     fs::write(&manifest, text).unwrap();
     for (command, extra) in [
         ("done", vec!["--section", "week", "--item", "manual-1"]),
-        ("rate", vec!["--section", "week", "--item", "manual-1", "--rating", "7"]),
-        ("add-subtask", vec!["--section", "week", "--item", "manual-1", "--title", "Read"]),
+        (
+            "rate",
+            vec!["--section", "week", "--item", "manual-1", "--rating", "7"],
+        ),
+        (
+            "add-subtask",
+            vec!["--section", "week", "--item", "manual-1", "--title", "Read"],
+        ),
     ] {
         let result = manual_command(&root, command, &extra);
         assert!(!result.status.success(), "{command}");
         assert!(String::from_utf8_lossy(&result.stderr).contains("numeric path"));
         assert_eq!(fs::read(&manifest).unwrap(), text.as_bytes());
     }
-    assert!(manual_command(&root, "done", &["--section", "week", "--item", "2"]).status.success());
-    assert!(manual_command(&root, "done", &["--section", "week", "--item", "legacy-id"]).status.success());
-    let doc = fs::read_to_string(&manifest).unwrap().parse::<toml_edit::DocumentMut>().unwrap();
+    assert!(
+        manual_command(&root, "done", &["--section", "week", "--item", "2"])
+            .status
+            .success()
+    );
+    assert!(
+        manual_command(&root, "done", &["--section", "week", "--item", "legacy-id"])
+            .status
+            .success()
+    );
+    let doc = fs::read_to_string(&manifest)
+        .unwrap()
+        .parse::<toml_edit::DocumentMut>()
+        .unwrap();
     let items = doc["items"].as_array_of_tables().unwrap();
     assert_eq!(items.get(0).unwrap()["done"].as_bool(), Some(false));
     assert_eq!(items.get(1).unwrap()["done"].as_bool(), Some(true));
@@ -1610,19 +1627,49 @@ fn numeric_looking_titles_use_title_paths_and_digit_collision_rejects() {
     fs::write(&manifest, text).unwrap();
     for (command, extra) in [
         ("done", vec!["--section", "week", "--item", "2"]),
-        ("rate", vec!["--section", "week", "--item", "2", "--rating", "4"]),
+        (
+            "rate",
+            vec!["--section", "week", "--item", "2", "--rating", "4"],
+        ),
     ] {
         let result = manual_command(&root, command, &extra);
         assert!(!result.status.success(), "{command}");
         assert!(String::from_utf8_lossy(&result.stderr).contains("ambiguous"));
         assert_eq!(fs::read(&manifest).unwrap(), text.as_bytes());
     }
-    assert!(manual_command(&root, "done", &["--section", "week", "--item", "1/Read"]).status.success());
-    assert!(manual_command(&root, "rate", &["--section", "week", "--item", "1.2 Notes", "--rating", "6"]).status.success());
-    assert!(manual_command(&root, "done", &["--section", "week", "--item", "3"]).status.success());
-    let doc = fs::read_to_string(&manifest).unwrap().parse::<toml_edit::DocumentMut>().unwrap();
+    assert!(
+        manual_command(&root, "done", &["--section", "week", "--item", "1/Read"])
+            .status
+            .success()
+    );
+    assert!(
+        manual_command(
+            &root,
+            "rate",
+            &["--section", "week", "--item", "1.2 Notes", "--rating", "6"]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        manual_command(&root, "done", &["--section", "week", "--item", "3"])
+            .status
+            .success()
+    );
+    let doc = fs::read_to_string(&manifest)
+        .unwrap()
+        .parse::<toml_edit::DocumentMut>()
+        .unwrap();
     let items = doc["items"].as_array_of_tables().unwrap();
-    assert_eq!(items.get(0).unwrap()["subtasks"].as_array_of_tables().unwrap().get(0).unwrap()["done"].as_bool(), Some(true));
+    assert_eq!(
+        items.get(0).unwrap()["subtasks"]
+            .as_array_of_tables()
+            .unwrap()
+            .get(0)
+            .unwrap()["done"]
+            .as_bool(),
+        Some(true)
+    );
     assert_eq!(items.get(1).unwrap()["rating"].as_integer(), Some(6));
     assert_eq!(items.get(1).unwrap()["done"].as_bool(), Some(false));
     assert_eq!(items.get(2).unwrap()["done"].as_bool(), Some(true));
@@ -1773,11 +1820,23 @@ fn derived_done_parent_cannot_claim_reopened_without_reopening_child() {
     fs::write(&manifest, text).unwrap();
     for _ in 0..2 {
         let result = manual_command(&root, "done", &["--section", "week", "--item", "Project"]);
-        assert!(!result.status.success(), "{}", String::from_utf8_lossy(&result.stdout));
+        assert!(
+            !result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stdout)
+        );
         assert!(String::from_utf8_lossy(&result.stderr).contains("reopen a child"));
         assert_eq!(fs::read(&manifest).unwrap(), text.as_bytes());
     }
-    assert!(manual_command(&root, "done", &["--section", "week", "--item", "Project/Read"]).status.success());
+    assert!(
+        manual_command(
+            &root,
+            "done",
+            &["--section", "week", "--item", "Project/Read"]
+        )
+        .status
+        .success()
+    );
     let listed = manual_command(&root, "list-items", &[]);
     assert!(String::from_utf8_lossy(&listed.stdout).contains("state=not done"));
 }
@@ -2018,21 +2077,50 @@ const REFRESH_TREE: &str = "# student\ncode = 'IZP'\ntitle = 'Intro'\nprivate = 
 fn removing_last_child_refreshes_leaf_without_touching_other_subject() {
     let root = Workspace::new();
     let manifest = manual_subject(&root).join("IZP.toml");
-    assert!(cli(&root, &["create-subject", "--semester", "2026-2027/winter", "--code", "IFJ", "--title", "Languages"]).status.success());
+    assert!(
+        cli(
+            &root,
+            &[
+                "create-subject",
+                "--semester",
+                "2026-2027/winter",
+                "--code",
+                "IFJ",
+                "--title",
+                "Languages"
+            ]
+        )
+        .status
+        .success()
+    );
     let neighbor = root.0.join("2026-2027/winter/IFJ-Languages/IFJ.toml");
     let neighbor_bytes = fs::read(&neighbor).unwrap();
     for subtasks in ["", "subtasks = [] # empty children\n"] {
-        let hand_edit = format!("# student\ncode = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\nrating = 5 # own rating\ndone = false # reopened\nprivate = 'keep' # note\nprogress = '[##########] 100%' # stale bar\n{subtasks}");
+        let hand_edit = format!(
+            "# student\ncode = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\nrating = 5 # own rating\ndone = false # reopened\nprivate = 'keep' # note\nprogress = '[##########] 100%' # stale bar\n{subtasks}"
+        );
         fs::write(&manifest, &hand_edit).unwrap();
         let listed = manual_command(&root, "list-items", &[]);
-        assert!(listed.status.success(), "{}", String::from_utf8_lossy(&listed.stderr));
+        assert!(
+            listed.status.success(),
+            "{}",
+            String::from_utf8_lossy(&listed.stderr)
+        );
         let out = String::from_utf8_lossy(&listed.stdout);
-        assert!(out.contains("Project FILELESS rating=5 done=false state=not done number=1"), "{out}");
+        assert!(
+            out.contains("Project FILELESS rating=5 done=false state=not done number=1"),
+            "{out}"
+        );
         assert!(!out.contains("number=1 progress="), "{out}");
         assert!(out.contains("rated 0/5; unrated 0"), "{out}");
         let saved = fs::read_to_string(&manifest).unwrap();
         assert!(!saved.contains("stale bar"), "{saved}");
-        assert!(saved.contains("rating = 5 # own rating\ndone = false # reopened\nprivate = 'keep' # note"), "{saved}");
+        assert!(
+            saved.contains(
+                "rating = 5 # own rating\ndone = false # reopened\nprivate = 'keep' # note"
+            ),
+            "{saved}"
+        );
         assert!(saved.contains(subtasks), "{saved}");
         assert_eq!(fs::read(&neighbor).unwrap(), neighbor_bytes);
         assert!(manual_command(&root, "list-items", &[]).status.success());
