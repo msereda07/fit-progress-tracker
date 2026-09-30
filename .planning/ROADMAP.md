@@ -26,7 +26,7 @@
 3. CLI help documents the local create/list/add/rate/done commands delivered in this phase.
 
 ### Phase 2: Weighted progress and subtasks
-**Goal:** A student can split work into subtasks and see a weighted progress bar that does not misrepresent unrated work.
+**Goal:** As a FIT student, I want to split work into subtasks and see a weighted progress bar that does not misrepresent unrated work, so that I can track completed rated work without mistaking unrated work for progress.
 **Mode:** mvp
 **Requirements:** DATA-04, PROG-03, PROG-04
 **UI hint:** no
@@ -34,6 +34,14 @@
 1. An item with subtasks contributes only its rated subtasks; completing all subtasks marks the parent done.
 2. The bar equals completed rated weight divided by all rated weight, and displays unrated contributor count alongside it.
 3. A subject with no rated contributors displays 'not rated' instead of a fabricated percentage.
+
+**Plans:** 5 plans
+Plans:
+- [ ] 02-01-PLAN.md — Add and list nested subtasks end to end
+- [ ] 02-02-PLAN.md — Address and complete nested work with parent overrides
+- [ ] 02-03-PLAN.md — Show leaf-weighted subject and task progress
+- [ ] 02-04-PLAN.md — Refresh derived bars from hand edits on selected-subject commands
+- [ ] 02-05-PLAN.md — Switch last-semester preference to isolated .fpt.toml
 
 ### Phase 3: Saved Moodle course import
 **Goal:** A student imports the provided saved Moodle HTML into a browsable subject hierarchy and downloads reachable course attachments.
