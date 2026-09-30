@@ -1867,11 +1867,27 @@ const REFRESH_TREE: &str = "# student\ncode = 'IZP'\ntitle = 'Intro'\nprivate = 
 fn weighted_refresh_selected_read_updates_stale_bars_and_keeps_neighbor_bytes() {
     let root = Workspace::new();
     let manifest = manual_subject(&root).join("IZP.toml");
-    let other = cli(&root, &["create-subject", "--semester", "2026-2027/winter", "--code", "IFJ", "--title", "Languages"]);
+    let other = cli(
+        &root,
+        &[
+            "create-subject",
+            "--semester",
+            "2026-2027/winter",
+            "--code",
+            "IFJ",
+            "--title",
+            "Languages",
+        ],
+    );
     assert!(other.status.success());
     let neighbor = root.0.join("2026-2027/winter/IFJ-Languages/IFJ.toml");
     let untouched = fs::read(&neighbor).unwrap();
-    let hand_edit = REFRESH_TREE.replace("rating = 4 # student estimate", "rating = 8 # student estimate").replace("done = false # hand state", "done = true # hand state");
+    let hand_edit = REFRESH_TREE
+        .replace(
+            "rating = 4 # student estimate",
+            "rating = 8 # student estimate",
+        )
+        .replace("done = false # hand state", "done = true # hand state");
     fs::write(&manifest, &hand_edit).unwrap();
     let subjects = cli(&root, &["list-subjects", "--semester", "2026-2027/winter"]);
     assert!(subjects.status.success());
@@ -1879,9 +1895,17 @@ fn weighted_refresh_selected_read_updates_stale_bars_and_keeps_neighbor_bytes() 
     assert_eq!(fs::read(&manifest).unwrap(), hand_edit.as_bytes());
     assert_eq!(fs::read(&neighbor).unwrap(), untouched);
     let listed = manual_command(&root, "list-items", &[]);
-    assert!(listed.status.success(), "{}", String::from_utf8_lossy(&listed.stderr));
-    assert!(String::from_utf8_lossy(&listed.stdout).contains("[##########] 100% rated 8/8; unrated 1"));
-    let expected = hand_edit.replace("'[          ] not rated'", "\"[##########] 100%\"").replace("unrated = 9 # coverage", "unrated = 1 # coverage");
+    assert!(
+        listed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&listed.stdout).contains("[##########] 100% rated 8/8; unrated 1")
+    );
+    let expected = hand_edit
+        .replace("'[          ] not rated'", "\"[##########] 100%\"")
+        .replace("unrated = 9 # coverage", "unrated = 1 # coverage");
     assert_eq!(fs::read(&manifest).unwrap(), expected.as_bytes());
     assert_eq!(fs::read(&neighbor).unwrap(), untouched);
     assert!(manual_command(&root, "list-items", &[]).status.success());
@@ -1893,12 +1917,24 @@ fn weighted_refresh_rejects_invalid_nested_paths_and_sections_before_write() {
     let root = Workspace::new();
     let manifest = manual_subject(&root).join("IZP.toml");
     for (bad, command) in [
-        (REFRESH_TREE.replace("private = 'child note'", "path = '../outside.md' # unsafe\nprivate = 'child note'"), "list-items"),
-        (REFRESH_TREE.replace("id = 'week'", "id = 42 # bad section"), "list-sections"),
+        (
+            REFRESH_TREE.replace(
+                "private = 'child note'",
+                "path = '../outside.md' # unsafe\nprivate = 'child note'",
+            ),
+            "list-items",
+        ),
+        (
+            REFRESH_TREE.replace("id = 'week'", "id = 42 # bad section"),
+            "list-sections",
+        ),
     ] {
         fs::write(&manifest, &bad).unwrap();
         let result = manual_command(&root, command, &[]);
-        assert!(!result.status.success(), "{command} should reject invalid input");
+        assert!(
+            !result.status.success(),
+            "{command} should reject invalid input"
+        );
         assert_eq!(fs::read(&manifest).unwrap(), bad.as_bytes());
     }
 }
@@ -1912,16 +1948,49 @@ fn weighted_refresh_each_selected_command_combines_mutation_with_derived_bars() 
     for (command, flags) in [
         ("list-sections", vec![]),
         ("add-section", vec!["--title", "Extra"]),
-        ("add", vec!["--section", "week", "--kind", "task", "--title", "Extra task"]),
-        ("register", vec!["--section", "week", "--path", "own.md", "--title", "Own"]),
-        ("rate", vec!["--section", "week", "--item", "Project/Research/Read", "--rating", "7"]),
-        ("done", vec!["--section", "week", "--item", "Project/Research/Read"]),
+        (
+            "add",
+            vec![
+                "--section",
+                "week",
+                "--kind",
+                "task",
+                "--title",
+                "Extra task",
+            ],
+        ),
+        (
+            "register",
+            vec!["--section", "week", "--path", "own.md", "--title", "Own"],
+        ),
+        (
+            "rate",
+            vec![
+                "--section",
+                "week",
+                "--item",
+                "Project/Research/Read",
+                "--rating",
+                "7",
+            ],
+        ),
+        (
+            "done",
+            vec!["--section", "week", "--item", "Project/Research/Read"],
+        ),
     ] {
         fs::write(&manifest, REFRESH_TREE).unwrap();
         let result = manual_command(&root, command, &flags);
-        assert!(result.status.success(), "{command}: {}", String::from_utf8_lossy(&result.stderr));
+        assert!(
+            result.status.success(),
+            "{command}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
         let doc = fs::read_to_string(&manifest).unwrap();
-        assert!(!doc.contains("progress = '[          ] not rated'"), "{command}: {doc}");
+        assert!(
+            !doc.contains("progress = '[          ] not rated'"),
+            "{command}: {doc}"
+        );
         assert!(doc.contains("rating = 0 # rated zero") && doc.contains("private = 'child note'"));
     }
 }

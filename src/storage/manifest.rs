@@ -30,10 +30,18 @@ pub fn load(path: &Path) -> Result<(DocumentMut, Vec<u8>), String> {
             doc[key] = Item::ArrayOfTables(ArrayOfTables::new());
         }
     }
+    for section in entries(&doc, "sections")?.iter() {
+        field(section, "id")?;
+        field(section, "title")?;
+    }
     let mut root_titles = HashSet::new();
     for entry in entries(&doc, "items")?.iter() {
         let id = field(entry, "id")?;
-        validate_tree(entry, &format!("{}: item {id}", path.display()))?;
+        validate_tree(
+            entry,
+            path.parent().ok_or("manifest has no parent")?,
+            &format!("{}: item {id}", path.display()),
+        )?;
         if let (Some(section), Some(title)) = (
             entry.get("section").and_then(Item::as_str),
             entry.get("title").and_then(Item::as_str),
@@ -49,8 +57,15 @@ pub fn load(path: &Path) -> Result<(DocumentMut, Vec<u8>), String> {
     Ok((doc, bytes))
 }
 
-fn validate_tree(entry: &Table, context: &str) -> Result<(), String> {
+fn validate_tree(entry: &Table, subject: &Path, context: &str) -> Result<(), String> {
     rating(entry).map_err(|e| format!("{context}: {e}"))?;
+    if let Some(path) = entry.get("path") {
+        let relative = path
+            .as_str()
+            .ok_or_else(|| format!("{context}: invalid item path"))?;
+        super::discovery::relative_file(subject, relative)
+            .map_err(|e| format!("{context}: {e}"))?;
+    }
     if entry.get("done").is_some_and(|v| v.as_bool().is_none()) {
         return Err(format!("{context}: done must be a Boolean"));
     }
@@ -75,7 +90,7 @@ fn validate_tree(entry: &Table, context: &str) -> Result<(), String> {
             if child.get("done").and_then(Item::as_bool).is_none() {
                 return Err(format!("{context}/{title}: done must be a Boolean"));
             }
-            validate_tree(child, &format!("{context}/{title}"))?;
+            validate_tree(child, subject, &format!("{context}/{title}"))?;
         }
     }
     Ok(())

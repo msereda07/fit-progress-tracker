@@ -548,6 +548,11 @@ fn execute(
                 }
                 "list-items" => {
                     let (statuses, untracked) = discovery::statuses(path.parent().unwrap(), &doc)?;
+                    for entry in manifest::entries(&doc, "items")?.iter() {
+                        for key in ["section", "kind", "title"] {
+                            manifest::field(entry, key)?;
+                        }
+                    }
                     let stats = save_progress(&path, &mut doc, &original)?;
                     let mut numbers = std::collections::HashMap::<&str, usize>::new();
                     for (entry, status) in manifest::entries(&doc, "items")?.iter().zip(statuses) {
