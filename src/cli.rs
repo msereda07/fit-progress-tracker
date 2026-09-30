@@ -166,6 +166,18 @@ fn load_subject(path: &Path) -> Result<(toml_edit::DocumentMut, Vec<u8>), String
     Ok((doc, bytes))
 }
 
+fn save_progress(
+    path: &Path,
+    doc: &mut toml_edit::DocumentMut,
+    original: &[u8],
+) -> Result<manifest::Progress, String> {
+    let stats = manifest::refresh_progress(doc)?;
+    if doc.to_string().as_bytes() != original {
+        manifest::replace_checked(path, original, doc)?;
+    }
+    Ok(stats)
+}
+
 fn selected_manifest(
     root: &Path,
     options: &std::collections::HashMap<&str, &str>,
@@ -373,7 +385,8 @@ fn execute(
                 options.get("--semester").ok_or("missing --semester")?,
             )?;
             for path in subject_manifests(&dir)? {
-                let (doc, _) = load_subject(&path)?;
+                let (mut doc, _) = load_subject(&path)?;
+                let stats = manifest::refresh_progress(&mut doc)?;
                 let code = doc
                     .get("code")
                     .and_then(|v| v.as_str())
@@ -382,7 +395,7 @@ fn execute(
                     .get("title")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| format!("{}: missing title", path.display()))?;
-                println!("{code} {title}");
+                println!("{code} {title} {stats}");
             }
         }
         "add-section" | "add" | "add-subtask" | "register" | "list-items" | "list-sections"
@@ -410,10 +423,11 @@ fn execute(
                 "add-section" => {
                     let title = options.get("--title").ok_or("missing --title")?;
                     let id = manifest::add_section(&mut doc, title)?;
-                    manifest::replace_checked(&path, &original, &doc)?;
+                    save_progress(&path, &mut doc, &original)?;
                     println!("{id}");
                 }
                 "list-sections" => {
+                    let stats = save_progress(&path, &mut doc, &original)?;
                     for entry in manifest::entries(&doc, "sections")?.iter() {
                         println!(
                             "{} {}",
@@ -421,6 +435,7 @@ fn execute(
                             manifest::field(entry, "title")?
                         );
                     }
+                    println!("{} {stats}", options["--subject"]);
                 }
                 "add" => {
                     let section = options.get("--section").ok_or("missing --section")?;
@@ -472,7 +487,7 @@ fn execute(
                             return Err(format!("{}: {e}", note.display()));
                         }
                     }
-                    if let Err(e) = manifest::replace_checked(&path, &original, &doc) {
+                    if let Err(e) = save_progress(&path, &mut doc, &original) {
                         if let Some(note) = &note {
                             if fs::read(note).is_ok_and(|bytes| bytes == initial.as_bytes()) {
                                 if fs::remove_file(note).is_err() {
@@ -505,8 +520,9 @@ fn execute(
                         })
                         .transpose()?;
                     manifest::add_subtask(&mut doc, section, item, title, rating)?;
-                    manifest::replace_checked(&path, &original, &doc)?;
+                    let stats = save_progress(&path, &mut doc, &original)?;
                     println!("{item}/{title}");
+                    println!("{} {stats}", options["--subject"]);
                 }
                 "register" => {
                     let relative = options.get("--path").ok_or("missing --path")?;
@@ -527,18 +543,19 @@ fn execute(
                         options.get("--title").ok_or("missing --title")?,
                         Some(relative),
                     )?;
-                    manifest::replace_checked(&path, &original, &doc)?;
+                    save_progress(&path, &mut doc, &original)?;
                     println!("{id}");
                 }
                 "list-items" => {
                     let (statuses, untracked) = discovery::statuses(path.parent().unwrap(), &doc)?;
+                    let stats = save_progress(&path, &mut doc, &original)?;
                     let mut numbers = std::collections::HashMap::<&str, usize>::new();
                     for (entry, status) in manifest::entries(&doc, "items")?.iter().zip(statuses) {
                         let section = manifest::field(entry, "section")?;
                         let number = numbers.entry(section).or_default();
                         *number += 1;
                         println!(
-                            "{} {} {} {} {status} rating={} done={} state={} number={}",
+                            "{} {} {} {} {status} rating={} done={} state={} number={}{}",
                             manifest::field(entry, "id")?,
                             section,
                             manifest::field(entry, "kind")?,
@@ -547,7 +564,11 @@ fn execute(
                                 .map_or_else(|| "unrated".into(), |n| n.to_string()),
                             entry.get("done").and_then(|v| v.as_bool()).unwrap_or(false),
                             manifest::completion_state(entry),
-                            number
+                            number,
+                            entry
+                                .get("progress")
+                                .and_then(toml_edit::Item::as_str)
+                                .map_or_else(String::new, |bar| format!(" progress={bar}"))
                         );
                         if let Some(children) = entry
                             .get("subtasks")
@@ -563,6 +584,7 @@ fn execute(
                     for relative in untracked {
                         println!("UNTRACKED {relative}");
                     }
+                    println!("{} {stats}", options["--subject"]);
                 }
                 "rate" => {
                     let item = options.get("--item").ok_or("missing --item")?;
@@ -579,15 +601,17 @@ fn execute(
                         item,
                         rating,
                     )?;
-                    manifest::replace_checked(&path, &original, &doc)?;
+                    let stats = save_progress(&path, &mut doc, &original)?;
                     println!("{item} rating={rating}");
+                    println!("{} {stats}", options["--subject"]);
                 }
                 "done" => {
                     let item = options.get("--item").ok_or("missing --item")?;
                     let done =
                         manifest::toggle_target(&mut doc, options.get("--section").copied(), item)?;
-                    manifest::replace_checked(&path, &original, &doc)?;
+                    let stats = save_progress(&path, &mut doc, &original)?;
                     println!("{item} done={done}");
+                    println!("{} {stats}", options["--subject"]);
                 }
                 _ => unreachable!(),
             }
@@ -607,13 +631,17 @@ fn list_children(
         let full_path = format!("{path}/{title}");
         let child_number = format!("{number}.{}", index + 1);
         println!(
-            "  {child_number} {full_path} FILELESS rating={} done={} state={}",
+            "  {child_number} {full_path} FILELESS rating={} done={} state={}{}",
             manifest::rating(child)?.map_or_else(|| "unrated".into(), |n| n.to_string()),
             child
                 .get("done")
                 .and_then(toml_edit::Item::as_bool)
                 .unwrap_or(false),
-            manifest::completion_state(child)
+            manifest::completion_state(child),
+            child
+                .get("progress")
+                .and_then(toml_edit::Item::as_str)
+                .map_or_else(String::new, |bar| format!(" progress={bar}"))
         );
         if let Some(nested) = child
             .get("subtasks")

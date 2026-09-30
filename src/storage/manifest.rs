@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -263,6 +264,15 @@ pub fn completion_state(entry: &Table) -> &'static str {
 }
 
 fn set_field(entry: &mut Table, key: &str, replacement: Value) {
+    let unchanged = entry.get(key).is_some_and(|old| match &replacement {
+        Value::String(v) => old.as_str() == Some(v.value()),
+        Value::Integer(v) => old.as_integer() == Some(*v.value()),
+        Value::Boolean(v) => old.as_bool() == Some(*v.value()),
+        _ => false,
+    });
+    if unchanged {
+        return;
+    }
     if let Some(old) = entry.get_mut(key).and_then(Item::as_value_mut) {
         let decor = old.decor().clone();
         let mut replacement = replacement;
@@ -270,6 +280,148 @@ fn set_field(entry: &mut Table, key: &str, replacement: Value) {
         *old = replacement;
     } else {
         entry[key] = Item::Value(replacement);
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Progress {
+    rated: i128,
+    unrated: i128,
+    completed: i128,
+    total: i128,
+}
+
+impl Progress {
+    fn add(&mut self, other: Self) -> Result<(), String> {
+        for (value, increment) in [
+            (&mut self.rated, other.rated),
+            (&mut self.unrated, other.unrated),
+            (&mut self.completed, other.completed),
+            (&mut self.total, other.total),
+        ] {
+            *value = value.checked_add(increment).ok_or("progress overflow")?;
+        }
+        Ok(())
+    }
+
+    pub fn bar(&self) -> Result<String, String> {
+        if self.rated == 0 {
+            return Ok("[          ] not rated".into());
+        }
+        if self.total == 0 {
+            return Ok("[          ] 0% (zero rated weight)".into());
+        }
+        let percent = self.completed.checked_mul(100).ok_or("progress overflow")? / self.total;
+        let filled = usize::try_from(percent / 10).map_err(|_| "progress overflow")?;
+        Ok(format!(
+            "[{}{}] {percent}%",
+            "#".repeat(filled),
+            " ".repeat(10 - filled)
+        ))
+    }
+}
+
+impl fmt::Display for Progress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} rated {}/{}; unrated {}",
+            self.bar().map_err(|_| fmt::Error)?,
+            self.completed,
+            self.total,
+            self.unrated
+        )
+    }
+}
+
+fn fold(entry: &Table, inherited: bool) -> Result<Progress, String> {
+    if let Some(children) = entry
+        .get("subtasks")
+        .and_then(Item::as_array_of_tables)
+        .filter(|c| !c.is_empty())
+    {
+        let effective = inherited
+            || entry.get("done_override").and_then(Item::as_bool) == Some(true)
+            || entry.get("done").and_then(Item::as_bool) == Some(true);
+        let mut stats = Progress::default();
+        for child in children.iter() {
+            stats.add(fold(child, effective)?)?;
+        }
+        stats.bar()?;
+        Ok(stats)
+    } else {
+        let weight = rating(entry)?;
+        Ok(match weight {
+            Some(weight) => Progress {
+                rated: 1,
+                completed: if inherited || entry.get("done").and_then(Item::as_bool) == Some(true) {
+                    i128::from(weight)
+                } else {
+                    0
+                },
+                total: i128::from(weight),
+                ..Progress::default()
+            },
+            None => Progress {
+                unrated: 1,
+                ..Progress::default()
+            },
+        })
+    }
+}
+
+fn update_parents(entry: &mut Table, inherited: bool) -> Result<Progress, String> {
+    let effective = inherited
+        || entry.get("done_override").and_then(Item::as_bool) == Some(true)
+        || entry.get("done").and_then(Item::as_bool) == Some(true);
+    if let Some(children) = entry
+        .get_mut("subtasks")
+        .and_then(Item::as_array_of_tables_mut)
+        .filter(|c| !c.is_empty())
+    {
+        let mut stats = Progress::default();
+        for child in children.iter_mut() {
+            stats.add(update_parents(child, effective)?)?;
+        }
+        set_field(entry, "progress", Value::from(stats.bar()?));
+        Ok(stats)
+    } else {
+        fold(entry, inherited)
+    }
+}
+
+pub fn refresh_progress(doc: &mut DocumentMut) -> Result<Progress, String> {
+    let mut stats = Progress::default();
+    for entry in entries(doc, "items")?.iter() {
+        stats.add(fold(entry, false)?)?;
+    }
+    let bar = stats.bar()?;
+    let unrated = i64::try_from(stats.unrated).map_err(|_| "unrated count overflow")?;
+    for entry in entries_mut(doc, "items")?.iter_mut() {
+        update_parents(entry, false)?;
+    }
+    set_field(doc.as_table_mut(), "progress", Value::from(bar));
+    set_field(doc.as_table_mut(), "unrated", Value::from(unrated));
+    Ok(stats)
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::Progress;
+
+    #[test]
+    fn accumulator_overflow_rejects_positive_weight() {
+        let mut stats = Progress {
+            total: i128::MAX,
+            ..Progress::default()
+        };
+        assert_eq!(
+            stats.add(Progress {
+                total: 1,
+                ..Progress::default()
+            }),
+            Err("progress overflow".into())
+        );
     }
 }
 
