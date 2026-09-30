@@ -76,6 +76,14 @@ fn shell_semester_switch_and_listing_survive_restart_without_subject_preference(
         ],
     );
     assert!(summer.status.success());
+    assert!(!root.0.join(".fpt.toml").exists());
+    assert!(
+        cli(&root, &["list-subjects", "--semester", "2026-2027/winter"])
+            .status
+            .success()
+    );
+    assert!(manual_command(&root, "list-items", &[]).status.success());
+    assert!(!root.0.join(".fpt.toml").exists());
     let first = shell(
         &root,
         "2026-2027/winter\nlist-subjects\nsemester 2026-2027/summer\nlist-subjects\nexit\n",
@@ -91,12 +99,15 @@ fn shell_semester_switch_and_listing_survive_restart_without_subject_preference(
         "{out}"
     );
     assert!(out.find("IZP Intro") < out.find("IFJ Languages"), "{out}");
-    let preference = root.0.join(".fit-progress-tracker.toml");
-    assert!(
-        fs::read_to_string(&preference)
-            .unwrap()
-            .contains("2026-2027/summer")
+    let preference = root.0.join(".fpt.toml");
+    let pref = fs::read_to_string(&preference).unwrap();
+    let doc = pref.parse::<toml_edit::DocumentMut>().unwrap();
+    assert_eq!(
+        doc.len(),
+        1,
+        "preference must contain only last_semester: {pref}"
     );
+    assert_eq!(doc["last_semester"].as_str(), Some("2026-2027/summer"));
     assert!(
         !fs::read_to_string(winter.join("IZP.toml"))
             .unwrap()
@@ -126,16 +137,14 @@ fn shell_semester_rejects_malformed_preference_and_invalid_selection() {
         "{}",
         String::from_utf8_lossy(&empty.stderr)
     );
-    let pref = root.0.join(".fit-progress-tracker.toml");
+    let pref = root.0.join(".fpt.toml");
     let original = fs::read(&pref).unwrap();
     let bad = "last_semester = '2026-2028/winter'\n";
     fs::write(&pref, bad).unwrap();
     let result = shell(&root, "exit\n");
     let error = String::from_utf8_lossy(&result.stderr);
     assert!(
-        !result.status.success()
-            && error.contains(".fit-progress-tracker.toml")
-            && error.contains("last_semester"),
+        !result.status.success() && error.contains(".fpt.toml") && error.contains("last_semester"),
         "{error}"
     );
     assert_eq!(fs::read(&pref).unwrap(), bad.as_bytes());
@@ -147,6 +156,80 @@ fn shell_semester_rejects_malformed_preference_and_invalid_selection() {
         "{error}"
     );
     fs::write(&pref, original).unwrap();
+}
+
+#[test]
+fn legacy_preference_is_untouched_and_not_used() {
+    let root = Workspace::new();
+    let winter = manual_subject(&root).join("IZP.toml");
+    let summer = cli(
+        &root,
+        &[
+            "create-subject",
+            "--semester",
+            "2026-2027/summer",
+            "--code",
+            "IFJ",
+            "--title",
+            "Languages",
+        ],
+    );
+    assert!(summer.status.success());
+    let winter_bytes = fs::read(&winter).unwrap();
+    let legacy = root.0.join(".fit-progress-tracker.toml");
+    let malformed = b"last_semester = [\nprivate = 'do not touch'\n";
+    fs::write(&legacy, malformed).unwrap();
+
+    let missing = cli(&root, &["list-subjects"]);
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("missing --semester"));
+    assert!(!root.0.join(".fpt.toml").exists());
+    let explicit = cli(&root, &["list-subjects", "--semester", "2026-2027/winter"]);
+    assert!(explicit.status.success());
+    assert!(String::from_utf8_lossy(&explicit.stdout).contains("IZP Intro"));
+    assert_eq!(fs::read(&legacy).unwrap(), malformed);
+
+    let first = shell(&root, "2026-2027/winter\nsemester 2026-2027/summer\nexit\n");
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let pref = root.0.join(".fpt.toml");
+    let doc = fs::read_to_string(&pref)
+        .unwrap()
+        .parse::<toml_edit::DocumentMut>()
+        .unwrap();
+    assert_eq!(doc.len(), 1);
+    assert_eq!(doc["last_semester"].as_str(), Some("2026-2027/summer"));
+    let restart = shell(&root, "\nlist-subjects\nexit\n");
+    assert!(restart.status.success());
+    assert!(String::from_utf8_lossy(&restart.stdout).contains("IFJ Languages"));
+    let fallback = cli(&root, &["list-subjects"]);
+    assert!(fallback.status.success());
+    assert!(String::from_utf8_lossy(&fallback.stdout).contains("IFJ Languages"));
+    assert!(!String::from_utf8_lossy(&fallback.stdout).contains("IZP Intro"));
+    assert_eq!(fs::read(&legacy).unwrap(), malformed);
+    assert_eq!(fs::read(&winter).unwrap(), winter_bytes);
+}
+
+#[test]
+fn legacy_preference_does_not_replace_malformed_new_preference() {
+    let root = Workspace::new();
+    manual_subject(&root);
+    let legacy = root.0.join(".fit-progress-tracker.toml");
+    let old = b"last_semester = [\n";
+    fs::write(&legacy, old).unwrap();
+    let pref = root.0.join(".fpt.toml");
+    let malformed = b"last_semester = [\n";
+    fs::write(&pref, malformed).unwrap();
+    let restart = shell(&root, "2026-2027/winter\nexit\n");
+    assert!(!restart.status.success());
+    assert!(String::from_utf8_lossy(&restart.stderr).contains(".fpt.toml"));
+    let explicit = cli(&root, &["list-subjects", "--semester", "2026-2027/winter"]);
+    assert!(explicit.status.success());
+    assert_eq!(fs::read(&pref).unwrap(), malformed);
+    assert_eq!(fs::read(&legacy).unwrap(), old);
 }
 
 #[test]
