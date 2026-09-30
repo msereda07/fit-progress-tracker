@@ -210,3 +210,11 @@ fn progress_two_maximum_ratings_publish_checked_and_keep_hand_edits() {
     );
     assert_eq!(fs::read_to_string(&fixture.0).unwrap(), doc.to_string());
 }
+
+#[test]
+fn progress_rejects_unsafe_nested_path_before_refreshing_stale_bars() {
+    let text = "code = 'IZP'\ntitle = 'Intro'\nprogress = 'old' # keep\n[[items]]\nid = 'one'\ntitle = 'Project'\ndone = false\n[[items.subtasks]]\ntitle = 'Read'\nrating = 0\ndone = true\npath = '../outside.md'\n";
+    let fixture = Fixture::new(text);
+    assert!(manifest::load(&fixture.0).is_err());
+    assert_eq!(fs::read(&fixture.0).unwrap(), text.as_bytes());
+}
