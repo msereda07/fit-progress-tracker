@@ -1740,6 +1740,23 @@ fn subtask_selectors_parent_override_rolls_up_and_reopens_without_changing_leave
 }
 
 #[test]
+fn derived_done_parent_cannot_claim_reopened_without_reopening_child() {
+    let root = Workspace::new();
+    let manifest = manual_subject(&root).join("IZP.toml");
+    let text = "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'parent'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\ndone = false # derived\n[[items.subtasks]]\ntitle = 'Read'\nrating = 4\ndone = true # child\n";
+    fs::write(&manifest, text).unwrap();
+    for _ in 0..2 {
+        let result = manual_command(&root, "done", &["--section", "week", "--item", "Project"]);
+        assert!(!result.status.success(), "{}", String::from_utf8_lossy(&result.stdout));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("reopen a child"));
+        assert_eq!(fs::read(&manifest).unwrap(), text.as_bytes());
+    }
+    assert!(manual_command(&root, "done", &["--section", "week", "--item", "Project/Read"]).status.success());
+    let listed = manual_command(&root, "list-items", &[]);
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("state=not done"));
+}
+
+#[test]
 fn subtask_selectors_unique_full_title_path_needs_no_section() {
     let root = Workspace::new();
     let manifest = manual_subject(&root).join("IZP.toml");

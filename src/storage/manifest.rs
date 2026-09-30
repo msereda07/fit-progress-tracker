@@ -468,6 +468,14 @@ pub fn toggle_target(
         .is_some_and(|c| !c.is_empty());
     let next = completion_state(entry) != "done";
     if parent {
+        if !next
+            && entry.get("done_override").and_then(Item::as_bool) != Some(true)
+            && entry.get("done").and_then(Item::as_bool) != Some(true)
+        {
+            return Err(format!(
+                "item {target} is done because all children are done; reopen a child instead"
+            ));
+        }
         if next {
             set_field(entry, "done_override", Value::from(true));
         } else {
