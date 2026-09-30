@@ -142,3 +142,19 @@ fn subtasks_reject_duplicate_roots_and_nested_siblings_without_rewriting() {
         assert_eq!(fs::read(&fixture.0).unwrap(), text.as_bytes());
     }
 }
+
+
+#[test]
+fn subtasks_legacy_done_parent_reopens_without_erasing_child_or_comments() {
+    let text = "code = 'IZP'\ntitle = 'Intro'\n[[items]]\nid = 'project'\nsection = 'week'\ntitle = 'Project'\ndone = true # parent\ndone_override = true # manual\n[[items.subtasks]]\ntitle = 'Read'\ndone = false # child\n";
+    let fixture = Fixture::new(text);
+    let (mut doc, bytes) = manifest::load(&fixture.0).unwrap();
+    assert_eq!(manifest::toggle_done(&mut doc, "project").unwrap(), false);
+    manifest::replace_checked(&fixture.0, &bytes, &doc).unwrap();
+    let saved = fs::read_to_string(&fixture.0).unwrap();
+    assert!(saved.contains("done = false # parent"));
+    assert!(saved.contains("done_override = false # manual"));
+    assert!(saved.contains("done = false # child"));
+    let (doc, _) = manifest::load(&fixture.0).unwrap();
+    assert_eq!(doc["items"].as_array_of_tables().unwrap().get(0).unwrap()["done"].as_bool(), Some(false));
+}
