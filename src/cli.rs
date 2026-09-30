@@ -10,6 +10,7 @@ const HELP: &str = r#"Commands:
   add-section --semester YEAR/TERM --subject CODE --title TITLE
   list-sections --semester YEAR/TERM --subject CODE
   add --semester YEAR/TERM --subject CODE --section ID --kind note|task --title TITLE
+  add-subtask --semester YEAR/TERM --subject CODE --section ID --item ID|TITLE/PATH --title TITLE [--rating 1..10]
   register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE
   list-items --semester YEAR/TERM --subject CODE
   rate --semester YEAR/TERM --subject CODE --item ID --rating 1..10
@@ -65,6 +66,7 @@ fn shell_words(line: &str) -> Result<Vec<String>, String> {
 fn fill_shell_options(args: &mut Vec<String>) -> Result<bool, String> {
     let required: &[&str] = match args.first().map(String::as_str) {
         Some("add") => &["--subject", "--section", "--kind", "--title"],
+        Some("add-subtask") => &["--subject", "--section", "--item", "--title"],
         Some("rate") => &["--subject", "--item", "--rating"],
         Some("done") => &["--subject", "--item"],
         _ => return Ok(true),
@@ -382,10 +384,19 @@ fn execute(
                 println!("{code} {title}");
             }
         }
-        "add-section" | "add" | "register" | "list-items" | "list-sections" | "rate" | "done" => {
+        "add-section" | "add" | "add-subtask" | "register" | "list-items" | "list-sections"
+        | "rate" | "done" => {
             let names: &[&str] = match command {
                 "add-section" => &["--semester", "--subject", "--title"],
                 "add" => &["--semester", "--subject", "--title", "--section", "--kind"],
+                "add-subtask" => &[
+                    "--semester",
+                    "--subject",
+                    "--section",
+                    "--item",
+                    "--title",
+                    "--rating",
+                ],
                 "register" => &["--semester", "--subject", "--title", "--section", "--path"],
                 "rate" => &["--semester", "--subject", "--item", "--rating"],
                 "done" => &["--semester", "--subject", "--item"],
@@ -474,6 +485,28 @@ fn execute(
                     }
                     println!("{id}");
                 }
+                "add-subtask" => {
+                    let section = options.get("--section").ok_or("missing --section")?;
+                    let item = options.get("--item").ok_or("missing --item")?;
+                    let title = options.get("--title").ok_or("missing --title")?;
+                    let rating = options
+                        .get("--rating")
+                        .map(|input| {
+                            let weight = input
+                                .parse::<i64>()
+                                .map_err(|_| "--rating must be an integer from 1 to 10")?;
+                            if !(1..=10).contains(&weight)
+                                || !input.bytes().all(|c| c.is_ascii_digit())
+                            {
+                                return Err("--rating must be an integer from 1 to 10");
+                            }
+                            Ok(weight)
+                        })
+                        .transpose()?;
+                    manifest::add_subtask(&mut doc, section, item, title, rating)?;
+                    manifest::replace_checked(&path, &original, &doc)?;
+                    println!("{item}/{title}");
+                }
                 "register" => {
                     let relative = options.get("--path").ok_or("missing --path")?;
                     let file = discovery::relative_file(path.parent().unwrap(), relative)?;
@@ -509,6 +542,12 @@ fn execute(
                                 .map_or_else(|| "unrated".into(), |n| n.to_string()),
                             entry.get("done").and_then(|v| v.as_bool()).unwrap_or(false)
                         );
+                        if let Some(children) = entry
+                            .get("subtasks")
+                            .and_then(toml_edit::Item::as_array_of_tables)
+                        {
+                            list_children(children, manifest::field(entry, "title")?)?;
+                        }
                     }
                     for relative in untracked {
                         println!("UNTRACKED {relative}");
@@ -537,6 +576,28 @@ fn execute(
             }
         }
         _ => return Err(format!("unknown command: {command}\n{HELP}")),
+    }
+    Ok(())
+}
+
+fn list_children(children: &toml_edit::ArrayOfTables, path: &str) -> Result<(), String> {
+    for child in children.iter() {
+        let title = manifest::field(child, "title")?;
+        let full_path = format!("{path}/{title}");
+        println!(
+            "  {full_path} FILELESS rating={} done={}",
+            manifest::rating(child)?.map_or_else(|| "unrated".into(), |n| n.to_string()),
+            child
+                .get("done")
+                .and_then(toml_edit::Item::as_bool)
+                .unwrap_or(false)
+        );
+        if let Some(nested) = child
+            .get("subtasks")
+            .and_then(toml_edit::Item::as_array_of_tables)
+        {
+            list_children(nested, &full_path)?;
+        }
     }
     Ok(())
 }
