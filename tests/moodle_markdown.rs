@@ -1,6 +1,95 @@
+#[path = "support/semantic_probe.rs"]
+mod semantic_probe;
 mod support;
 use fit_progress_tracker::import::{LinkMap, markdown::*, moodle::read_saved_course};
 use support::*;
+
+#[test]
+fn should_phase04_semantic_probe() {
+    use fit_progress_tracker::import::ActivityKind;
+    use semantic_probe::{ProbeKind, ProbeProjection, probe_generated};
+    let input = collection();
+    let course = read_saved_course(&input.0.join("course.html"), None).unwrap();
+    let activity = &course.sections[2].activities[1];
+    let old = render_activity(activity, "index.md", &LinkMap::new()).unwrap();
+    let legacy = probe_generated(&old, ProbeKind::Activity, &activity.source.id);
+    assert!(matches!(legacy, ProbeProjection::Known(_)), "{legacy:?}");
+    let mut incoming = activity.clone();
+    incoming.detail_html = incoming
+        .detail_html
+        .map(|h| h.replace("nezasahujte", "neměňte"));
+    let new = render_activity(&incoming, "index.md", &LinkMap::new()).unwrap();
+    assert_ne!(
+        legacy,
+        probe_generated(&new, ProbeKind::Activity, &activity.source.id)
+    );
+    assert_eq!(
+        legacy,
+        probe_generated(&old, ProbeKind::Activity, &activity.source.id)
+    );
+    incoming = activity.clone();
+    incoming.title = "Organisation rename".into();
+    assert_eq!(
+        legacy,
+        probe_generated(
+            &render_activity(&incoming, "index.md", &LinkMap::new()).unwrap(),
+            ProbeKind::Activity,
+            &activity.source.id
+        )
+    );
+
+    // Actual fragment observations establish whether historical bytes even carry
+    // the required evidence. They are not guessed Markdown/parser fixtures.
+    let render = |html| fragment(html, &course.source.url, "IAL.md", &LinkMap::new()).unwrap();
+    let language_a = render("<pre><code class='language-rust'>a  b\n</code></pre>");
+    let language_b = render("<pre><code class='language-python'>a  b\n</code></pre>");
+    let anchor_a = render("<h3 id='authored-one'>Study</h3><p>Text</p>");
+    let anchor_b = render("<h3 id='authored-two'>Study</h3><p>Text</p>");
+
+    // A supported empty-inline LinkOnly and authored Label emit *identical*
+    // legacy bytes for the same owner/cm. For a title-only change the required
+    // comparison is equal in the first case and unequal in the second.
+    let mut link_course = course.clone();
+    link_course.sections.truncate(1);
+    link_course.sections[0].summary_html.clear();
+    link_course.sections[0].activities.truncate(1);
+    let a = &mut link_course.sections[0].activities[0];
+    a.kind = ActivityKind::LinkOnly;
+    a.title = "Authored".into();
+    a.source.url = "https://external.example/A#one".into();
+    a.inline_html.clear();
+    a.detail_html = None;
+    let mut label_course = link_course.clone();
+    label_course.sections[0].activities[0].kind = ActivityKind::Label;
+    label_course.sections[0].activities[0].inline_html =
+        "<h3><a href='https://external.example/A#one'>Authored</a></h3>".into();
+    let link_old = render_course(&link_course, "IAL.md", &LinkMap::new()).unwrap();
+    let label_old = render_course(&label_course, "IAL.md", &LinkMap::new()).unwrap();
+    assert_eq!(
+        link_old, label_old,
+        "reproduction must use an actual byte collision"
+    );
+    link_course.sections[0].activities[0].title = "Renamed".into();
+    label_course.sections[0].activities[0].inline_html =
+        "<h3><a href='https://external.example/A#one'>Renamed</a></h3>".into();
+    let link_new = render_course(&link_course, "IAL.md", &LinkMap::new()).unwrap();
+    let label_new = render_course(&label_course, "IAL.md", &LinkMap::new()).unwrap();
+    assert_eq!(link_new, label_new);
+    let projection = probe_generated(&link_old, ProbeKind::Root, &course.source.id);
+    assert!(
+        matches!(projection, ProbeProjection::Unknown(_)),
+        "ambiguous authorship must not be stripped"
+    );
+    for lost in ["", "\0", "# title\n", "<a id=\"cm-12\"></a>\n\n# title\n"] {
+        assert!(matches!(
+            probe_generated(lost, ProbeKind::Activity, &activity.source.id),
+            ProbeProjection::Unknown(_)
+        ));
+    }
+    assert!(matches!(projection, ProbeProjection::Known(_)),
+        "COMPATIBILITY GATE BLOCKED: supported empty-inline LinkOnly/authored Label have identical legacy old/new bytes but require opposite title-change comparisons.\nOLD:\n{link_old}\nNEW:\n{link_new}\nProjection: {projection:?}\nCode language rust/python outputs: {language_a:?} / {language_b:?}\nAuthored anchors one/two outputs: {anchor_a:?} / {anchor_b:?}\nDo not replace Unknown with equality or normalize away authored headings/code language/anchors. The remaining corpus is blocked, not proved."
+    );
+}
 #[test]
 fn render_should_encode_destinations_from_each_note() {
     let target = "Přednášky/Prezentace k přednáškám/a (1)#%.pdf";
