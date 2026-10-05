@@ -523,7 +523,13 @@ fn should_phase04_linkonly_target_cli() {
                 new_body,
             ),
         );
-        assert!(import(&input.0, &output.0).status.success());
+        let refreshed = import(&input.0, &output.0);
+        assert!(refreshed.status.success());
+        if case == "fresh generated rename"
+            && !String::from_utf8_lossy(&refreshed.stdout).contains("organisation")
+        {
+            missing.push(format!("{case}: missing organisation report"));
+        }
         let (now, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
         let current = fit_progress_tracker::storage::import::artifact(&now, root_id).unwrap();
         assert_eq!(std::fs::read(output.0.join(old_path)).unwrap(), local);
