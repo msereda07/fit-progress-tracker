@@ -20,15 +20,39 @@ fn import(input: &Path, destination: &Path) -> Output {
 
 // Keep the legacy source/rendered history intact; only future semantic evidence
 // is removed. This must never manufacture an old baseline from incoming bytes.
-fn phase04_legacy(doc: &mut toml_edit::DocumentMut) {
+fn phase04_legacy(doc: &mut toml_edit::DocumentMut, root: &Path) {
+    fn strip(t: &mut toml_edit::Table, root: &Path) {
+        let keys: Vec<_> = t
+            .iter()
+            .map(|(k, _)| k.to_owned())
+            .filter(|k| {
+                k.starts_with("semantic_") || k.contains("provenance") || k == "source_kind"
+            })
+            .collect();
+        for key in keys {
+            if key == "semantic_baseline" {
+                if let Some(p) = t.get(&key).and_then(toml_edit::Item::as_str) {
+                    let full =
+                        fit_progress_tracker::storage::discovery::relative_file(root, p).unwrap();
+                    if full.exists() {
+                        std::fs::remove_file(full).unwrap();
+                    }
+                }
+            }
+            t.remove(&key);
+        }
+    }
     if let Some(artifacts) = doc["artifacts"].as_array_of_tables_mut() {
         for artifact in artifacts.iter_mut() {
-            artifact.remove("semantic_format");
-            artifact.remove("semantic_baseline");
-            if let Some(versions) = artifact["versions"].as_array_of_tables_mut() {
-                for version in versions.iter_mut() {
-                    version.remove("semantic_format");
-                    version.remove("semantic_baseline");
+            strip(artifact, root);
+            for rows in ["versions", "candidates"] {
+                if let Some(versions) = artifact
+                    .get_mut(rows)
+                    .and_then(toml_edit::Item::as_array_of_tables_mut)
+                {
+                    for version in versions.iter_mut() {
+                        strip(version, root);
+                    }
                 }
             }
         }
@@ -59,7 +83,7 @@ fn should_phase04_legacy_refresh_cli() {
     assert!(import(&input.0, out).status.success());
     let path = out.join("IAL.toml");
     let (mut doc, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
-    phase04_legacy(&mut doc);
+    phase04_legacy(&mut doc, out);
     let item = doc["items"]
         .as_array_of_tables_mut()
         .unwrap()
@@ -97,7 +121,9 @@ fn should_phase04_legacy_refresh_cli() {
     .unwrap();
     let local = "# Personal annotations\n\nDo not replace: č, `a  b`.\n".as_bytes();
     std::fs::write(out.join(&old_path), local).unwrap();
-    let before = snapshot(out);
+    let (persisted_old, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
+    let old_items = persisted_old.get("items").map(ToString::to_string);
+    let old_artifacts = doc["artifacts"].as_array_of_tables().unwrap().clone();
     let baselines = phase04_baselines(out);
     assert!(!baselines.is_empty());
     assert!(
@@ -111,10 +137,43 @@ fn should_phase04_legacy_refresh_cli() {
         "{}",
         String::from_utf8_lossy(&repeated.stderr)
     );
+    let (reconciled, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
+    assert_eq!(reconciled.get("items").map(ToString::to_string), old_items);
+    for old in old_artifacts.iter() {
+        let now = fit_progress_tracker::storage::import::artifact(
+            &reconciled,
+            old["id"].as_str().unwrap(),
+        )
+        .unwrap();
+        for key in [
+            "path",
+            "versions",
+            "source_baseline",
+            "rendered_baseline",
+            "reviews",
+        ] {
+            assert_eq!(
+                now.get(key).map(ToString::to_string),
+                old.get(key).map(ToString::to_string),
+                "first Unknown must freeze {key}"
+            );
+        }
+    }
+    let mut missing = Vec::new();
+    if !reconciled["artifacts"]
+        .as_array_of_tables()
+        .unwrap()
+        .iter()
+        .any(|t| t.get("comparison_status").and_then(toml_edit::Item::as_str) == Some("unverified"))
+    {
+        missing.push("lossy legacy repeat lacks comparison-unverified attention");
+    }
+    let first_unknown = snapshot(out);
+    assert!(import(&input.0, out).status.success());
     assert_eq!(
         snapshot(out),
-        before,
-        "exact legacy repeat must not migrate"
+        first_unknown,
+        "second Unknown repeat must converge without adoption"
     );
 
     // Change study text first, without a formatting refresh supplying a new baseline.
@@ -167,7 +226,6 @@ fn should_phase04_legacy_refresh_cli() {
         .iter()
         .find(|t| t.get("work_item_id").and_then(toml_edit::Item::as_str) == Some(&id))
         .unwrap();
-    let mut missing = Vec::new();
     if !phase04_pending(artifact, "conflict") {
         missing.push("first changed legacy note lacks persistent conflict review");
     }
@@ -196,6 +254,7 @@ fn should_phase04_legacy_refresh_cli() {
 #[test]
 fn should_phase04_linkonly_target_cli() {
     let mut missing = Vec::new();
+    let mut collisions = Vec::new();
     for (case, old, new, old_title, new_title, label) in [
         (
             "external target",
@@ -217,7 +276,7 @@ fn should_phase04_linkonly_target_cli() {
             "title only",
             "https://external.example/A",
             "https://external.example/A",
-            "Link",
+            "Authored",
             "Renamed",
             false,
         ),
@@ -227,6 +286,14 @@ fn should_phase04_linkonly_target_cli() {
             "https://external.example/B",
             "Authored",
             "Authored changed",
+            true,
+        ),
+        (
+            "authored Label title only",
+            "https://external.example/A",
+            "https://external.example/A",
+            "Authored",
+            "Renamed",
             true,
         ),
     ] {
@@ -246,6 +313,23 @@ fn should_phase04_linkonly_target_cli() {
             )
         };
         input.write("course.html", html(old, old_title));
+        if case == "title only" || case == "authored Label title only" {
+            let render = |body: String| {
+                let c = fit_progress_tracker::import::moodle::read_course_html(
+                    &body,
+                    "https://moodle.vut.cz/course/view.php?id=302503",
+                    None,
+                )
+                .unwrap();
+                fit_progress_tracker::import::markdown::render_course(
+                    &c,
+                    "IAL.md",
+                    &Default::default(),
+                )
+                .unwrap()
+            };
+            collisions.push((render(html(old, old_title)), render(html(new, new_title))));
+        }
         let first = import(&input.0, &output.0);
         assert!(
             first.status.success(),
@@ -254,7 +338,7 @@ fn should_phase04_linkonly_target_cli() {
         );
         let path = output.0.join("IAL.toml");
         let (mut doc, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
-        phase04_legacy(&mut doc);
+        phase04_legacy(&mut doc, &output.0);
         std::fs::write(&path, doc.to_string()).unwrap();
         let root_id = doc["moodle"]["root_artifact_id"]
             .as_str()
@@ -285,9 +369,33 @@ fn should_phase04_linkonly_target_cli() {
             doc.get("items").map(ToString::to_string),
             "{case}: no new completable work"
         );
-        if case == "title only" {
+        if case == "title only" || case == "authored Label title only" {
             if phase04_pending(artifact, "conflict") || phase04_pending(artifact, "update") {
-                missing.push(format!("{case}: organisation incorrectly marked content"));
+                missing.push(format!(
+                    "{case}: ambiguous legacy incorrectly marked content"
+                ));
+            }
+            for key in [
+                "path",
+                "versions",
+                "source_baseline",
+                "rendered_baseline",
+                "reviews",
+            ] {
+                let old_artifact =
+                    fit_progress_tracker::storage::import::artifact(&doc, &root_id).unwrap();
+                if artifact.get(key).map(ToString::to_string)
+                    != old_artifact.get(key).map(ToString::to_string)
+                {
+                    missing.push(format!("{case}: Unknown advanced successful {key}"));
+                }
+            }
+            if artifact
+                .get("comparison_status")
+                .and_then(toml_edit::Item::as_str)
+                != Some("unverified")
+            {
+                missing.push(format!("{case}: missing comparison-unverified"));
             }
         } else {
             assert!(
@@ -301,6 +409,141 @@ fn should_phase04_linkonly_target_cli() {
         let changed = snapshot(&output.0);
         assert!(import(&input.0, &output.0).status.success());
         assert_eq!(snapshot(&output.0), changed, "{case}: restart/repeat");
+    }
+    assert_eq!(collisions.len(), 2);
+    assert_eq!(
+        collisions[0], collisions[1],
+        "actual old AND new authored/generated bytes collide"
+    );
+    // Fresh imports deliberately retain provenance. No fixture adoption/stripping.
+    for (case, label, old_body, new_body, changed) in [
+        ("fresh generated rename", false, "", "", false),
+        (
+            "fresh authored label rename",
+            true,
+            "<h3>Authored</h3>",
+            "<h3>Renamed</h3>",
+            true,
+        ),
+        (
+            "fresh authored target",
+            true,
+            "<a href='https://external.example/A'>Read</a>",
+            "<a href='https://external.example/B'>Read</a>",
+            true,
+        ),
+        (
+            "fresh language",
+            true,
+            "<pre><code class='language-rust'>a  b</code></pre>",
+            "<pre><code class='language-python'>a  b</code></pre>",
+            true,
+        ),
+        (
+            "fresh anchor",
+            true,
+            "<h3 id='one'>Read</h3>",
+            "<h3 id='two'>Read</h3>",
+            true,
+        ),
+        (
+            "fresh exact repeat",
+            true,
+            "<p>Read</p>",
+            "<p>Read</p>",
+            false,
+        ),
+    ] {
+        let input = FixtureDir::new();
+        let output = FixtureDir::new();
+        let html = |title: &str, body: &str| {
+            format!(
+                "<html><head><title>IAL course</title></head><body class='course-302503' id='page-course-view-topics'><div class='page-header-headings'><h1>Algoritmy (IAL 26/27Z)</h1></div><a href='https://moodle.vut.cz/course/view.php?id=302503'>Course</a><div class='course-content'><ul><li data-for='section' data-id='141189' data-sectionname='Section'><ul><li class='activity modtype_{}' data-id='712824'><div data-activityname='{title}'>{}</div></li></ul></li></ul></div></body></html>",
+                if label { "label" } else { "url" },
+                if label {
+                    format!("<div class='activity-altcontent'>{body}</div>")
+                } else {
+                    format!(
+                        "<div class='activityname'><a href='https://external.example/A'>{title}</a></div>"
+                    )
+                }
+            )
+        };
+        input.write("course.html", html("Authored", old_body));
+        assert!(import(&input.0, &output.0).status.success(), "{case}");
+        let path = output.0.join("IAL.toml");
+        let (old, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
+        let root_id = old["moodle"]["root_artifact_id"].as_str().unwrap();
+        let artifact = fit_progress_tracker::storage::import::artifact(&old, root_id).unwrap();
+        let old_path = artifact["path"].as_str().unwrap();
+        let version = artifact["versions"]
+            .as_array_of_tables()
+            .unwrap()
+            .get(0)
+            .unwrap();
+        if version
+            .get("semantic_format")
+            .and_then(toml_edit::Item::as_str)
+            != Some("study-source-v1")
+        {
+            missing.push(format!(
+                "{case}: fresh success lacks complete semantic evidence"
+            ));
+        } else {
+            let p = version["semantic_baseline"].as_str().unwrap();
+            let evidence: toml_edit::DocumentMut = std::fs::read_to_string(output.0.join(p))
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(evidence["artifact_id"].as_str(), Some(root_id));
+            assert_eq!(
+                evidence["owner_source_id"].as_str(),
+                artifact["owner_source_id"].as_str()
+            );
+            assert_eq!(evidence["publication_ref"].as_str(), Some("version:1"));
+            assert!(
+                evidence["blocks"]
+                    .as_array_of_tables()
+                    .unwrap()
+                    .iter()
+                    .any(|b| b.get("source_kind").and_then(toml_edit::Item::as_str)
+                        == Some(if label { "label" } else { "link-only" }))
+            );
+        }
+        let local = b"# Personal root\nDo not overwrite.\n";
+        std::fs::write(output.0.join(old_path), local).unwrap();
+        input.write(
+            "course.html",
+            html(
+                if case == "fresh exact repeat" {
+                    "Authored"
+                } else {
+                    "Renamed"
+                },
+                new_body,
+            ),
+        );
+        assert!(import(&input.0, &output.0).status.success());
+        let (now, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
+        let current = fit_progress_tracker::storage::import::artifact(&now, root_id).unwrap();
+        assert_eq!(std::fs::read(output.0.join(old_path)).unwrap(), local);
+        if changed && !phase04_pending(current, "conflict") {
+            missing.push(format!("{case}: missing content conflict"));
+        }
+        if !changed && (phase04_pending(current, "conflict") || phase04_pending(current, "update"))
+        {
+            missing.push(format!("{case}: false content review"));
+        }
+        if changed && current["versions"].as_array_of_tables().unwrap().len() != 2 {
+            missing.push(format!("{case}: same-display change not versioned"));
+        }
+        let before_repeat = snapshot(&output.0);
+        assert!(import(&input.0, &output.0).status.success());
+        assert_eq!(
+            snapshot(&output.0),
+            before_repeat,
+            "{case}: exact known repeat"
+        );
     }
     assert!(missing.is_empty(), "{}", missing.join("; "));
 }
