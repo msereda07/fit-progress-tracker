@@ -90,6 +90,22 @@ public-web imports and bulk-semester import are separate delivery scopes.
   identity. Returning alone needs no acknowledgement; any accompanying content
   update/conflict remains subject to the pending-review rules.
 
+### Compatibility revision approved during execution
+
+- **D-13:** The actual 04-01 experiment proved that legacy Markdown may lose
+  whether a linked heading was generated organisation or authored study content;
+  it can also lose code-language and authored-anchor attributes. Treat such
+  ambiguous/lost historical provenance as an explicit fail-closed legacy boundary:
+  preserve files, baselines and personal state and expose comparison-unverified
+  attention. Do not fabricate equality/change, infer old provenance from incoming
+  data, or silently adopt incoming content as a historical baseline. Preserve
+  meaningful source kind/attributes in forward observations before rendering
+  loses them. Revise the contracts and proof before publisher changes; the gate
+  must prove supported unambiguous legacy comparisons, correct Unknown handling
+  for actual lossy counterexamples and forward semantic equality/inequality.
+  A parser dependency cannot recover information absent from historical bytes.
+  User selected **Revise the boundary** at the execution checkpoint.
+
 ### Agent discretion — explicitly delegated for planning
 
 - The rename/section-move discussion was not completed. On requesting planning,

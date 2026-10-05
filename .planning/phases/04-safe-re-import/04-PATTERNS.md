@@ -7,6 +7,7 @@
 ## Authority and scope
 
 Read `AGENTS.md`, `04-CONTEXT.md`, `04-RESEARCH.md`, `04-VALIDATION.md` and all ten references directly named in Phase 4's canonical-reference block. Phase 4 context is the locked decision source; research types, field names, commands and algorithms are recommendations, not implemented APIs. Phase 3 verification closes authentication acceptance; older PROJECT/context wording does not reopen it.
+**D-13 revision:** Read 04-COMPATIBILITY-REVISION.md and canonical 04-02-PLAN.md semantic_contract/persistence_contract. Actual blocked experiment disproves universal legacy Markdown completeness. Typed fresh observation BEFORE sanitizer loss, partial historical retained evidence and bound study-source-v1 sidecars now replace that hypothesis. This map's existing source excerpts remain descriptive; new APIs are still unimplemented. Revised Plan 01 gate pending; no planner Cargo/Git mutation. Standard isolated atomic execution task/SUMMARY commits are authorized, not prohibited by historical planning-only notes.
 
 This map uses current working source, including delivered dirty code, rather than historical commits. Scope: Rust CLI saved refresh and single-course live refresh. No Obsidian implementation, new authentication, public crawler, semester bulk import, dependency installation or broad refactor. No tests were run for this map. Personal data, credentials, browser stores, planning logs, other phases' PLANs and external graph artifacts were not read. Graph tooling was not used because its artifact workflow is outside the permitted scope. Neither project skill discovery path contained a `SKILL.md`.
 
@@ -26,7 +27,7 @@ This map uses current working source, including delivered dirty code, rather tha
 | `src/storage/discovery.rs` | utility | file-I/O, transform | Current `relative_file`, `statuses`, `scan` | exact |
 | `src/storage/mod.rs` | config / module wiring | transform | Current explicit module declarations | exact |
 | `src/cli.rs` | controller | request-response, event-driven | Current `dispatch`, `execute`, selected-subject commands | exact |
-| Conditional small pure helper, e.g. `src/import/refresh.rs` (name not decided) | utility | transform | `markdown.rs` pure helpers only; no semantic projector/diff implementation | no full analog |
+| Planned `src/import/refresh.rs` (04-02 owner) | utility | transform | Existing DOM/URL helpers plus pure renderer precedent; typed source projection/partial legacy/codec unimplemented | no full analog |
 | `tests/support/mod.rs` | test utility | file-I/O | Current `FixtureDir`, `collection`, `snapshot` | exact |
 | `tests/moodle_storage.rs` | test | CRUD, file-I/O | Current collision/edit/version/restore and invalid-metadata cases | exact |
 | `tests/moodle_import.rs` | test | request-response, file-I/O | Current real CLI subprocess and snapshot cases | exact |
@@ -233,7 +234,7 @@ pub fn fragment(
 
 Current signatures: `render_course(&Course, &str, &LinkMap) -> Result<String,String>` (331); `render_activity(&Activity, &str, &LinkMap) -> Result<String,String>` (359–363). Generated scaffolding contains `section-*`/`cm-*` anchors and titles (331–378). Only renderer-owned organisation scaffolding is eligible for removal from upstream semantics; user headings/code/link fragments remain study content. Sanitizer drops account/control tags (179–199), validates anchors/images (222–251), preserves supported code/table/list tags (253–295).
 
-**Gap:** neither semantic/legacy projection nor bounded diff exists. Add at most one small pure module only if keeping these in `markdown.rs` is unreadable; its name/API must be planned, not assumed. First spike old/new source-only generated Markdown with code whitespace, escaped punctuation, Unicode, balanced links/images, tables, anchors and meaningful fragments. Unsupported/lost baseline must remain explicitly unverified. Diff is a bounded display aid, not a semantic classifier or merge engine. Label old-source→new-source separately from preserved-local→new-published; preserve full stored artifacts. No parser/diff/hash dependency is approved.
+**Revised gap/ownership:** 04-01 test-only spike uses actual emitted collision/loss AND actual fresh Course/Activity source fragments/kind. 04-02 refresh.rs owns observe_note/project_legacy/compare_known/compare_legacy, exact typed tokens and bound TOML codec. Decode historical evidence before comparison, never derive old kind from incoming/personally editable item kind. Fresh projection uses scraper selected fragments BEFORE children/element/htmd, retaining code language/exact descendant text and authored id/a[name]/payload ordering. Generated headings/anchors are separate organisation; current sanitizer only retains ol.start generically. Historical Markdown evidence remains partial; equality of partial data Unknown, aligned invariant text/target differences Changed. Diffs are display only, same-display attribute change needs version-bound explanation. No new parser/diff/hash dependency or raw auth DOM approved. Full profile/bounds in canonical 04-02 contract.
 
 ### `src/import/saved.rs` — one shared refresh orchestration
 
@@ -268,6 +269,7 @@ pub fn publish_course(
 ```
 
 Copy load/snapshot before mutations (238–257), validate selected course and destination before writes, and preserve primary work identity through verified owner-bound alias grouping (361–436). Multiple existing work rows cannot be silently merged (399–411). Snapshot prior upstream title/association **before** calls at 270–272/326/upsert_work overwrite that information.
+D-13 additionally freezes original validated doc for assess_artifact history loading before ANY alias/URL/kind/title association update. Incoming source evidence is separate, never enriches historical transport/kind proof. observe_note uses NoteInput::Root/Activity and explicit authority before render; no Markdown-only project_generated. Plan 02 defines authority enum/signatures; 04/11 later provide/wire independent owner keys. RetainedBaseline/RetainedIncomplete never new source semantics.
 
 **Material provenance precedent** (75–103): private `BytesSource::{File,Baselines,Live}` and `Pending` load only one binary at publication time. `trusted_materials` (105–163) rejects fabricated captures, unobserved/mismatched references, duplicate source material and foreign/changed stages. Saved fallback at 438–459 never treats tracked edited destination bytes as upstream; `Baselines` at 513–519 is retention, not a new remote observation. Add explicit provenance without allowing forged `StagedFile` construction.
 
@@ -304,7 +306,7 @@ Ok(ImportReport {
 })
 ```
 
-Reconcile certified scopes and append successful-publication reviews before final validation/save. Do not claim a transaction across files and TOML: safe orphans can survive checked-write failure. Exact repeat must retain snapshot bytes; no timestamps or eager legacy migration.
+Reconcile certified scopes and append reviews before final checked save, after required publications succeed. No files/TOML transaction promise; preserve orphan bytes on failure. Known repeat exact; first lossy legacy Unknown status may reconcile once, subsequent Unknown repeat exact. Candidates/ack/repetition never promote success; no timestamps/eager migration.
 
 ### `src/storage/import.rs` — stable work, no-clobber history, additive metadata
 
@@ -378,6 +380,7 @@ match write_result {
 ```
 
 Baseline allocation/publish/history are at 372–412: `.fit-upstream-<id>-<n>.bin`, optional separate `.fit-rendered-*`, collision loop and immutable version rows. Add semantic sidecars using the same path validation/no-clobber mechanism; never overwrite old baselines to migrate. Reviews advance only after successful changed publication; failure retaining an old path does not prove incoming publication succeeded.
+D-13 sidecar .fit-semantic-ID-N.bin is canonical UTF-8 TOML study-source-v1 with artifact_id/owner_source_id/semantic_kind/publication_ref binding. Position in versions, not suffix, is version N. validate/load against frozen original metadata before comparing; codec/ownership bounds and reason enums exactly 04-02. Complete fresh version sidecar supports subsequent Same/Changed; absent/corrupt/foreign/future evidence Unknown with frozen success and separate candidate; candidate→candidate comparison dedups only, never baseline adoption. study-v1 is partial historical encoding, no relabeling. Personal kind/hand-added source_kind is not history. Exact local rendered bytes remain independent evidence.
 
 **Gap:** `artifact_unchanged` (252–265) checks BOTH source and rendered byte equality and silently returns false on failed baseline reads. It is not a semantic/content/local-edit assessment. Exact rendered baseline versus local bytes must remain separate from upstream semantics and render/link repairs. Do not clear persistent pending reviews when ordinary transfer status clears (309–335).
 
@@ -619,7 +622,7 @@ Use research recommendations for these gaps, with their stated confidence/accept
 
 ## Integration Pointers for Planning
 
-1. **Compatibility first:** semantic/legacy fixtures in `moodle_markdown` + `moodle_storage`; validate the generated subset before changing publication classification.
+1. **Compatibility first:** revised 04-01 test-only actual historical Unknown + fresh typed known matrix GREEN before publisher edits. Production parity/codec in 04-02 moodle_storage, no blanket Unknown forward escape.
 2. **Evidence at extraction:** add owner-bound observations/coverage to DOM and both adapters; preserve positives across failed detail/file fetches and pass evidence through shared publication.
 3. **One durable publisher:** snapshot old metadata before upserts, assess upstream/local/render independently, publish with existing no-clobber guards, reconcile only certified scopes, persist additive review/source facts and validate.
 4. **CLI end-to-end:** explicit manifest resolution before preferences, list independent badges, individual/conflict and clean-only bulk acknowledgement, sanitized labeled diffs, summary once before partial live error.

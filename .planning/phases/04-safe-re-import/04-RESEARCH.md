@@ -4,6 +4,8 @@
 **Domain:** Rust CLI, Moodle refresh evidence, preservation and persistent review
 **Confidence:** HIGH for current code/contracts; MEDIUM for proposed semantic compatibility and completeness heuristics
 
+**D-13 planning revision (2026-10-05):** The old universal Markdown sufficiency hypothesis is refuted by recorded execution, not a pending parser decision. `04-02-PLAN.md` semantic_contract/persistence_contract now specify the canonical interfaces, field names, bounds and ownership; `04-COMPATIBILITY-REVISION.md` retains the empirical basis. Revised test-only gate remains pending; no Cargo run or Git mutation by this planner. Standard execute-phase atomic task/SUMMARY commits on isolated execution branches supersede planning-era no-commit execution wording; primary shared state remains orchestrator-owned.
+
 <user_constraints>
 ## User Constraints (from CONTEXT.md)
 
@@ -157,7 +159,7 @@ Retain the checked-in stack; this is not a version-upgrade phase. Registry searc
 
 Supporting dependencies remain `reqwest` constraint `0.13.2` with cookies and `tokio` constraint `1.49.0` with rt/net/time. Existing browser protocol dependencies remain untouched. These are manifest constraints, not claims about the newest registry or exact lockfile resolution. [VERIFIED: Cargo.toml:9–15]
 
-**Installation:** None. Do not add a Markdown parser, diff crate, hash crate, database, CLI framework or browser dependency as an implicit planning choice. If the compatibility spike cannot satisfy the generated-Markdown subset below, stop and request a narrowly scoped dependency decision with official documentation, registry and legitimacy audit before installation. [CITED: 04-CONTEXT.md:102–106]
+**Installation:** None. Existing scraper/htmd/toml_edit/std serve the bounded source profile. D-13 historical absence yields Unknown, not a parser-install remedy. A separately reproduced syntax limitation may require new authorization/audit; no Markdown/diff/hash/framework install approved. [CITED: 04-CONTEXT.md:D-13; 04-02-PLAN.md]
 
 ## Current Behavior and Gaps
 
@@ -227,7 +229,7 @@ Recommendations below reuse existing boundaries; add at most one small pure comp
 | `src/import/mod.rs` | Shared evidence/event types and additive `Course`/`ImportReport` fields. |
 | `src/import/moodle.rs` | Verified source observations, surface-specific inventories, saved evidence; explicit completeness validation. |
 | `src/import/live.rs` | Populate unverified reasons at fetch/depth/budget/expiry boundaries; pass evidence unchanged; preserve partial-publication reporting. |
-| `src/import/markdown.rs` | Study-content projection before localization; generated-Markdown compatibility normalization, bounded text diff helpers if small. |
+| `src/import/refresh.rs` | Typed selected-source projection before sanitizer loss, partial legacy reader, canonical bound semantic codec; later bounded diff helpers. Display renderer in markdown.rs stays unchanged. |
 | `src/import/saved.rs` | One shared refresh orchestration: snapshot old metadata, associate aliases, compare, publish, record events, reconcile scopes, save. |
 | `src/storage/import.rs` | Classified publication, durable semantic/review/status mutation, acknowledgement and metadata validation. |
 | `src/storage/manifest.rs` | Existing reload/target resolution/checked write/progress helpers; no storage authority replacement. |
@@ -258,7 +260,7 @@ pub struct RefreshEvidence {
     pub observed_sources: std::collections::BTreeSet<String>,
     pub scopes: Vec<ScopeObservation>,
 }
-pub enum MaterialProvenance { ObservedBytes, RetainedBaseline }
+pub enum MaterialProvenance { ObservedBytes, RetainedBaseline, RetainedIncomplete }
 // Course.evidence: RefreshEvidence (adapter-produced)
 // Add provenance to private Pending/BytesSource use, not forgeable staged files.
 ```
@@ -298,18 +300,20 @@ Proposed state separates (1) upstream study semantics, (2) current local bytes v
 
 ```rust
 // Proposed storage comparison API; preserve the existing public wrapper if useful.
-pub enum ContentComparison { Same, Changed, Unknown { reason: &'static str } }
+// Canonical enum/types live in refresh.rs per 04-02 semantic_contract.
+pub enum ContentComparison { Same, Changed, Unknown { reason: UnknownReason } }
 pub struct ArtifactAssessment {
     pub upstream: ContentComparison,
     pub local_edited: Option<bool>, // None = baseline/read cannot prove it
     pub rendered_changed: bool,
     pub local_missing: bool,
     pub previous_path: Option<String>,
+    pub retain_incomplete: bool,
 }
 pub fn assess_artifact(
     subject: &std::path::Path, doc: &toml_edit::DocumentMut,
-    input: &ArtifactInput, semantic: Option<&[u8]>,
-    provenance: MaterialProvenance,
+    input: &ArtifactInput, kind: SemanticKind, incoming: Option<&Projection>,
+    provenance: MaterialProvenance, content_authority: &ContentAuthority,
 ) -> Result<ArtifactAssessment, String>;
 ```
 
@@ -330,17 +334,17 @@ These actions resolve delegated mechanics while retaining the locked behavior. A
 
 **Verified starting point:** `upstream` for notes is generated Markdown with original web links; `rendered` uses successful local paths. Both contain generated titles, anchors and layout. Binary upstream/rendered bytes generally agree. Raw authenticated HTML must not be persisted. [VERIFIED: src/import/saved.rs:84–103,731–746; src/import/markdown.rs:331–379] [CITED: 03-LIVE-CONTRACTS.md:12]
 
-**Recommended first implementation:** Keep source-only generated Markdown as the comparison input and implement a narrowly bounded semantic projection for the **importer's generated subset**, used identically for old and new source baselines. This avoids requiring raw old HTML or a second Markdown library. Strip only renderer-owned organisation scaffolding identified by stable `section-*`/`cm-*` anchors and known generated heading positions. Normalize ordinary text spacing and decorative emphasis; preserve case, punctuation, numbers, code contents/whitespace, text order within study blocks, meaningful link labels/targets/fragments, media links and table-cell boundaries. Canonicalize web targets using existing URL policy, but retain meaningful fragments that `url_key` drops. Never globally sort text, erase punctuation, remove all headings or apply whitespace collapse to code. [CITED: 04-CONTEXT.md:D-01–D-03,Agent discretion] [VERIFIED: src/import/markdown.rs:179–315,331–379; src/import/moodle.rs:67–99]
+**D-13 revised implementation:** Generated source-only Markdown is historical partial retained evidence plus display/parity evidence, NOT the complete fresh comparator. observe_note consumes validated normalized source kind and selected fragments BEFORE sanitizer/htmd. Typed StudyObservation distinguishes generated target/organisation from authored Label payload, retains language/exact code/authored anchors/list/table spans/order, and compares known observations directly. project_legacy returns LegacyEvidence with meaning-invariant aligned retained slots, gaps and optional independently bound complete history. Incoming/personal kind cannot supply old authorship or attribute absence. No raw auth DOM or general parser dependency. Exact types/bounds/codec are in 04-02-PLAN.md; 04-01 proves test-local equivalents. [CITED: D-13; 04-COMPATIBILITY-REVISION.md; 04-02-PLAN.md]
 
 Split root semantics into stable keyed blocks: course introduction/section summary by source ID, module inline content by module ID. Compare block payloads independently from root section/module order and titles. Otherwise a section move changes root-note bytes and wrongly raises an upstream edited-root conflict. A user-authored heading inside useful content remains study text, not organisation. Compare detailed note bodies separately from module title. A changed real link target remains content even if both targets map to the same local file; verified aliases can neutralize identity-equivalent transport variation, not arbitrary links. [CITED: 04-CONTEXT.md:D-01–D-04] [VERIFIED: src/import/markdown.rs:331–379]
 
-**Compatibility spike must precede publisher replacement.** Test the current htmd output subset: escaped punctuation, inline/long backtick code, fenced code, links/images with balanced/encoded destinations, ordered lists, tables, retained HTML anchors and Unicode. A small scanner is acceptable only for this documented generated subset, not a general Markdown parser. Unsupported syntax yields `Unknown`, not fabricated equality/change. The assumption that this subset can be handled minimally is LOW/MEDIUM until the spike demonstrates it; do not turn it into an approved package decision. [ASSUMED: a bounded generated-Markdown semantic projector can cover this renderer without a new parser dependency]
+**Revised compatibility gate precedes publisher replacement.** Actual historical LinkOnly/Label collisions and lost language/heading IDs must yield Unknown; fresh source-bearing roles/attributes prove Same/Changed including identical display. Retained first text/code-body/meaningful target changes remain Changed where invariant alignment is demonstrated. Whole escaped punctuation/Unicode/backtick/link/list/table/media/transport/resource matrix must run, not stop after collision or pass via universal Unknown. Existing bounded DOM/scanner sufficiency remains an empirical hypothesis, not package approval. [CITED: D-13; 04-01-PLAN.md]
 
-Persist additive `semantic_format = "study-v1"` and `semantic_baseline` on version/publication metadata; use a no-clobber `.fit-semantic-<artifact>-<n>.bin` containing the sanitized canonical projection, not an unstable `DefaultHasher` output or raw HTML. Keep original source/rendered baselines immutable. Lazy legacy projection must work **before** classifying the first changed refresh: never first set the legacy semantic baseline equal to incoming content, which would swallow the change. An exact source-baseline match provides a compatibility fast path. A missing/corrupt/unsupported old baseline produces a visible comparison-unverified candidate/warning; planner must not claim that this fallback fully satisfies MOOD-03 without an explicit acceptance boundary. [CITED: 04-CONTEXT.md:D-01,D-04,Agent discretion] [VERIFIED: src/storage/import.rs:372–412,496–505]
+Persist `semantic_format="study-source-v1"`, semantic_kind and semantic_baseline on successful COMPLETE note versions/known candidates. Sidecar .fit-semantic-ID-N.bin is canonical UTF-8 TOML with format/artifact/owner/publication_ref and stable blocks/ordered tokens/organisation, encoded and validated by existing toml_edit under Plan 02 bounds. Loader uses ORIGINAL validated doc before upserts; wrong types/unsafe paths refuse, safe missing/corrupt/foreign/future payload Unknown. Array position binds version, not orphan-skipped suffix. Exact old Markdown equality avoids churn only; it does not prove complete source-semantic Same or license incoming bootstrap. Old study-v1 is partial, not relabeled complete. [CITED: D-13; 04-02-PLAN.md]
 
-Do not add metadata/files on an exact unchanged legacy refresh just to eagerly migrate it. Derive legacy semantics in memory; establish new additive semantic metadata when publication or actual reconciliation changes state. Read legacy rendered baselines exactly for local-edit detection; semantic normalization belongs to **upstream** comparison, not detection of student byte edits. Preserve original immutable baseline references in review records even after later recovery versions. [CITED: 04-CONTEXT.md:31–36,D-04,D-08]
+Do not eager-migrate/adopt legacy history. First lossy repeat may persist unverified status/candidate as genuine reconciliation, with success/history/work bytes exact; subsequent identical Unknown repeats converge to exact snapshot. Proven retained change may publish new complete fresh sidecar; Unknown candidates never advance successful versions/path/reviews on repetition or acknowledgement. New COMPLETE imports publish bound known evidence and next observations remain known, not permanent Unknown. Rendered baseline exact bytes detect local edits independently; preserve version-bound review references. [CITED: D-13; 04-02-PLAN.md]
 
-Partial content must not become a shorter authoritative baseline: missing activity details retain their prior baseline; root shallow/failed-section portions retain prior keyed semantic blocks. Independently complete changed blocks can still be processed, with warnings for others. Never compare an incomplete aggregate note against a previously complete one as proof that useful text vanished. [CITED: 04-CONTEXT.md:D-09,D-10] [VERIFIED: src/import/saved.rs:307–317; src/import/moodle.rs:649–673]
+Partial content cannot become a shorter authoritative baseline: retain ENTIRE prior root and each affected detail, including baselines/reviews; independent complete artifacts/scopes proceed. First-partial explicit unverified has no complete semantic sidecar; later complete cannot invent history. Supported complete-empty is Known empty and new COMPLETE imports have known next comparisons. Authority signatures established in Plan 02 are wired to Plan 04 evidence by Plan 11, unchanged. [CITED: D-10,D-13; 04-11-PLAN.md]
 
 ### Pattern 3: Events at Source, Work and Artifact Granularity
 
@@ -408,6 +412,7 @@ reason = "local-edits-and-upstream-content-change"
 Follow a verified upstream section move in the logical item association only if the item's current local section equals its last recorded source section and the target has no personal-title collision. Otherwise preserve its manual local association, update `source_section_id`, and report the divergence/collision as organisation attention, not import failure or duplicate work. Legacy rows can use the prior source-backed section to establish this comparison before upsert. Do not alter ratings, IDs, personal title/kind or subtasks. Keep order stable unless required for a newly added row. [CITED: 04-CONTEXT.md:D-02,Agent discretion] [VERIFIED: src/storage/import.rs:113–137]
 
 Generated note headings/links can reflect new organisation in a non-clobber generated sibling when needed, but that is an organisation publication, not a content update/conflict. Preserve the old note and all retained links. A root note's reordered blocks must not cascade fake content updates to consumers. If the same refresh also contains a genuine study-text/link change, classify that artifact as a content update and apply local-conflict rules normally. [CITED: 04-CONTEXT.md:D-01–D-04,93–100]
+This sibling rule requires known Same. D-13 Unknown may report observed organisation independently but freezes successful content path/history; candidates are not organisation-only publication/adoption. [CITED: 04-03-PLAN.md]
 
 ### Bounded Markdown Diff
 
@@ -417,7 +422,7 @@ Proposed default ceilings: 256 KiB per diff input, 2,000 lines per input, 250,00
 
 Always label comparisons:
 
-1. **Upstream study change:** previous source-only baseline → new source-only baseline (organisation-normalized where possible). This establishes what changed remotely.
+1. **Upstream study change display:** previous source-only Markdown baseline → published-version source-only baseline, ONLY alongside a proved Changed classification. Markdown is not complete source evidence; equal-display language/anchor updates use exact bound typed semantic references/explanation. Unknown candidate previews are explicitly comparison-unverified, not proof of upstream change.
 2. **Edited-note conflict:** preserved local file → new published numbered file. This satisfies the actionable conflict view but may include personal edits/local link differences; explicitly say it is not proof of upstream change.
 3. Optional **local edits:** previous exact rendered baseline → preserved local file, using the review's recorded baseline, not latest artifact metadata.
 
@@ -615,6 +620,7 @@ Independent oracle: compare the original work/state subtree and rated-leaf total
 ### Sampling Rate and Wave 0 Gaps
 
 - Per task: run owning behavioral filters, then quick owning suite; run existing identity/preservation regressions after publisher changes. No task commits are authorized by this research. [CITED: current research request]
+  Execution authorization now explicitly permits atomic task/SUMMARY commits on isolated execution branches; the research/planner itself stages/commits nothing. [CITED: current D-13 planning revision request]
 - Per wave: all non-ignored phase suites plus internal adapter/CLI tests; full all-targets before phase verification. No claimed run times until measured. [CITED: testing skill]
 - Wave 0: add semantic/legacy compatibility cases **before** replacing `artifact_unchanged`; add full/shallow/truncated/empty inventory fixtures and mixed-scope tests; add review/ack process tests; add bounded diff resource cases; add independent temporary acceptance. Existing fixtures and std test harness are sufficient starting infrastructure; no new framework install. [VERIFIED: existing tests/support and Moodle suites]
 
@@ -641,12 +647,12 @@ Proposed names/signatures/policies explicitly labeled “proposed” or “recom
 | # | Assumed claim | Section | Risk / planner response |
 |---|---|---|---|
 | A1 | Supported Moodle full/shallow markup can be conservatively certified using structural guards. [ASSUMED] | Coverage | False missing if too permissive; build full/shallow/truncation fixtures, keep unsupported scopes unverified. No universal Moodle completeness claim. |
-| A2 | A bounded generated-Markdown semantic projector can cover this renderer without a new parser dependency. [ASSUMED] | Semantic compatibility | False updates/missed changes or excessive custom parser work; mandatory spike, conservative Unknown fallback, seek specific dependency approval if inadequate. |
+| A2 | Original universal generated-Markdown sufficiency hypothesis REFUTED for historical provenance/attribute loss: actual LinkOnly-generated and Label-authored h3 bytes collide, and code-language/heading IDs disappear. [VERIFIED: /tmp/opencode/fpt-04-01/tests/moodle_markdown.rs:43–91; committed 04-01-SUMMARY.md:93–122] | Semantic compatibility | D-13 approves fail-closed Unknown for lossy/ambiguous legacy evidence plus fresh typed source provenance/attributes before rendering losses. See `04-COMPATIBILITY-REVISION.md` for supported retained comparisons, complete forward sidecars, non-adoption lifecycle and revised test-only gate. No parser can restore these absent facts; new gate/production parity remain unproved. [CITED: 04-CONTEXT.md:D-13; 04-COMPATIBILITY-REVISION.md] |
 | A3 | Proposed diff byte/line/cell/output bounds are adequate for typical notes. [ASSUMED] | Bounded diff | Unusable truncation/resource cost; measure sanitized large/adversarial fixtures, tune display limits without changing retention/import limits. |
 
 ## Open Questions and Planning Risks — RESOLVED (design; execution proof pending)
 
-1. **RESOLVED — Legacy unsupported/corrupt comparison:** Old source baselines are Markdown, not old HTML; a lost baseline cannot prove historical upstream content. Chosen boundary: supported intact legacy generated Markdown must detect first change using the old baseline, while lost/corrupt/unsupported evidence preserves successful files/history with explicit comparison-unverified candidate/attention, never a false clean update. 04-01-01/02 compatibility corpus and CLI controls precede 04-02-01 publisher changes. Stable cm payload retains meaningful generated-heading LinkOnly destinations/fragments, removing only organisation labels or independently verified identity-equivalent transport; authored Label headings/links remain study content (04-03-02). **Empirical semantic proof UNMET: blocking execution precondition, NOT RUN.** Failed supported-subset proof invokes 04-01 dependency_gate, requiring narrow authorization before any install; no package approved. [VERIFIED: src/import/saved.rs:731; src/storage/import.rs:252–265] [CITED: 04-CONTEXT.md:D-01,D-04,D-08]
+1. **REVISED — Proved legacy provenance/attribute loss; D-13 resolution approved:** The actual 04-01 gate RAN and BLOCKED, not merely “NOT RUN”: two exact real-CLI compiled REDs were recorded, and actual identical generated LinkOnly/authored Label h3 bytes cannot support opposite title classifications. Code-language/heading IDs are also lost. The old universal Known requirement and parser-only remedy are superseded by D-13: supported unambiguous retained changes remain protected, ambiguous/lost history yields explicit Unknown preserving successful paths/baselines/state, and complete fresh typed source observations retain kind/language/anchors/order before renderer loss. Only independently trustworthy historical evidence can supply old provenance; incoming/manual kind and equal Markdown cannot. `04-COMPATIBILITY-REVISION.md` defines the revised contracts, version-bound sidecars, candidate non-promotion and complete executable test-only gate before publisher edits. **Revised gate UNMET/pending; plan 04-01 is not complete.** No package or automatic legacy adoption is authorized. [VERIFIED: /tmp/opencode/fpt-04-01/tests/support/semantic_probe.rs; tests/moodle_markdown.rs:43–91; committed 04-01-SUMMARY.md:63–91,93–122] [CITED: 04-CONTEXT.md:D-13; .continue-here.md; 04-COMPATIBILITY-REVISION.md]
 2. **RESOLVED — Theme-specific completeness:** Production theme markers remain unprobed; conservative supported-fixture certification is chosen, not universal exhaustiveness. 04-04-01/02 require original-input closure, selected ownership, supported closed listing/content containers, unique IDs, full-list predicates and no pagination/lazy indicators; unknown/shallow/partial forms warn and retain state. Owner-bound detail-content authority is independent of presence and DetailFiles inventory; supported positively complete empty content differs from missing/truncated containers. 04-10-01/02 own alternative-scope authority; 04-11-01 and 04-05-02 gate saved/internal-live detail publication. Execution tests pending; browser/login research remains forbidden. [VERIFIED: src/import/moodle.rs:418–437,649–673] [CITED: current research request]
 3. **RESOLVED — Partial root-note publication:** Chosen policy retains ENTIRE prior root path/bytes/source+rendered+semantic baselines/reviews on unverified educational blocks or dependencies, while complete independent artifacts/scopes proceed (04-11-02). Same prior-content retention applies independently to incomplete activity detail (04-11-01); 04-05-01/02 carry authority through actual live collection. First partial root/detail is explicitly unverified; later complete cannot invent historical comparison (Unknown preservation/candidate boundary). Positively complete empty content remains genuine evidence. Integration proof pending, not a claim shorter render is deletion. [CITED: 04-CONTEXT.md:D-09,D-10]
 4. **RESOLVED — Generated orphan retry:** Preserve files-before-manifest/no-clobber contract, not a broad transaction redesign. 04-09-02 owns deterministic checked-write/sidecar failure and occupied-orphan retry: preserve bytes, no phantom committed success/review, safely allocate new names and converge; 04-08-01 reports factual retry failure rather than committed success. Execution evidence pending. [VERIFIED: src/import/saved.rs:768–773; src/storage/manifest.rs:729–743] [CITED: 04-CONTEXT.md:181–182]

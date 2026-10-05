@@ -1,19 +1,21 @@
 ---
 phase: 04
 slug: safe-re-import
-status: planned
-nyquist_compliant: true
+status: revision-review-pending
+nyquist_compliant: false
 wave_0_complete: false
 created: 2026-10-05
 ---
 
 # Phase 4 — Validation Strategy
 
-Final plan/task ownership below. **Planned**, not product test evidence. New named
-tests are missing until their owning tasks create them. No test, login or personal
-acceptance has run during planning. The independent checker approved the final
-plan/task sampling map; Wave 0 is not complete. Native execution selected; no
-commits or dependency installs.
+Final D-13 plan/task ownership below. **Planned**, not new product evidence. Original
+04-01 execution recorded two compiled CLI REDs and one blocking semantic failure;
+those tests exist in executor worktree, not completed product behavior. No
+Cargo/login/personal acceptance ran during planner revision. Prior checker approval
+applies to pre-D-13 plans; revised independent review PENDING. Wave 0/Plan 01 remains
+incomplete. Standard execute-phase atomic task/SUMMARY commits on isolated execution
+branches authorized; no planner staging/commits/install.
 
 ## Commands and Evidence Rules
 
@@ -28,8 +30,11 @@ All commands below run at repository root with `TMPDIR=/tmp/opencode` and
 | Internal transport/CLI | `TMPDIR=/tmp/opencode cargo test --locked --lib should_` |
 | Full final gate | `TMPDIR=/tmp/opencode cargo test --locked --all-targets` |
 
-Each task runs its named filters below, then the owning full quick suites. Every
-wave runs all four quick gates. Full final gate after 04-09. Default ignored
+Each task runs named filters then owning full quick suites. Wave 1 requires revised
+probe/full Markdown GREEN plus two revised compiled CLI REDs; do not demand all
+quick gates GREEN while intentional REDs are owned by 04-02. Wave 2 makes both
+CLI controls GREEN; thereafter every wave runs all four quick gates.
+Full final gate after 04-09. Default ignored
 browser/personal tests stay ignored: never `--ignored`. Runtime is not measured;
 executor records actual durations rather than claiming compile+suite under 60s.
 
@@ -46,16 +51,18 @@ initially pass; record honestly rather than invent RED.
 
 ## Final Task → Suite → Threat Map
 
-All rows are **PLANNED / new named cases MISSING**. Existing owning suites exist.
+Unless noted below, new cases PLANNED/MISSING. Three 04-01 filters exist in
+read-only executor worktree with ORIGINAL recorded failures; revised D-13
+expectations/full corpus PENDING, not GREEN.
 
 | Final task ID | Owning named cases (1 selected each) | Mandatory assertions | Threat owners |
 |---|---|---|---|
-| 04-01-01 | moodle_import::should_phase04_legacy_refresh_cli; moodle_import::should_phase04_linkonly_target_cli | Actual legacy saved CLI RED controls before publisher modification; empty-inline stable-cm LinkOnly target/fragment changes versus title-only rename; authored Label h3/link retained | T-04-01-BASE, T-04-01-SEM, T-04-02-BASE |
-| 04-01-02 | moodle_markdown::should_phase04_semantic_probe | Actual rendered legacy generated subset; cm-key meaningful heading targets/fragments with empty inline, rename-only equality and authored Label protection; only verified identity-equivalent transport; code/link/text and Unknown corpus | T-04-01-SEM |
-| 04-02-01 | moodle_storage::should_phase04_content_matrix; moodle_storage::should_phase04_unverified_baselines; rerun moodle_import::should_phase04_legacy_refresh_cli; moodle_import::should_phase04_linkonly_target_cli; moodle_markdown::should_phase04_semantic_probe | Three planes/legacy target controls, exact edits, review success/A-B-A/old conflict, Unknown preservation; probe GREEN before product edits and CLI controls GREEN by completion | T-04-02-PATH, T-04-02-BASE, T-04-02-REV |
+| 04-01-01 | moodle_import::should_phase04_legacy_refresh_cli; moodle_import::should_phase04_linkonly_target_cli | Recorded REDs amended: retained first text/target/fragment changes Changed; identical lossy title legacy Unknown with frozen success; first unverified reconciliation then exact repeat; distinct fresh kind/Label/lang/ID matrix RED | T-04-01-BASE, T-04-01-HIST, T-04-02-BASE |
+| 04-01-02 | moodle_markdown::should_phase04_semantic_probe | Actual emitted identical LinkOnly/Label collision and language/ID losses Unknown; fresh source-bearing known Same/Changed; independent old proof/retained differences; full syntax/meaning/transport/privacy/resource corpus | T-04-01-SEM, T-04-01-HIST, T-04-01-LOSS |
+| 04-02-01 | moodle_storage::should_phase04_source_observation_parity; moodle_storage::should_phase04_content_matrix; moodle_storage::should_phase04_unverified_baselines; rerun moodle_import::should_phase04_legacy_refresh_cli; moodle_import::should_phase04_linkonly_target_cli; moodle_markdown::should_phase04_semantic_probe | Six filters 1 each: production full two-lane parity/codec/binding; complete fresh sidecars/known next captures incl equal-display attrs; exact edits/reviews/A-B-A; legacy candidates never success on repeat/ack; revised gate GREEN BEFORE edits, CLI GREEN by completion | T-04-02-PATH, T-04-02-BASE, T-04-02-HIST, T-04-02-LOSS, T-04-02-REV |
 | 04-02-02 | moodle_storage::should_phase04_recovery_matrix; moodle_live_publish::should_phase04_retained_bytes_are_not_observations | Retry/restore/relink not content; edited recovery sibling; old deletion+changed source restoration; retained bytes not fresh evidence | T-04-02-REC |
 | 04-03-01 | moodle_storage::should_phase04_organisation_policy | Frozen paths, conditional logical move, personal association/title collision, legacy policy, content+move | T-04-03-MOVE |
-| 04-03-02 | moodle_import::should_phase04_root_organisation_cli; rerun moodle_import::should_phase04_linkonly_target_cli | Rename/reorder/move organisation; empty-inline heading destination/fragment and Label authored links still content; retained links | T-04-03-ROOT |
+| 04-03-02 | moodle_import::should_phase04_root_organisation_cli; rerun moodle_import::should_phase04_linkonly_target_cli | Fresh known rename/reorder/move organisation; targets/authored Label/lang/anchors content; lossy legacy Unknown freezes success despite observed organisation; retained links | T-04-03-ROOT, T-04-03-HIST |
 | 04-04-01 | moodle_saved::should_phase04_saved_scope_matrix | Full/shallow/empty/truncated/duplicate/lazy/pagination/unsupported local fixture builders; original guards; omitted/ambiguous/invalid; independent owner-bound detail authority/complete-empty | T-04-04-ABS, T-04-04-CONT |
 | 04-04-02 | moodle_live_dom::should_phase04_owner_bound_scope_matrix | Verified full-section modules, rejected-context isolation, inline/detail and repeated summaries; accepted partial detail positive but content unverified | T-04-04-OWN, T-04-04-CONT |
 | 04-10-01 | moodle_storage::should_phase04_scope_reconciliation | All possible destination/alternative scopes, legacy, dependent absence, positive alias precedence, optional scope/owner/type enum no-write rejection | T-04-10-ABS, T-04-10-LOAD |
@@ -64,33 +71,38 @@ All rows are **PLANNED / new named cases MISSING**. Existing owning suites exist
 | 04-11-02 | moodle_live_publish::should_phase04_partial_root_retains_content | Entire root/baselines/reviews retained; independent complete artifacts; later full real change; Complete empty and first-partial authority, both material modes | T-04-11-ROOT, T-04-11-BASE |
 | 04-05-01 | lib::should_phase04_live_scope_matrix; moodle_live::should_phase04_registry_expansion_is_selected | Actual collector depth/budget/expiry/rejected/failed pages preserve positives and independent complete scopes; selected registry expansion only | T-04-05-ABS, T-04-05-OWN, T-04-05-PRIV |
 | 04-05-02 | moodle_live_publish::should_phase04_live_presence_failure; lib::should_phase04_live_detail_authority | Listed 403/404/alias return; actual internal collect_with→finish complete→accepted incomplete→complete and first-partial/Complete empty, exact retention/no false review, later change and independent success; root retention | T-04-05-OWN, T-04-05-ABS, T-04-05-CONT |
-| 04-06-01 | moodle_storage::should_phase04_review_targets; moodle_storage::should_phase04_optional_schema_safety | Per-work/artifact/review targeting, root/folder/support, bulk conflicted-group exclusion, old conflict, optional schema/type/enum/owner/version/path validation and legacy absence | T-04-06-ACK, T-04-06-PATH |
+| 04-06-01 | moodle_storage::should_phase04_review_targets; moodle_storage::should_phase04_optional_schema_safety | Per-work/artifact/review root/support/bulk conflict exclusion; old conflict; optional types/owner/path/semantic envelope/authority binding; legacy absence; ack/repeat cannot adopt or clear Unknown/candidates | T-04-06-ACK, T-04-06-PATH, T-04-06-ADOPT |
 | 04-06-02 | moodle_import::should_phase04_review_ack_cli; moodle_live_cli::should_phase04_manifest_addressing | Per-item clean ack independently of bulk; individual conflict; explicit arbitrary manifest/prefs bypass/exclusivity; shell reload/help; normal badges and progress; sidecar exclusions | T-04-06-ACK, T-04-06-ADDR, T-04-06-DISP |
 | 04-07-01 | moodle_markdown::should_phase04_diff_roles | Labeled source-only vs local conflict roles, paths, Markdown/code/link/Unicode hunks, terminal control safety | T-04-07-TERM |
 | 04-07-02 | moodle_markdown::should_phase04_diff_limits | Byte/line/cell/output ±1, huge/adversarial/invalid UTF-8/control input, checked overflow/allocations, explicit fallback | T-04-07-DOS, T-04-07-TERM |
 | 04-08-01 | moodle_import::should_phase04_saved_summary_once; lib::should_phase04_publish_summary_before_partial_error | Committed summary once, explicit count units/source+stage dedup, old pending/root/support attention, shared report before live partial Err and protected checks retained | T-04-08-REPORT, T-04-08-TERM |
-| 04-08-02 | moodle_import::should_phase04_review_diff_cli | Actual review old/published version-bound diffs, preserved/new paths/reason, binary path-only, bounded regular reads/invocation output, missing/invalid/large baseline fallback | T-04-08-DIFF, T-04-08-TERM, T-04-08-READ |
-| 04-09-01 | moodle_import::should_phase04_saved_acceptance | Independent real subprocess/temp state/files/local-links/rated-leaf oracles, all D-01..D-12 transitions and repeat/restart | T-04-09-ACCEPT, T-04-09-PRIV |
-| 04-09-02 | lib::should_phase04_live_acceptance; lib::should_phase04_checked_write_orphan_retry; full final gate | Independent actual collector/trusted stages/CLI dispatch, full/partial status/report/state, deterministic checked-write+sidecar failure/orphan retries without phantom success/review | T-04-09-ORPH, T-04-09-ACCEPT, T-04-09-OWN, T-04-09-PRIV |
+| 04-08-02 | moodle_import::should_phase04_review_diff_cli | Exact old/published version display plus bound typed attr explanation for equal Markdown; Unknown preview not upstream/conflict proof; binary fallback, total bounded reads/output | T-04-08-DIFF, T-04-08-HIST, T-04-08-TERM, T-04-08-READ |
+| 04-09-01 | moodle_import::should_phase04_saved_acceptance | Independent subprocess/state/file/link/leaf/sidecar oracles all D-01..D-13; actual legacy loss Unknown/non-adoption, fresh complete observations known | T-04-09-ACCEPT, T-04-09-HIST, T-04-09-PRIV |
+| 04-09-02 | lib::should_phase04_live_acceptance; lib::should_phase04_checked_write_orphan_retry; full final gate | Independent collector/trusted stages/dispatch full/partial/status/sidecar binding; D-13 fresh Known/legacy Unknown; deterministic sidecar/manifest failure and orphan retry no adoption/phantom review | T-04-09-ORPH, T-04-09-ACCEPT, T-04-09-HIST, T-04-09-OWN, T-04-09-PRIV |
 
 ## Compatibility and Acceptance Boundaries
 
-- Supported intact legacy generated Markdown must compare the **old** source
-  baseline before the first incoming change. Never bootstrap old semantics from
-  incoming content. Exact unchanged legacy repeat must not eagerly migrate.
-- Corpus includes escaped punctuation, short/long code spans, fences and code
-  whitespace/language, balanced/encoded links/images, ordered lists, table cells,
-  HTML anchors, Unicode and meaningful fragments. Organisation scaffolding only
-  is stripped; code/punctuation/useful headings and actual targets stay meaningful.
+- D-13 historical bytes compare before incoming upserts. Actual ambiguous authorship
+  and lost language/anchors Unknown even on byte repeat. Independently retained
+  useful-text/code-body/target first differences Changed; Same requires complete
+  old proof (or observed binary equality), not absence of loss marker. First
+  unverified fact may reconcile once with history/work exact; identical repeat
+  converges. No incoming/manual kind/alias bootstrap.
+- Fresh typed corpus retains source_kind/authored roles/code language/exact text,
+  heading IDs/anchors/order BEFORE sanitizer/htmd. Markdown is historical partial
+  and display/parity evidence, NOT sole fresh comparator. Complete fresh empty and
+  absence are known; next complete captures must not stay Unknown. Entire escaped
+  punctuation/Unicode/backtick/link/list/table/media/transport matrix required.
 - Lost/corrupt/unreadable/unsupported baselines cannot prove historical equality.
   Preserve successful paths/history/state; visibly remain comparison-unverified,
   with separate non-authoritative candidate when useful. Never claim clean update
   or quiet baseline reset. Unsafe metadata types/paths are command errors, not an
   unverified bypass; future valid semantic versions remain explicitly unverified.
-- If the current parser/converter/std cannot handle the generated supported
-  subset, 04-01's dependency decision checkpoint blocks 04-02 onward. Present
-  exact failing fixtures, official docs/registry legitimacy and narrow options;
-  do not install or silently reduce scope. No packages are approved by these plans.
+- Parser cannot recover absent history. No new deps approved; distinct bounded
+  syntax failure requires narrow authorization/audit before installation. Revised
+  complete probe/full Markdown GREEN required before Plan 02 publisher edits.
+- Unknown candidate comparisons dedup only, never successful history. Ack/repeat/
+  organisation/return cannot adopt candidates or advance successful baselines.
 - Complete scope certification is conservative for supported markup, not a
   universal Moodle/theme exhaustiveness claim. Unknown theme/shallow/partial
   scope warns and retains last source status. Positive observations remain valid.
@@ -103,7 +115,8 @@ All rows are **PLANNED / new named cases MISSING**. Existing owning suites exist
   genuine content observation. First partial root/detail is explicitly unverified;
   later complete uses Unknown/candidate preservation, not invented historical
   change or silent baseline promotion. Exact saved and actual internal-live
-  sequence tests above are high-blocking gates. Semantic probe status UNMET/NOT RUN.
+  sequence tests above high-blocking. Original probe RAN/BLOCKED; revised gate
+  UNMET/PENDING (not run by planner), Plan 01 incomplete.
 - Source movement/aliases require owner-bound evidence and possible destination
   coverage. Old membership alone is not exhaustive. Positive return clears factual
   missing even if detail/file fails; ack never clears missing.
@@ -118,6 +131,11 @@ V11 Cryptography/V12 Secure Communication are inherited unchanged, not new auth
 or crypto work. No invented compliance IDs or web-only role/account requirements.
 
 Each PLAN has owner-bound STRIDE IDs and exact test mitigation mapping above.
+Additional D-13 owners: 04-04-01/02 T-04-04-LOSS selected source attributes/privacy;
+04-05-02 T-04-05-LOSS actual live fresh known/legacy Unknown; 04-11-01/02
+T-04-11-HIST no partial/legacy completeness inference. Existing named filters,
+1 selected each. Machine decision gate must find literal D-13 in must_haves truths
+(01/02/03/06/08/09), with HIST/LOSS/ADOPT test owners explicit.
 **High-severity failures block dependent plans and phase sign-off:** false absence
 or source return, foreign owner/alias, false clean comparison, path/symlink escape,
 file/state loss, bulk conflict clearing, phantom review/success after failed
@@ -131,6 +149,10 @@ included. File reads max+1 before decoding; invalid UTF-8/binary/missing/oversiz
 shows bounded unavailable reason and paths. Full artifacts are never truncated.
 Single-writer checked replacement is inherited, not a claimed multiwriter or
 files+TOML transaction. Safe orphan bytes must remain intact through retry.
+Separate semantic bounds: 10 MiB fragment/aggregate/legacy Markdown, 32 MiB codec,
+10000 blocks, 100000 tokens including organisation, depth 128, text/code 1 MiB,
+URL 16384 bytes, anchor/ID 4096 bytes, language 128 bytes. Probe/parity test ±1;
+overflow all-or-Unknown ResourceLimit, never truncated Known or stored files.
 
 ## Independent Acceptance and Isolation
 
@@ -149,7 +171,7 @@ or reopen the closed Phase 3 protected-access gate.
 
 ## Planning Structural Checks
 
-Revision 1 actually executed at repository root: `gsd-sdk query
+Historical Revision 1 actually executed at repository root: `gsd-sdk query
 frontmatter.validate PATH --schema plan` and `gsd-sdk query
 verify.plan-structure PATH` for every 04-01 through 04-11 PLAN.
 All 11 frontmatter checks returned valid=true/missing=[]; all 11 structure checks
@@ -191,21 +213,54 @@ directly; native per-plan validators above succeeded. No independent checker age
 was spawned by the planner itself. The orchestrator subsequently ran a fresh
 independent checker: `04-REVIEW.md` records VERIFICATION PASSED for all eleven
 plans and twenty-two tasks, with zero blockers/warnings. The machine decision
-coverage gate also passed 12/12 after explicit D-ID traceability was added to
-must_haves. `nyquist_compliant` marks this approved plan map, not executed tests;
-`wave_0_complete` remains false and the empirical semantic gate remains UNMET.
+coverage gate then passed 12/12. That approval is historical, NOT D-13 approval.
+Current nyquist_compliant=false until independent revised review; wave_0_complete
+remains false. Revised empirical gate UNMET; recorded old failure is preserved.
 
 ## Sign-Off
 
-- [x] Every D-01..D-12/inherited/delegated/research-risk item has an owning task.
+- [x] Every D-01..D-13/inherited/delegated/research-risk item has an owning task.
 - [x] Exact final plan/task IDs, suites/commands/counts and threats mapped.
 - [x] Every task has automated verification; missing new cases owned before change.
 - [x] Compatibility gate precedes publisher changes; no implicit dependency approval.
 - [x] Default ignored tests/no personal login policy retained.
-- [x] Final structural validation results recorded above.
-- [x] Independent plan review approves Nyquist map (`nyquist_compliant` true).
+- [x] D-13 final structural validators rerun and results recorded below.
+- [ ] Independent revised plan review approves Nyquist map.
 - [ ] Wave 0 behavioral cases implemented/proved (`wave_0_complete` then true).
 - [ ] All owning suites/independent acceptance executed GREEN.
 
-**Approval:** Plan-level coverage and sampling approved; product tests and phase
-execution/sign-off pending. No execution success is claimed.
+**Approval:** Prior pre-D-13 review historical only; revised independent review and
+product gate/sign-off pending. No new execution success claimed.
+
+## Recorded checkpoint and continuation
+
+Read-only evidence from owned worktree 04-01-SUMMARY: approved baseline 312f9b5,
+task01 bd0584a compiled REDs 1 each (0.33s/0.21s), experiment 8c3518a semantic
+filter 1 FAILED (0.03s), Markdown 9 pass/1 fail, other scoped 24 pass/1 ignored.
+Checkpoint SUMMARY 8a0d562 status blocked, requirements-completed empty, 0/11 plans
+complete. Remaining corpus NOT proved. These are executor-recorded test runtimes,
+not fresh planner runs or build-time estimates. Do not remove original evidence.
+
+After independent revised review, continue standard `/gsd-execute-phase 4` at
+existing owned branch/worktree checkpoint, explicitly read primary revised plans,
+amend two test-only CLI controls and execute full revised semantic probe (1 GREEN)
+then full Markdown GREEN. CLI controls remain compiled RED until Plan 02. Update
+owned summary with actual revised outcomes; only then unblock publisher edits.
+
+## D-13 final structural validation — actually run by planner
+
+After final PLAN edits, ran BOTH commands for each 04-01 through 04-11:
+`gsd-sdk query frontmatter.validate PATH --schema plan` and
+`gsd-sdk query verify.plan-structure PATH`.
+Results: 11/11 frontmatter valid=true/missing=[], 11/11 structure
+valid=true/errors=[]/warnings=[], two tasks each (22 total). MOOD-03/MOOD-04
+requirements remain nonempty/covered; unchanged dependencies yield ten waves
+above with disjoint 04-06/07 writers. Literal must_haves truth inspection covers
+D-01..D-13; this is self-review, not a rerun of orchestrator machine decision
+checker or independent approval. New source_observation_parity filter requires
+exactly 1 selected in Plan02; no new tasks/waves added.
+
+SDK init.plan-phase 4 succeeded; state.load failed (packaged core.cjs unavailable),
+so primary STATE.md read directly. No install/workaround or shared-state edit.
+No Cargo execution, Git operation, product/test/Cargo edit or executor-worktree
+write by planner. Revised empirical and independent review gates remain PENDING.
