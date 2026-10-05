@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-last_updated: "2026-10-05T16:15:24.873Z"
+last_updated: "2026-10-05T19:12:24.303Z"
 progress:
   total_phases: 7
   completed_phases: 3
@@ -19,14 +19,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-09-29)
 
 **Core value:** I can see what I still need to study in each subject and how much complexity-weighted, rated work I have completed without losing my notes on refresh.
-**Current focus:** Phase 4 — Safe re-import
+**Current focus:** Phase 4 / 04-02 classified publication and review; D-13 proof GREEN
 
 ## Position
 
 - **Milestone:** v1
 - **Phase:** 4 — Safe re-import; Phase 3 closed
-- **Plans:** Phase 4: 0/11 executed, 11/11 planned and checked
-- **Status:** Executing Phase 4
+- **Plans:** Phase 4: 1/11 complete; Wave 1 proof accepted, Wave 2 owns two planned CLI REDs
+- **Status:** Executing Phase 4 — Wave 2
 
 ## Decisions
 

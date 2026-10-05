@@ -84,12 +84,12 @@ Browser design: `03-BROWSER-SSO-DESIGN.md`; live contracts/validation: `03-LIVE-
 2. A missing upstream item remains local and visible with a missing-source marker.
 3. Repeated import with no changes leaves personal progress and local files intact.
 
-**Plans:** 11 plans, 22 tasks, 10 waves; independently checked, 0/11 executed.
+**Plans:** 1/11 plans executed
 **Planning artifacts:** `.planning/phases/04-safe-re-import/04-CONTEXT.md`,
 `04-RESEARCH.md`, `04-SOURCE-AUDIT.md`, `04-VALIDATION.md`, `04-REVIEW.md`.
 
 **Wave 1 — compatibility gate**
-- [ ] 04-01-PLAN.md — Prove generated-Markdown and legacy comparison before publisher changes
+- [x] 04-01-PLAN.md — Prove generated-Markdown and legacy comparison before publisher changes
 **Wave 2 — blocked on Wave 1**
 - [ ] 04-02-PLAN.md — Classified content updates, recovery and durable review
 **Wave 3 — blocked on Wave 2**
