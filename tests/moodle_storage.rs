@@ -29,6 +29,94 @@ fn doc() -> toml_edit::DocumentMut {
     doc["moodle"]["source_id"] = toml_edit::value("moodle:https://moodle.vut.cz:course:302503");
     doc
 }
+
+fn phase04_course(body: &str) -> fit_progress_tracker::import::Course {
+    let mut c = fit_progress_tracker::import::moodle::read_course_html(
+        include_str!("fixtures/moodle/ial-course.html"),
+        "https://moodle.vut.cz/course/view.php?id=302503", None,
+    ).unwrap();
+    c.sections.truncate(1);
+    c.sections[0].summary_html = String::new();
+    c.sections[0].activities.truncate(1);
+    let a = &mut c.sections[0].activities[0];
+    a.kind = fit_progress_tracker::import::ActivityKind::Label;
+    a.inline_html = body.into();
+    a.detail_html = None;
+    a.files.clear();
+    c.direct_files.clear();
+    c
+}
+fn phase04_publish(c: &fit_progress_tracker::import::Course, dir: &FixtureDir) -> toml_edit::DocumentMut {
+    fit_progress_tracker::import::saved::publish_course(c, &dir.0, fit_progress_tracker::import::MaterialInput::Live(&[])).unwrap();
+    manifest::load(&dir.0.join("IAL.toml")).unwrap().0
+}
+fn phase04_root(d: &toml_edit::DocumentMut) -> &toml_edit::Table {
+    store::artifact(d, d["moodle"]["root_artifact_id"].as_str().unwrap()).unwrap()
+}
+#[test]
+fn should_phase04_source_observation_parity() {
+    let dir = FixtureDir::new();
+    let d = phase04_publish(&phase04_course("<pre><code class='language-rust'>a  b\n</code></pre><h3 id='one'>Read</h3>"), &dir);
+    let v = phase04_root(&d)["versions"].as_array_of_tables().unwrap().get(0).unwrap();
+    assert_eq!(v.get("semantic_format").and_then(toml_edit::Item::as_str), Some("study-source-v1"));
+    let bytes = std::fs::read_to_string(dir.0.join(v["semantic_baseline"].as_str().unwrap())).unwrap();
+    assert!(bytes.contains("language = \"rust\""));
+    assert!(bytes.contains("publication_ref = \"version:1\""));
+    assert!(bytes.contains("id = \"one\""));
+}
+#[test]
+fn should_phase04_content_matrix() {
+    for edited in [false, true] {
+        let dir = FixtureDir::new();
+        let a = phase04_course("<pre><code class='language-rust'>a</code></pre>");
+        let d = phase04_publish(&a, &dir);
+        let old = phase04_root(&d)["path"].as_str().unwrap().to_owned();
+        let baseline = snapshot(&dir.0);
+        if edited { dir.write(&old, b"exact personal notes"); }
+        let b = phase04_course("<pre><code class='language-python'>a</code></pre>");
+        let d = phase04_publish(&b, &dir);
+        let root = phase04_root(&d);
+        assert_eq!(root["versions"].as_array_of_tables().unwrap().len(), 2, "equal-display attribute change must publish");
+        let review = root["reviews"].as_array_of_tables().unwrap().get(0).unwrap();
+        assert_eq!(review["kind"].as_str(), Some(if edited { "conflict" } else { "update" }));
+        assert_eq!(review["previous_version"].as_integer(), Some(1));
+        assert_eq!(review["published_version"].as_integer(), Some(2));
+        if edited { assert_eq!(std::fs::read(dir.0.join(&old)).unwrap(), b"exact personal notes"); }
+        for (p, bytes) in baseline.iter().filter(|(p, _)| p.contains(".fit-")) {
+            assert_eq!(&std::fs::read(dir.0.join(p)).unwrap(), bytes);
+        }
+        let after = snapshot(&dir.0);
+        phase04_publish(&b, &dir);
+        assert_eq!(snapshot(&dir.0), after);
+        let d = phase04_publish(&a, &dir);
+        assert_eq!(phase04_root(&d)["versions"].as_array_of_tables().unwrap().len(), 3);
+        assert_eq!(phase04_root(&d)["reviews"].as_array_of_tables().unwrap().len(), 2);
+    }
+}
+#[test]
+fn should_phase04_unverified_baselines() {
+    let dir = FixtureDir::new();
+    let a = phase04_course("<h3 id='one'>Read</h3>");
+    let mut d = phase04_publish(&a, &dir);
+    let id = d["moodle"]["root_artifact_id"].as_str().unwrap().to_owned();
+    let t = d["artifacts"].as_array_of_tables_mut().unwrap().iter_mut().find(|t| t["id"].as_str() == Some(&id)).unwrap();
+    for v in t["versions"].as_array_of_tables_mut().unwrap().iter_mut() {
+        for k in ["semantic_kind", "semantic_format", "semantic_baseline"] { v.remove(k); }
+    }
+    dir.write("IAL.toml", d.to_string());
+    let old = phase04_root(&d)["versions"].to_string();
+    let path = phase04_root(&d)["path"].as_str().unwrap().to_owned();
+    dir.write(&path, b"notes");
+    let b = phase04_course("<h3 id='two'>Read</h3>");
+    let d = phase04_publish(&b, &dir);
+    assert_eq!(phase04_root(&d).get("comparison_status").and_then(toml_edit::Item::as_str), Some("unverified"));
+    assert_eq!(phase04_root(&d)["versions"].to_string(), old);
+    assert_eq!(phase04_root(&d)["path"].as_str(), Some(path.as_str()));
+    let before = snapshot(&dir.0);
+    phase04_publish(&b, &dir);
+    assert_eq!(snapshot(&dir.0), before, "repeat cannot adopt candidate");
+    assert_eq!(std::fs::read(dir.0.join(path)).unwrap(), b"notes");
+}
 #[test]
 fn metadata_should_keep_one_work_and_hand_edits_across_move() {
     let mut d = doc();
