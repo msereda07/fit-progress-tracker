@@ -17,6 +17,293 @@ fn import(input: &Path, destination: &Path) -> Output {
         .output()
         .unwrap()
 }
+
+// Keep the legacy source/rendered history intact; only future semantic evidence
+// is removed. This must never manufacture an old baseline from incoming bytes.
+fn phase04_legacy(doc: &mut toml_edit::DocumentMut) {
+    if let Some(artifacts) = doc["artifacts"].as_array_of_tables_mut() {
+        for artifact in artifacts.iter_mut() {
+            artifact.remove("semantic_format");
+            artifact.remove("semantic_baseline");
+            if let Some(versions) = artifact["versions"].as_array_of_tables_mut() {
+                for version in versions.iter_mut() {
+                    version.remove("semantic_format");
+                    version.remove("semantic_baseline");
+                }
+            }
+        }
+    }
+}
+fn phase04_baselines(root: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    snapshot(root)
+        .into_iter()
+        .filter(|(p, _)| p.contains(".fit-upstream-") || p.contains(".fit-rendered-"))
+        .collect()
+}
+fn phase04_pending(artifact: &toml_edit::Table, kind: &str) -> bool {
+    artifact
+        .get("reviews")
+        .and_then(toml_edit::Item::as_array_of_tables)
+        .is_some_and(|reviews| {
+            reviews.iter().any(|r| {
+                r.get("kind").and_then(toml_edit::Item::as_str) == Some(kind)
+                    && r.get("state").and_then(toml_edit::Item::as_str) == Some("pending")
+            })
+        })
+}
+#[test]
+fn should_phase04_legacy_refresh_cli() {
+    let input = collection();
+    let output = FixtureDir::new();
+    let out = &output.0;
+    assert!(import(&input.0, out).status.success());
+    let path = out.join("IAL.toml");
+    let (mut doc, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
+    phase04_legacy(&mut doc);
+    let item = doc["items"]
+        .as_array_of_tables_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|t| t["kind"].as_str() == Some("note"))
+        .unwrap();
+    let id = item["id"].as_str().unwrap().to_owned();
+    let source = item["source_id"].as_str().unwrap().to_owned();
+    let old_path = item["path"].as_str().unwrap().to_owned();
+    item["rating"] = toml_edit::value(7);
+    item["done"] = toml_edit::value(true);
+    item["private"] = toml_edit::value("my exact state");
+    let children: toml_edit::DocumentMut = "[[subtasks]]\nid = 'child'\ntitle = 'Study'\nrating = 3\ndone = true\n[[subtasks.subtasks]]\nid = 'leaf'\ntitle = 'Proof'\nrating = 5\ndone = true\n".parse().unwrap();
+    item["subtasks"] = children["subtasks"].clone();
+    for child in item["subtasks"]
+        .as_array_of_tables_mut()
+        .unwrap()
+        .iter_mut()
+    {
+        child.set_position(None);
+        for leaf in child["subtasks"]
+            .as_array_of_tables_mut()
+            .unwrap()
+            .iter_mut()
+        {
+            leaf.set_position(None);
+        }
+    }
+    fit_progress_tracker::storage::manifest::refresh_progress(&mut doc).unwrap();
+    std::fs::write(
+        &path,
+        doc.to_string()
+            .replace("rating = 7", "rating = 7 # keep this comment"),
+    )
+    .unwrap();
+    let local = "# Personal annotations\n\nDo not replace: č, `a  b`.\n".as_bytes();
+    std::fs::write(out.join(&old_path), local).unwrap();
+    let before = snapshot(out);
+    let baselines = phase04_baselines(out);
+    assert!(!baselines.is_empty());
+    assert!(
+        baselines
+            .values()
+            .any(|b| String::from_utf8_lossy(b).contains("nezasahujte"))
+    );
+    let repeated = import(&input.0, out);
+    assert!(
+        repeated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&repeated.stderr)
+    );
+    assert_eq!(
+        snapshot(out),
+        before,
+        "exact legacy repeat must not migrate"
+    );
+
+    // Change study text first, without a formatting refresh supplying a new baseline.
+    input.write(
+        "Domácí úlohy/Zadání_1_domácí_úlohy/activity.html",
+        include_str!("fixtures/moodle/ial-assignment.html").replace("nezasahujte", "neměňte"),
+    );
+    assert!(import(&input.0, out).status.success());
+    let (after, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
+    let items = after["items"].as_array_of_tables().unwrap();
+    let same: Vec<_> = items
+        .iter()
+        .filter(|t| t["source_id"].as_str() == Some(&source))
+        .collect();
+    assert_eq!(same.len(), 1);
+    assert_eq!(same[0]["id"].as_str(), Some(id.as_str()));
+    assert_eq!(same[0]["rating"].as_integer(), Some(7));
+    assert_eq!(same[0]["done"].as_bool(), Some(true));
+    let child = same[0]["subtasks"]
+        .as_array_of_tables()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    assert_eq!(child["id"].as_str(), Some("child"));
+    assert_eq!(child["rating"].as_integer(), Some(3));
+    assert_eq!(child["done"].as_bool(), Some(true));
+    let leaf = child["subtasks"]
+        .as_array_of_tables()
+        .unwrap()
+        .get(0)
+        .unwrap();
+    assert_eq!(leaf["id"].as_str(), Some("leaf"));
+    assert_eq!(leaf["rating"].as_integer(), Some(5));
+    assert_eq!(leaf["done"].as_bool(), Some(true));
+    let newest = same[0]["path"].as_str().unwrap();
+    assert_ne!(newest, old_path);
+    assert!(newest.ends_with("-2.md"), "{newest}");
+    assert!(
+        std::fs::read_to_string(out.join(newest))
+            .unwrap()
+            .contains("neměňte")
+    );
+    assert_eq!(std::fs::read(out.join(&old_path)).unwrap(), local);
+    for (p, bytes) in &baselines {
+        assert_eq!(&std::fs::read(out.join(p)).unwrap(), bytes);
+    }
+    let artifact = after["artifacts"]
+        .as_array_of_tables()
+        .unwrap()
+        .iter()
+        .find(|t| t.get("work_item_id").and_then(toml_edit::Item::as_str) == Some(&id))
+        .unwrap();
+    let mut missing = Vec::new();
+    if !phase04_pending(artifact, "conflict") {
+        missing.push("first changed legacy note lacks persistent conflict review");
+    }
+    let changed = snapshot(out);
+    assert!(import(&input.0, out).status.success()); // new process/reload
+    assert_eq!(snapshot(out), changed);
+    let persisted = std::fs::read_to_string(&path).unwrap();
+    assert!(persisted.contains("rating = 7 # keep this comment"));
+    assert!(persisted.contains("private = \"my exact state\""));
+
+    input.write(
+        "Domácí úlohy/Zadání_1_domácí_úlohy/activity.html",
+        include_str!("fixtures/moodle/ial-assignment.html")
+            .replace("nezasahujte", "neměňte")
+            .replace("<p>", "<p class='decoration' style='color:red'>"),
+    );
+    assert!(import(&input.0, out).status.success());
+    assert_eq!(
+        snapshot(out),
+        changed,
+        "formatting-only must preserve pending state and bytes"
+    );
+    assert!(missing.is_empty(), "{}", missing.join("; "));
+}
+
+#[test]
+fn should_phase04_linkonly_target_cli() {
+    let mut missing = Vec::new();
+    for (case, old, new, old_title, new_title, label) in [
+        (
+            "external target",
+            "https://external.example/A",
+            "https://external.example/B",
+            "Link",
+            "Link",
+            false,
+        ),
+        (
+            "fragment",
+            "https://external.example/A#one",
+            "https://external.example/A#two",
+            "Link",
+            "Link",
+            false,
+        ),
+        (
+            "title only",
+            "https://external.example/A",
+            "https://external.example/A",
+            "Link",
+            "Renamed",
+            false,
+        ),
+        (
+            "authored Label heading/link",
+            "https://external.example/A",
+            "https://external.example/B",
+            "Authored",
+            "Authored changed",
+            true,
+        ),
+    ] {
+        let input = FixtureDir::new();
+        let output = FixtureDir::new();
+        let html = |target: &str, title: &str| {
+            format!(
+                "<!doctype html><html><head><title>IAL course</title></head><body class='course-302503' id='page-course-view-topics'><div class='page-header-headings'><h1>Algoritmy (IAL 26/27Z)</h1></div><a href='https://moodle.vut.cz/course/view.php?id=302503'>Course</a><div class='course-content'><ul><li data-for='section' data-id='141189' data-sectionname='Section'><ul><li class='activity modtype_{}' data-id='712824'><div data-activityname='{title}'>{}</div></li></ul></li></ul></div></body></html>",
+                if label { "label" } else { "url" },
+                if label {
+                    format!(
+                        "<div class='activity-altcontent'><h3><a href='{target}'>{title}</a></h3></div>"
+                    )
+                } else {
+                    format!("<div class='activityname'><a href='{target}'>{title}</a></div>")
+                }
+            )
+        };
+        input.write("course.html", html(old, old_title));
+        let first = import(&input.0, &output.0);
+        assert!(
+            first.status.success(),
+            "{case}: {}",
+            String::from_utf8_lossy(&first.stderr)
+        );
+        let path = output.0.join("IAL.toml");
+        let (mut doc, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
+        phase04_legacy(&mut doc);
+        std::fs::write(&path, doc.to_string()).unwrap();
+        let root_id = doc["moodle"]["root_artifact_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let root = fit_progress_tracker::storage::import::artifact(&doc, &root_id).unwrap()["path"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let baseline = phase04_baselines(&output.0);
+        assert!(
+            baseline
+                .values()
+                .any(|b| String::from_utf8_lossy(b).contains(old))
+        );
+        let local = b"# Edited root\nPersonal text stays byte exact.\n";
+        std::fs::write(output.0.join(&root), local).unwrap();
+        input.write("course.html", html(new, new_title));
+        assert!(import(&input.0, &output.0).status.success());
+        let (after, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
+        let artifact = fit_progress_tracker::storage::import::artifact(&after, &root_id).unwrap();
+        assert_eq!(std::fs::read(output.0.join(&root)).unwrap(), local);
+        for (p, bytes) in baseline {
+            assert_eq!(std::fs::read(output.0.join(p)).unwrap(), bytes);
+        }
+        assert_eq!(
+            after.get("items").map(ToString::to_string),
+            doc.get("items").map(ToString::to_string),
+            "{case}: no new completable work"
+        );
+        if case == "title only" {
+            if phase04_pending(artifact, "conflict") || phase04_pending(artifact, "update") {
+                missing.push(format!("{case}: organisation incorrectly marked content"));
+            }
+        } else {
+            assert!(
+                artifact["path"].as_str().unwrap().ends_with("-2.md"),
+                "{case}"
+            );
+            if !phase04_pending(artifact, "conflict") {
+                missing.push(format!("{case}: missing persistent conflict review"));
+            }
+        }
+        let changed = snapshot(&output.0);
+        assert!(import(&input.0, &output.0).status.success());
+        assert_eq!(snapshot(&output.0), changed, "{case}: restart/repeat");
+    }
+    assert!(missing.is_empty(), "{}", missing.join("; "));
+}
 #[test]
 fn happy_should_import_to_explicit_destination_without_semester() {
     let dir = collection();
