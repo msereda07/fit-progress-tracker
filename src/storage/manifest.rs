@@ -54,6 +54,7 @@ pub fn load(path: &Path) -> Result<(DocumentMut, Vec<u8>), String> {
             }
         }
     }
+    super::import::validate_metadata(path.parent().ok_or("manifest has no parent")?, &doc)?;
     Ok((doc, bytes))
 }
 
@@ -279,7 +280,7 @@ pub fn completion_state(entry: &Table) -> &'static str {
     }
 }
 
-fn set_field(entry: &mut Table, key: &str, replacement: Value) {
+pub(super) fn set_field(entry: &mut Table, key: &str, replacement: Value) {
     let unchanged = entry.get(key).is_some_and(|old| match &replacement {
         Value::String(v) => old.as_str() == Some(v.value()),
         Value::Integer(v) => old.as_integer() == Some(*v.value()),
@@ -709,8 +710,12 @@ fn temporary(path: &Path, bytes: &[u8]) -> Result<Temp, String> {
 }
 
 pub fn publish_new(path: &Path, doc: &DocumentMut) -> Result<(), String> {
+    publish_bytes(path, doc.to_string().as_bytes())
+}
+
+pub(super) fn publish_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
     super::workspace::safe_path(path)?;
-    let temp = temporary(path, doc.to_string().as_bytes())?;
+    let temp = temporary(path, bytes)?;
     // hard_link is an atomic no-clobber publish on the same filesystem.
     fs::hard_link(&temp.0, path).map_err(|e| format!("{}: {e}", path.display()))?;
     File::open(path.parent().unwrap())

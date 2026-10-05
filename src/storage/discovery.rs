@@ -63,7 +63,22 @@ pub fn statuses(
     let mut statuses = Vec::new();
     for item in manifest::entries(doc, "items")?.iter() {
         let status = match item.get("path") {
-            None => "FILELESS",
+            None => doc
+                .get("artifacts")
+                .and_then(toml_edit::Item::as_array_of_tables)
+                .and_then(|a| {
+                    a.iter().find(|a| {
+                        a.get("work_item_id").and_then(toml_edit::Item::as_str)
+                            == item.get("id").and_then(toml_edit::Item::as_str)
+                    })
+                })
+                .and_then(|a| a.get("status").and_then(toml_edit::Item::as_str))
+                .map_or("FILELESS", |s| match s {
+                    "failed" => "FAILED",
+                    "ambiguous" => "AMBIGUOUS",
+                    "unavailable" => "UNAVAILABLE",
+                    _ => "FILELESS",
+                }),
             Some(path) => {
                 let relative = path.as_str().ok_or("invalid item path")?;
                 let full = relative_file(subject, relative)?;
@@ -77,6 +92,28 @@ pub fn statuses(
             }
         };
         statuses.push(status);
+    }
+    if let Some(artifacts) = doc
+        .get("artifacts")
+        .and_then(toml_edit::Item::as_array_of_tables)
+    {
+        for artifact in artifacts {
+            if let Some(path) = artifact.get("path").and_then(toml_edit::Item::as_str) {
+                tracked.insert(path.to_owned());
+            }
+            if let Some(versions) = artifact
+                .get("versions")
+                .and_then(toml_edit::Item::as_array_of_tables)
+            {
+                for version in versions {
+                    for key in ["path", "source_baseline", "rendered_baseline"] {
+                        if let Some(path) = version.get(key).and_then(toml_edit::Item::as_str) {
+                            tracked.insert(path.to_owned());
+                        }
+                    }
+                }
+            }
+        }
     }
     let mut untracked = Vec::new();
     let code = doc

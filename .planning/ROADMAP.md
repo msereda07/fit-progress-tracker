@@ -2,13 +2,13 @@
 
 **Goal:** Import a chosen semester's enrolled courses and public resources into portable subject folders, then manage complexity-weighted learning progress from the CLI.
 
-**Approach:** Vertical MVP — each phase adds a usable student workflow. Live Moodle authentication/API access is checked early in Phase 3 research and implemented in Phase 6 after the offline import and reconciliation paths work.
+**Approach:** Vertical MVP — each phase adds a usable student workflow. Phase 3 delivered saved import and one-course browser SSO import; bulk semester import remains Phase 6.
 
 ## Phases
 
 - [x] **Phase 1: Local subjects and study commands** — A usable local CLI can create, browse, rate and complete subject items. (completed 2026-09-29)
 - [x] **Phase 2: Weighted progress and subtasks** — The CLI shows meaningful subject progress with unrated coverage. (completed 2026-09-30)
-- [ ] **Phase 3: Moodle import and OAuth access** — The saved page and one authenticated live course become local subject material.
+- [x] **Phase 3: Moodle import and OAuth access** — The saved page and one authenticated live course become local subject material. (closed 2026-10-04 after browser SSO acceptance)
 - [ ] **Phase 4: Safe re-import** — Repeated import preserves local work and identifies upstream changes/removals.
 - [ ] **Phase 5: Public FIT course pages** — Import and refresh a same-site course page at a selected crawl depth.
 - [ ] **Phase 6: Live semester import** — Select a semester and fetch all enrolled Moodle subjects using proven auth.
@@ -51,9 +51,28 @@ Plans:
 **Success Criteria**:
 1. Importing the checked-in IFJ example yields a subject manifest, section folders and readable Markdown with stable Moodle source IDs.
 2. Reachable attached course files are saved locally; failures are reported and their items/links remain visible.
-3. With VUT OAuth client credentials loaded only from a local ignored secret source, the CLI resolves a selected course's Moodle URL where supported, then imports that live Moodle course's useful pages and protected attachments through a verified authenticated path into the same subject structure.
-4. If VUT OAuth finds a Moodle link but cannot access its page or files, the importer reports which authorization step failed without exposing credentials; Phase 3 stays blocked until one live course import succeeds. Interactive Moodle login is considered in Phase 6.
+3. The student completes Moodle/VUT SSO in a browser, and the CLI imports one selected live course's useful pages and protected attachments through that verified authenticated session into the same subject structure.
+4. The application does not collect/store the student's password or put authentication state in subject artifacts. Expired/failed sessions report an actionable access boundary; Phase 3 stays open until a protected course page and at least one protected attachment are genuinely retrieved. Browser SSO was explicitly moved forward from Phase 6 after the VUT-Bearer probe failed.
 5. Stable source identities keep an imported item's rating and local path associated across upstream label changes without creating a duplicate.
+
+**Plans:** 13/13 complete and verified in the working tree. Actual protected-session, import/reimport/restoration and one-course picker checks passed. User explicitly closed Phase 3 on 2026-10-04; changes remain uncommitted.
+Plans:
+- [x] 03-01-PLAN.md — Extract genuine saved course and selected activity captures
+- [x] 03-02-PLAN.md — Preserve source-linked work and publish non-clobber artifact versions
+- [x] 03-03-PLAN.md — Render Markdown with verified relative local links
+- [x] 03-04-PLAN.md — Wire explicit-destination CLI import and verify copied IAL acceptance
+- [x] 03-05-PLAN.md — Bounded HTTP session, cookie isolation and verified file staging
+- [x] 03-06-PLAN.md — Owned Chrome/CDP lifecycle and Moodle session handoff
+- [x] 03-07-PLAN.md — Blocking real IAL page/protected-file session proof
+- [x] 03-08-PLAN.md — Shared source-bound DOM normalization and direct-file extraction
+- [x] 03-09-PLAN.md — Source-proven saved/live publication with sequential material loading
+- [x] 03-10-PLAN.md — Bounded selected-course live traversal and file collection
+- [x] 03-11-PLAN.md — Explicit URL live CLI with preserved saved behavior
+- [x] 03-12-PLAN.md — Authenticated term and one-course selection into active semester
+- [x] 03-13-PLAN.md — Blocking real temporary import/reimport and selection acceptance
+
+Saved-slice design: `03-SAVED-HTML-DESIGN.md`; validation strategy: `03-VALIDATION.md`.
+Browser design: `03-BROWSER-SSO-DESIGN.md`; live contracts/validation: `03-LIVE-CONTRACTS.md`, `03-LIVE-VALIDATION.md`. Native execution is selected. Completed saved plans are not replanned.
 
 ### Phase 4: Safe re-import
 **Goal:** A student refreshes imported material without losing local notes, ratings, subtasks or edits.
@@ -64,6 +83,55 @@ Plans:
 1. Refresh of changed upstream content flags the change when the local Markdown was edited, preserving the edited file.
 2. A missing upstream item remains local and visible with a missing-source marker.
 3. Repeated import with no changes leaves personal progress and local files intact.
+
+**Plans:** 11 plans, 22 tasks, 10 waves; independently checked, 0/11 executed.
+**Planning artifacts:** `.planning/phases/04-safe-re-import/04-CONTEXT.md`,
+`04-RESEARCH.md`, `04-SOURCE-AUDIT.md`, `04-VALIDATION.md`, `04-REVIEW.md`.
+
+**Wave 1 — compatibility gate**
+- [ ] 04-01-PLAN.md — Prove generated-Markdown and legacy comparison before publisher changes
+**Wave 2 — blocked on Wave 1**
+- [ ] 04-02-PLAN.md — Classified content updates, recovery and durable review
+**Wave 3 — blocked on Wave 2**
+- [ ] 04-03-PLAN.md — Preserve paths through organisation changes and keyed root semantics
+**Wave 4 — blocked on Wave 3**
+- [ ] 04-04-PLAN.md — Certify source inventories and content authority independently
+**Wave 5 — blocked on Wave 4**
+- [ ] 04-10-PLAN.md — Scope-safe missing/return reconciliation
+**Wave 6 — blocked on Wave 5**
+- [ ] 04-11-PLAN.md — Retain complete root/detail content when new input is incomplete
+**Wave 7 — blocked on Wave 6**
+- [ ] 04-05-PLAN.md — Propagate evidence through the actual live collector
+**Wave 8 — blocked on Wave 7; disjoint writers**
+- [ ] 04-06-PLAN.md — Review/ack commands, explicit manifest addressing and badges
+- [ ] 04-07-PLAN.md — Bounded labeled Markdown diffs
+**Wave 9 — blocked on both Wave 8 plans**
+- [ ] 04-08-PLAN.md — Shared refresh reporting, including before partial errors
+**Wave 10 — blocked on Wave 9**
+- [ ] 04-09-PLAN.md — Independent saved/live acceptance and orphan/checked-write retries
+
+**Cross-cutting constraints:** Subject TOML is authoritative; preserve originals,
+personal state and immutable baselines; no false absence from incomplete input;
+no implicit dependency installation; semantic proof precedes publisher edits;
+actual tests/acceptance remain execution gates. Native execution preference remains
+selected. No commits are authorized by planning.
+
+### Phase 04.1: Obsidian plugin and study workspace (INSERTED)
+
+**Goal:** Study and manage imported subjects inside Obsidian using the approved UI, while the Rust backend and portable subject TOML remain authoritative.
+**Mode:** mvp
+**Requirements:** OBS-01, OBS-02, OBS-03, OBS-04, OBS-05, OBS-06, OBS-07, OBS-08
+**Depends on:** Phase 4
+**UI hint:** yes
+**Design source:** `design/fit-tracker-obsidian.fig` — latest approved OpenPencil screens, course checkboxes, Select all with changes, Import action and complexity slider.
+**Scope seed:** `.planning/phases/04.1-obsidian-plugin-and-study-workspace/04.1-SCOPE.md`.
+**Success Criteria**:
+1. The start workspace offers remembered Moodle login and local-folder import, with visible import progress and failure recovery.
+2. After login, the Moodle panel becomes a course menu with status above the list, local-update times, optional remote-change checking, course checkboxes, Select all with changes and an Import action.
+3. Course/section/item notes form the approved hierarchy in existing folders; note metadata drives rating-based graph size without creating duplicate progress items.
+4. The inspector provides a 1–10 complexity slider, completion and subtasks, with accurate weighted progress written through the backend to subject TOML.
+5. The plugin consumes Phase 4's review/missing/recovery facts and preserves user work. In-Obsidian session reuse must prove protected access and expiry/reconnect behavior on the actual host.
+**Plans:** Not yet decomposed; research and the UI/implementation contract follow Phase 4 completion.
 
 ### Phase 5: Public FIT course pages
 **Goal:** A student adds public course information and same-site resources to an existing subject without losing local work on refresh.
@@ -82,10 +150,19 @@ Plans:
 **UI hint:** no
 **Success Criteria**:
 1. CLI presents accessible semesters, accepts one selection, and imports all of its enrolled courses into separate folders.
-2. Reuse the working Phase 3 Moodle adapter to fetch authenticated pages and protected files for every course; if the VUT OAuth route cannot serve the bulk flow, use an interactive Moodle login/session.
+2. Reuse the working Phase 3 browser-authenticated Moodle adapter to fetch pages and protected files for every selected course, renewing the student's SSO session when necessary.
 3. A failed course or attachment is reported with context while other imported subjects stay usable and existing local edits remain intact.
 
 ## Coverage
+
+### Obsidian integration — approved design, scheduled after Phase 4
+
+The user requested Obsidian integration after closing Phase 3: rating-driven graph
+node size; section Markdown notes linking the course note and included items while
+preserving folders; direct in-Obsidian reusable SSO; and a study/import control
+panel. The approved OpenPencil design is now scheduled as inserted Phase 04.1,
+after safe re-import and before the existing public-page and semester-bulk phases.
+Implementation research/contracts are pending; UI approval is not a runtime proof.
 
 | Phase | Requirements |
 |-------|--------------|
@@ -93,7 +170,8 @@ Plans:
 | 2 | DATA-04, PROG-03, PROG-04 |
 | 3 | DATA-02, MOOD-01, MOOD-02, LIVE-04 |
 | 4 | MOOD-03, MOOD-04 |
+| 04.1 | OBS-01, OBS-02, OBS-03, OBS-04, OBS-05, OBS-06, OBS-07, OBS-08 |
 | 5 | WEB-01, WEB-02, WEB-03 |
 | 6 | LIVE-01, LIVE-02, LIVE-03 |
 
-**20/20 v1 requirements mapped exactly once.**
+**28/28 v1 requirements mapped exactly once.**

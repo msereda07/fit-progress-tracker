@@ -1,0 +1,398 @@
+mod support;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+use support::*;
+fn import(input: &Path, destination: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_fit-progress-tracker"))
+        .args([
+            "--root",
+            input.to_str().unwrap(),
+            "import-moodle",
+            "--html",
+            input.join("course.html").to_str().unwrap(),
+            "--destination",
+            destination.to_str().unwrap(),
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap()
+}
+#[test]
+fn happy_should_import_to_explicit_destination_without_semester() {
+    let dir = collection();
+    dir.write(".fpt.toml", "last_semester = [\n");
+    let out = dir.0.join("output");
+    let result = import(&dir.0, &out);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let (doc, _) = fit_progress_tracker::storage::manifest::load(&out.join("IAL.toml")).unwrap();
+    assert_eq!(doc["sections"].as_array_of_tables().unwrap().len(), 5);
+    assert_eq!(doc["items"].as_array_of_tables().unwrap().len(), 4);
+    let note = std::fs::read_to_string(out.join("IAL.md")).unwrap();
+    assert!(note.contains("12. Grafové algoritmy"));
+    assert!(note.contains("STUDIS"));
+    assert!(note.contains("01_2026_Uvod_a_slozitost.pdf)"));
+    assert_eq!(
+        std::fs::read(dir.0.join(".fpt.toml")).unwrap(),
+        b"last_semester = [\n"
+    );
+    assert!(String::from_utf8_lossy(&result.stdout).contains("offline"));
+}
+#[test]
+fn invalid_should_reject_login_before_creating_destination() {
+    let dir = FixtureDir::new();
+    dir.write("course.html", include_str!("fixtures/moodle/login.html"));
+    let out = dir.0.join("output");
+    assert!(!import(&dir.0, &out).status.success());
+    assert!(!out.exists());
+}
+#[test]
+fn should_preserve_user_state_edits_and_stabilize_versions() {
+    let dir = collection();
+    let out = dir.0.join("output");
+    std::fs::create_dir(&out).unwrap();
+    std::fs::write(out.join("IAL.md"), b"").unwrap();
+    let r = import(&dir.0, &out);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let path = out.join("IAL.toml");
+    let (mut d, _) = fit_progress_tracker::storage::manifest::load(&path).unwrap();
+    let items = d["items"].as_array_of_tables_mut().unwrap();
+    let item = items
+        .iter_mut()
+        .find(|t| t["kind"].as_str() == Some("note"))
+        .unwrap();
+    item["rating"] = toml_edit::value(7);
+    item["done"] = toml_edit::value(true);
+    item["private"] = toml_edit::value("mine");
+    let note = item["path"].as_str().unwrap().to_owned();
+    fit_progress_tracker::storage::manifest::refresh_progress(&mut d).unwrap();
+    std::fs::write(
+        &path,
+        d.to_string().replace("rating = 7", "rating = 7 # keep"),
+    )
+    .unwrap();
+    std::fs::write(out.join(&note), b"my annotations").unwrap();
+    let before = snapshot(&out);
+    assert!(import(&dir.0, &out).status.success());
+    assert_eq!(snapshot(&out), before);
+    dir.write(
+        "Domácí úlohy/Zadání_1_domácí_úlohy/activity.html",
+        include_str!("fixtures/moodle/ial-assignment.html").replace("nezasahujte", "neměňte"),
+    );
+    assert!(import(&dir.0, &out).status.success());
+    let changed = snapshot(&out);
+    assert!(import(&dir.0, &out).status.success());
+    assert_eq!(snapshot(&out), changed);
+    assert_eq!(std::fs::read(out.join(&note)).unwrap(), b"my annotations");
+    assert_eq!(std::fs::read(out.join("IAL.md")).unwrap(), b"");
+    let manifest = std::fs::read_to_string(path).unwrap();
+    assert!(manifest.contains("rating = 7 # keep"));
+    assert!(manifest.contains("private = \"mine\""));
+}
+#[test]
+fn cycle_should_stabilize_root_activity_activity_pair_and_self_edge() {
+    for kind in ["root", "pair", "self"] {
+        let dir = collection();
+        let out = dir.0.join("output");
+        let presentations = include_str!("fixtures/moodle/ial-presentations.html");
+        let assignment = include_str!("fixtures/moodle/ial-assignment.html");
+        let target = match kind {
+            "root" => "https://moodle.vut.cz/course/view.php?id=302503",
+            "pair" => "https://moodle.vut.cz/mod/folder/view.php?id=712826",
+            _ => "https://moodle.vut.cz/mod/folder/view.php?id=712821",
+        };
+        let modified = presentations.replace(
+            "Prezentace.</p>",
+            &format!("Prezentace. <a href='{target}'>target</a></p>"),
+        );
+        dir.write("Přednášky/Prezentace k přednáškám/activity.html", &modified);
+        if kind == "pair" {
+            dir.write(
+                "Domácí úlohy/Zadání_1_domácí_úlohy/activity.html",
+                assignment.replace(
+                    "</p>",
+                    "<a href='https://moodle.vut.cz/mod/folder/view.php?id=712821'>back</a></p>",
+                ),
+            );
+        }
+        let r = import(&dir.0, &out);
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        assert!(String::from_utf8_lossy(&r.stderr).contains("cyclic-note-link"));
+        let first = snapshot(&out);
+        assert!(import(&dir.0, &out).status.success());
+        assert_eq!(snapshot(&out), first);
+        dir.write(
+            "Přednášky/Prezentace k přednáškám/activity.html",
+            modified.replace("Prezentace.", "Nové prezentace."),
+        );
+        assert!(import(&dir.0, &out).status.success());
+        let changed = snapshot(&out);
+        assert!(import(&dir.0, &out).status.success());
+        assert_eq!(snapshot(&out), changed);
+    }
+}
+#[test]
+fn should_preserve_unreferenced_pdf_and_restore_generated_note() {
+    let dir = collection();
+    dir.write(
+        "Přednášky/Samostudium/Opora-IAL-2014-verze-14-N.pdf",
+        b"personal material",
+    );
+    assert!(import(&dir.0, &dir.0).status.success());
+    let (d, _) = fit_progress_tracker::storage::manifest::load(&dir.0.join("IAL.toml")).unwrap();
+    assert!(!d.to_string().contains("Opora"));
+    assert_eq!(
+        std::fs::read(
+            dir.0
+                .join("Přednášky/Samostudium/Opora-IAL-2014-verze-14-N.pdf")
+        )
+        .unwrap(),
+        b"personal material"
+    );
+    let root = d["artifacts"]
+        .as_array_of_tables()
+        .unwrap()
+        .iter()
+        .find(|t| t["owner_source_id"].as_str() == d["moodle"]["source_id"].as_str())
+        .unwrap()["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let note = std::fs::read(dir.0.join(&root)).unwrap();
+    std::fs::remove_file(dir.0.join(&root)).unwrap();
+    assert!(import(&dir.0, &dir.0).status.success());
+    assert_eq!(std::fs::read(dir.0.join(root)).unwrap(), note);
+}
+fn validate_links(root: &Path) {
+    for (path, bytes) in snapshot(root) {
+        if !path.ends_with(".md") {
+            continue;
+        }
+        let text = String::from_utf8(bytes).unwrap();
+        for after in text.split("](").skip(1) {
+            let target = after.split(')').next().unwrap();
+            if target.starts_with("http") || target.starts_with('#') {
+                continue;
+            }
+            let path_part = target.split('#').next().unwrap();
+            let mut decoded = Vec::new();
+            let mut chars = path_part.bytes();
+            while let Some(b) = chars.next() {
+                if b == b'%' {
+                    let a = (chars.next().unwrap() as char).to_digit(16).unwrap();
+                    let b = (chars.next().unwrap() as char).to_digit(16).unwrap();
+                    decoded.push((a * 16 + b) as u8);
+                } else {
+                    decoded.push(b);
+                }
+            }
+            let local = root
+                .join(&path)
+                .parent()
+                .unwrap()
+                .join(String::from_utf8(decoded).unwrap())
+                .canonicalize()
+                .unwrap_or_else(|_| panic!("broken link {target} in {path}"));
+            assert!(local.starts_with(root.canonicalize().unwrap()));
+            assert!(local.is_file());
+        }
+    }
+}
+#[test]
+fn should_retain_identity_when_verified_file_alias_replaces_original_reference() {
+    let dir = collection();
+    let out = dir.0.join("output");
+    let main = include_str!("fixtures/moodle/ial-course.html");
+    let detail = include_str!("fixtures/moodle/ial-presentations.html");
+    dir.write(
+        "Přednášky/Prezentace k přednáškám/activity.html",
+        detail
+            .replace("<div class=\"foldertree\">", "<div class=\"ignored\">")
+            .replace("mod_folder/content/0/", "mod_folder/intro/"),
+    );
+    assert!(import(&dir.0, &out).status.success());
+    let before = fit_progress_tracker::storage::manifest::load(&out.join("IAL.toml"))
+        .unwrap()
+        .0;
+    dir.write("Přednášky/Prezentace k přednáškám/activity.html", detail);
+    assert!(import(&dir.0, &out).status.success());
+    dir.write(
+        "course.html",
+        main.replace("mod_folder/intro/", "mod_folder/content/0/"),
+    );
+    assert!(import(&dir.0, &out).status.success());
+    let after = fit_progress_tracker::storage::manifest::load(&out.join("IAL.toml"))
+        .unwrap()
+        .0;
+    let ids = |d: &toml_edit::DocumentMut| {
+        d["items"]
+            .as_array_of_tables()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&after), ids(&before));
+    assert_eq!(after["items"].as_array_of_tables().unwrap().len(), 4);
+}
+#[test]
+fn should_refuse_conflicting_existing_alias_work_without_losing_progress() {
+    let dir = collection();
+    let out = dir.0.join("output");
+    for n in [
+        "01_2026_Uvod_a_slozitost.pdf",
+        "02_2026_ADT_seznamy.pdf",
+        "03_2026_Zasobnik_fronta.pdf",
+    ] {
+        std::fs::remove_file(dir.0.join(format!("Přednášky/Prezentace k přednáškám/{n}"))).unwrap();
+    }
+    assert!(import(&dir.0, &out).status.success());
+    dir.write(
+        "Přednášky/Prezentace k přednáškám/01_2026_Uvod_a_slozitost.pdf",
+        b"source",
+    );
+    let before = snapshot(&out);
+    let r = import(&dir.0, &out);
+    assert!(!r.status.success());
+    assert!(String::from_utf8_lossy(&r.stderr).contains("multiple existing"));
+    assert_eq!(snapshot(&out), before);
+}
+#[test]
+fn should_preserve_annotated_destination_when_saved_source_disappears() {
+    let dir = collection();
+    let out = dir.0.join("output");
+    assert!(import(&dir.0, &out).status.success());
+    let rel = "Přednášky/Prezentace k přednáškám/01_2026_Uvod_a_slozitost.pdf";
+    std::fs::remove_file(dir.0.join(rel)).unwrap();
+    std::fs::write(out.join(rel), b"my annotations").unwrap();
+    let before = snapshot(&out);
+    assert!(import(&dir.0, &out).status.success());
+    assert_eq!(snapshot(&out), before);
+}
+#[test]
+fn invalid_should_reject_missing_or_wrong_type_imported_section_path() {
+    for replacement in ["", "path = 12"] {
+        let dir = collection();
+        let out = dir.0.join("output");
+        assert!(import(&dir.0, &out).status.success());
+        let p = out.join("IAL.toml");
+        let text = std::fs::read_to_string(&p)
+            .unwrap()
+            .replace("path = \"Přednášky\"", replacement);
+        std::fs::write(p, text).unwrap();
+        let before = snapshot(&out);
+        let r = import(&dir.0, &out);
+        assert!(!r.status.success());
+        assert!(!String::from_utf8_lossy(&r.stderr).contains("panicked"));
+        assert_eq!(snapshot(&out), before);
+    }
+}
+#[test]
+fn should_keep_activity_artifact_when_only_transport_query_changes() {
+    let dir = collection();
+    let out = dir.0.join("output");
+    assert!(import(&dir.0, &out).status.success());
+    let first = fit_progress_tracker::storage::manifest::load(&out.join("IAL.toml"))
+        .unwrap()
+        .0;
+    dir.write(
+        "course.html",
+        include_str!("fixtures/moodle/ial-course.html").replace(
+            "folder/view.php?id=712821",
+            "folder/view.php?forceview=1&amp;id=712821",
+        ),
+    );
+    assert!(import(&dir.0, &out).status.success());
+    let after = fit_progress_tracker::storage::manifest::load(&out.join("IAL.toml"))
+        .unwrap()
+        .0;
+    let note_ids = |d: &toml_edit::DocumentMut| {
+        d["artifacts"]
+            .as_array_of_tables()
+            .unwrap()
+            .iter()
+            .filter(|t| {
+                t["owner_source_id"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with(":cm:712821")
+                    && t["source_url"].as_str().unwrap().contains("view.php")
+            })
+            .map(|t| t["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(note_ids(&after), note_ids(&first));
+}
+#[test]
+fn happy_should_register_destination_only_downloads_without_rewriting_them() {
+    let dir = collection();
+    let out = dir.0.join("output");
+    let names = [
+        "01_2026_Uvod_a_slozitost.pdf",
+        "02_2026_ADT_seznamy.pdf",
+        "03_2026_Zasobnik_fronta.pdf",
+    ];
+    for n in names {
+        let rel = format!("Přednášky/Prezentace k přednáškám/{n}");
+        let source = dir.0.join(&rel);
+        let destination = out.join(&rel);
+        std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+        std::fs::rename(source, destination).unwrap();
+    }
+    let original = snapshot(&out);
+    let result = import(&dir.0, &out);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    for (p, bytes) in original {
+        assert_eq!(std::fs::read(out.join(p)).unwrap(), bytes);
+    }
+    let (doc, _) = fit_progress_tracker::storage::manifest::load(&out.join("IAL.toml")).unwrap();
+    assert_eq!(doc["items"].as_array_of_tables().unwrap().len(), 4);
+    validate_links(&out);
+    let before = snapshot(&out);
+    assert!(import(&dir.0, &out).status.success());
+    assert_eq!(snapshot(&out), before);
+}
+#[test]
+#[ignore = "requires read-only local IAL collection; imports only a temporary copy"]
+fn acceptance_should_import_copied_real_ial() {
+    let original = Path::new("/home/msd/uni/3sem/Algoritmy(IAL_26-27Z)");
+    let before = snapshot(original);
+    let dir = FixtureDir::new();
+    for (path, bytes) in &before {
+        dir.write(path, bytes);
+    }
+    let main_captures: Vec<_> = before
+        .keys()
+        .filter(|p| !p.contains('/') && p.ends_with(".html"))
+        .collect();
+    assert_eq!(main_captures.len(), 1, "expected one root course capture");
+    let html = dir.0.join(main_captures[0]);
+    let report = fit_progress_tracker::import::import_saved(&html, &dir.0, None).unwrap();
+    assert_eq!(report.work_items, 4, "{:?}", report.diagnostics);
+    let note = std::fs::read_to_string(dir.0.join(report.root_note.as_ref().unwrap())).unwrap();
+    assert!(note.contains("12. Grafové algoritmy"));
+    assert!(note.contains("c206-ext.c"));
+    assert!(note.contains("STUDIS"));
+    let (doc, _) = fit_progress_tracker::storage::manifest::load(&dir.0.join("IAL.toml")).unwrap();
+    assert_eq!(doc["sections"].as_array_of_tables().unwrap().len(), 5);
+    assert_eq!(std::fs::read(dir.0.join("IAL.md")).unwrap(), b"");
+    assert!(!doc.to_string().contains("Opora"));
+    validate_links(&dir.0);
+    let first = snapshot(&dir.0);
+    fit_progress_tracker::import::import_saved(&html, &dir.0, None).unwrap();
+    assert_eq!(snapshot(&dir.0), first);
+    assert_eq!(snapshot(original), before);
+    println!(
+        "IAL preview: {}",
+        dir.0.join(report.root_note.unwrap()).display()
+    );
+    println!("Manifest: {}", report.manifest.display());
+    std::mem::forget(dir); // Keep this explicitly requested acceptance copy for visual review.
+}

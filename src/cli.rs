@@ -4,6 +4,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 const HELP: &str = r#"Commands:
+  import-moodle --html PATH --destination SUBJECT_DIR [--code CODE]
+  import-moodle --url HTTPS_COURSE_URL --destination SUBJECT_DIR [--browser PATH] [--depth N] [--max-file-mib N] [--code CODE]
+  import-moodle --live select [--semester YEAR/TERM] [--browser PATH] [--depth N] [--max-file-mib N] [--code CODE]
   create-subject --semester YEAR/TERM --code CODE --title TITLE
   list-semesters
   list-subjects --semester YEAR/TERM
@@ -26,7 +29,13 @@ Options:
 
 Run without a command to enter the interactive shell. Shell commands accept
 double-quoted arguments and escaped quotes (\"). add, rate, and done prompt
-for missing values in the shell; one-shot commands require all values."#;
+for missing values in the shell; one-shot commands require all values.
+Saved import is offline. Live import opens a temporary Chrome window for VUT SSO;
+close that window to cancel. Depth defaults to 1; file limit defaults to 512 MiB.
+Failed or incomplete live imports retain usable output and return non-success.
+Explicit destinations bypass semester preferences and can use any folder name.
+--live select chooses one Moodle course into the active local semester without
+changing preferences. Standard study commands still discover CODE-title folders."#;
 
 fn shell_words(line: &str) -> Result<Vec<String>, String> {
     let mut words = Vec::new();
@@ -301,7 +310,10 @@ fn dispatch(root: &Path, args: &[String], active: Option<&str>) -> Result<(), St
     }
     let mut resolved = args.to_vec();
     let options = flags(&resolved[1..])?;
-    if !matches!(command, "list-semesters") && !options.contains_key("--semester") {
+    if (!matches!(command, "list-semesters" | "import-moodle")
+        || (command == "import-moodle" && options.get("--live") == Some(&"select")))
+        && !options.contains_key("--semester")
+    {
         // Explicit flags bypass malformed saved preference; defaults use only validated state.
         let fallback = if let Some(active) = active {
             Some(active.to_owned())
@@ -322,6 +334,133 @@ fn execute(
     options: &std::collections::HashMap<&str, &str>,
 ) -> Result<(), String> {
     match command {
+        "import-moodle" => {
+            if options.contains_key("--live") {
+                allowed(
+                    options,
+                    &[
+                        "--live",
+                        "--semester",
+                        "--browser",
+                        "--depth",
+                        "--max-file-mib",
+                        "--code",
+                    ],
+                )?;
+                if options.get("--live") != Some(&"select") {
+                    return Err("--live must be select".into());
+                }
+                let dir = semester(root, options.get("--semester").ok_or("missing --semester")?)?;
+                if !dir.is_dir() {
+                    return Err("selected semester directory does not exist".into());
+                }
+                let limits = live_limits(options)?;
+                if let Some(code) = options.get("--code") {
+                    workspace::code(code)?;
+                }
+                let report = crate::import::live::run_selection(
+                    options.get("--browser").map(Path::new),
+                    &limits,
+                    |terms| {
+                        for (i, term) in terms.iter().enumerate() {
+                            println!("{}. {}", i + 1, term.title);
+                        }
+                        let term = choose_index("Choose Moodle term", terms.len())?;
+                        for (i, course) in terms[term].courses.iter().enumerate() {
+                            println!(
+                                "{}. {} [{}]",
+                                i + 1,
+                                course.title,
+                                course.code.as_deref().unwrap_or("?")
+                            );
+                        }
+                        let course = &terms[term].courses
+                            [choose_index("Choose one course", terms[term].courses.len())?];
+                        let code = match (options.get("--code").copied(), course.code.as_deref()) {
+                            (Some(a), Some(b)) if a != b => {
+                                return Err("--code conflicts with selected course".into());
+                            }
+                            (Some(c), _) | (_, Some(c)) => c.to_owned(),
+                            _ => {
+                                let c = prompt("Course code")?.ok_or("selection cancelled")?;
+                                workspace::code(&c)?;
+                                c
+                            }
+                        };
+                        let destination = selection_destination(&dir, &code, &course.title)?;
+                        Ok((course.url.clone(), Some(code), destination))
+                    },
+                )?;
+                println!(
+                    "{} (live; {} work items)",
+                    report.manifest.display(),
+                    report.work_items
+                );
+                if let Some(note) = report.root_note {
+                    println!("Markdown: {note}");
+                }
+                return Ok(());
+            }
+            if options.contains_key("--html") && options.contains_key("--url") {
+                return Err("--html and --url are mutually exclusive".into());
+            }
+            if let Some(url) = options.get("--url") {
+                allowed(
+                    options,
+                    &[
+                        "--url",
+                        "--destination",
+                        "--browser",
+                        "--depth",
+                        "--max-file-mib",
+                        "--code",
+                    ],
+                )?;
+                let limits = live_limits(options)?;
+                let destination = Path::new(
+                    options
+                        .get("--destination")
+                        .ok_or("missing --destination")?,
+                );
+                let report = crate::import::live::run_explicit(
+                    url,
+                    destination,
+                    options.get("--browser").map(Path::new),
+                    &limits,
+                    options.get("--code").copied(),
+                )?;
+                println!(
+                    "{} (live; {} work items)",
+                    report.manifest.display(),
+                    report.work_items
+                );
+                if let Some(note) = report.root_note {
+                    println!("Markdown: {note}");
+                }
+                return Ok(());
+            }
+            allowed(options, &["--html", "--destination", "--code"])?;
+            let report = crate::import::import_saved(
+                Path::new(options.get("--html").ok_or("missing --html")?),
+                Path::new(
+                    options
+                        .get("--destination")
+                        .ok_or("missing --destination")?,
+                ),
+                options.get("--code").copied(),
+            )?;
+            println!(
+                "{} (offline; {} work items)",
+                report.manifest.display(),
+                report.work_items
+            );
+            if let Some(note) = report.root_note {
+                println!("Markdown: {note}");
+            }
+            for d in report.diagnostics {
+                eprintln!("{} [{}]: {}", d.source_id, d.code, d.message);
+            }
+        }
         "create-subject" => {
             allowed(&options, &["--semester", "--code", "--title"])?;
             let dir = semester(
@@ -624,6 +763,234 @@ fn execute(
         _ => return Err(format!("unknown command: {command}\n{HELP}")),
     }
     Ok(())
+}
+
+fn live_limits(
+    options: &std::collections::HashMap<&str, &str>,
+) -> Result<crate::import::http::Limits, String> {
+    fn number(input: &str, label: &str) -> Result<u64, String> {
+        if input.is_empty() || !input.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!("{label} must be a nonnegative integer"));
+        }
+        input.parse().map_err(|_| format!("{label} is too large"))
+    }
+    let depth = number(options.get("--depth").copied().unwrap_or("1"), "--depth")?;
+    let depth = u32::try_from(depth).map_err(|_| "--depth is too large")?;
+    crate::import::http::Limits::new(
+        depth,
+        number(
+            options.get("--max-file-mib").copied().unwrap_or("512"),
+            "--max-file-mib",
+        )?,
+    )
+    .map_err(|e| e.to_string())
+}
+fn choose_index(label: &str, count: usize) -> Result<usize, String> {
+    for _ in 0..20 {
+        let value = prompt(label)?.ok_or("selection cancelled")?;
+        if let Ok(index) = value.parse::<usize>() {
+            if (1..=count).contains(&index) {
+                return Ok(index - 1);
+            }
+        }
+        eprintln!("Choose a number from 1 to {count}.");
+    }
+    Err("too many invalid selections".into())
+}
+fn selection_destination(dir: &Path, code: &str, title: &str) -> Result<PathBuf, String> {
+    workspace::code(code)?;
+    let mut matches = vec![];
+    for path in subject_manifests(dir)? {
+        let (doc, _) = load_subject(&path)?;
+        if doc.get("code").and_then(toml_edit::Item::as_str) == Some(code) {
+            matches.push(path.parent().unwrap().to_owned());
+        }
+    }
+    if matches.len() > 1 {
+        return Err(format!("duplicate subject code: {code}"));
+    }
+    if let Some(path) = matches.pop() {
+        return Ok(path);
+    }
+    let base = title
+        .rsplit_once('(')
+        .filter(|_| title.ends_with(')'))
+        .map(|(s, _)| s.trim())
+        .unwrap_or(title);
+    let mut ascii = String::new();
+    for c in base.chars() {
+        let letter = match c {
+            'á' | 'ä' => 'a',
+            'Á' | 'Ä' => 'A',
+            'č' => 'c',
+            'Č' => 'C',
+            'ď' => 'd',
+            'Ď' => 'D',
+            'é' | 'ě' => 'e',
+            'É' | 'Ě' => 'E',
+            'í' => 'i',
+            'Í' => 'I',
+            'ň' => 'n',
+            'Ň' => 'N',
+            'ó' | 'ö' => 'o',
+            'Ó' | 'Ö' => 'O',
+            'ř' => 'r',
+            'Ř' => 'R',
+            'š' => 's',
+            'Š' => 'S',
+            'ť' => 't',
+            'Ť' => 'T',
+            'ú' | 'ů' | 'ü' => 'u',
+            'Ú' | 'Ů' | 'Ü' => 'U',
+            'ý' => 'y',
+            'Ý' => 'Y',
+            'ž' => 'z',
+            'Ž' => 'Z',
+            c if c.is_ascii_alphanumeric() => c,
+            _ => '-',
+        };
+        if ascii.len() >= 120 {
+            break;
+        }
+        ascii.push(letter);
+    }
+    let slug = workspace::slug(&ascii).unwrap_or_else(|_| code.into());
+    let path = dir.join(format!("{code}-{slug}"));
+    workspace::safe_path(&path)?;
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::import::http::tests::{Server, reply, runtime, session};
+    use crate::import::{
+        http::{CourseTarget, Limits, OwnedStage},
+        live::{collect_with, finish_collection},
+    };
+    #[test]
+    fn should_keep_active_destination_and_reuse_existing_subject_with_czech_title() {
+        let dir = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let semester = dir.root().join("2026-2027/winter");
+        workspace::ensure_dir(&semester).unwrap();
+        let path = selection_destination(
+            &semester,
+            "IFJ",
+            "Formální jazyky a překladače (IFJ 26/27Z)",
+        )
+        .unwrap();
+        assert_eq!(
+            path.file_name().unwrap(),
+            "IFJ-Formalni-jazyky-a-prekladace"
+        );
+        workspace::ensure_dir(&path).unwrap();
+        manifest::publish_new(
+            &path.join("IFJ.toml"),
+            &manifest::new_subject("IFJ", "My subject"),
+        )
+        .unwrap();
+        assert_eq!(
+            selection_destination(&semester, "IFJ", "Renamed title").unwrap(),
+            path
+        );
+        let other = semester.join("IFJ-Other");
+        workspace::ensure_dir(&other).unwrap();
+        manifest::publish_new(
+            &other.join("IFJ.toml"),
+            &manifest::new_subject("IFJ", "Other"),
+        )
+        .unwrap();
+        assert!(selection_destination(&semester, "IFJ", "Any").is_err());
+    }
+    #[test]
+    fn should_preserve_shell_active_semester_over_malformed_preference_before_live_browser() {
+        let dir = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        workspace::ensure_dir(&dir.root().join("2026-2027/winter")).unwrap();
+        fs::write(dir.root().join(".fpt.toml"), "bad=[\n").unwrap();
+        let args = vec![
+            "import-moodle".into(),
+            "--live".into(),
+            "select".into(),
+            "--browser".into(),
+            "/does/not/exist".into(),
+        ];
+        let error = dispatch(dir.root(), &args, Some("2026-2027/winter")).unwrap_err();
+        assert!(error.contains("browser-start-failed"));
+        assert_eq!(
+            fs::read_to_string(dir.root().join(".fpt.toml")).unwrap(),
+            "bad=[\n"
+        );
+    }
+    #[test]
+    fn should_run_live_fixture_pipeline_then_use_actual_study_commands() {
+        let server = Server::with_factory(|addr| {
+            let mut html = include_str!("../tests/fixtures/moodle/ial-course.html")
+                .replace("https://moodle.vut.cz", &format!("http://{addr}"));
+            html = html
+                .replace(
+                    "/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf",
+                    "/not-file.html",
+                )
+                .replace(
+                    "/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf",
+                    "/not-file.html",
+                );
+            vec![
+                reply(200, "Content-Type: text/html\r\n", html.as_bytes(), true),
+                reply(200, "Content-Type: application/pdf\r\n", b"%PDF-1.4", true),
+                reply(403, "", b"denied", true),
+            ]
+        });
+        let dir = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let target = CourseTarget {
+            url: server.url("/course/view.php?id=302503"),
+            course_id: "302503".into(),
+        };
+        let mut s = session(&server, None);
+        let mut stages = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let collected = runtime()
+            .block_on(collect_with(
+                &mut s,
+                &target,
+                None,
+                &Limits::new(0, 1).unwrap(),
+                &mut stages,
+                |_| Ok(None),
+            ))
+            .unwrap();
+        let destination = dir.root().join("2026-2027/winter/IAL-Algoritmy");
+        let report = finish_collection(&collected, &destination).unwrap();
+        let (doc, _) = manifest::load(&report.manifest).unwrap();
+        let id = doc["items"]
+            .as_array_of_tables()
+            .unwrap()
+            .iter()
+            .find(|t| t["kind"].as_str() == Some("file"))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let options = std::collections::HashMap::from([
+            ("--semester", "2026-2027/winter"),
+            ("--subject", "IAL"),
+            ("--item", id.as_str()),
+            ("--rating", "7"),
+        ]);
+        execute(dir.root(), "rate", &options).unwrap();
+        let mut options = options;
+        options.remove("--rating");
+        execute(dir.root(), "done", &options).unwrap();
+        finish_collection(&collected, &destination).unwrap();
+        let (doc, _) = manifest::load(&report.manifest).unwrap();
+        let item = doc["items"]
+            .as_array_of_tables()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"].as_str() == Some(&id))
+            .unwrap();
+        assert_eq!(item["rating"].as_integer(), Some(7));
+        assert_eq!(item["done"].as_bool(), Some(true));
+    }
 }
 
 fn list_children(

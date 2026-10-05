@@ -6,7 +6,7 @@
 <domain>
 ## Phase Boundary
 
-Import the saved IFJ Moodle course HTML and exactly one selected live authenticated Moodle course into existing semester/subject folders. Convert useful course pages to Markdown, download attachments and direct course-file links, and keep source identity and study state in the subject's `<CODE>.toml`. The live import must actually retrieve a protected Moodle page and at least one protected Moodle file using a proven authenticated path reached from locally supplied VUT OAuth credentials. If OAuth can find a course link but cannot obtain Moodle content/file access, explain the boundary without exposing credentials and keep Phase 3 blocked. Full-semester bulk import and interactive Moodle-login fallback belong to Phase 6; full missing-source reconciliation belongs to Phase 4.
+Import genuine saved Moodle course HTML and exactly one selected live authenticated Moodle course into subject folders. Convert useful pages to Markdown, download attachments and direct course-file links, and keep source identity and study state in `<CODE>.toml`. The saved IAL slice is implemented. The live slice must retrieve a protected course page and at least one protected Moodle file through a verified authenticated session. Following the failed VUT-Bearer access probe, the user explicitly approved browser-based Moodle/VUT SSO in Phase 3 (D-17). Full-semester bulk import remains Phase 6; full missing-source reconciliation remains Phase 4.
 
 </domain>
 
@@ -17,7 +17,7 @@ Import the saved IFJ Moodle course HTML and exactly one selected live authentica
 - **D-01:** List visible enrolled courses from `https://moodle.vut.cz/local/customfrontpage/index.php`, grouped by the Moodle term; let the student choose a term and then exactly one course. The saved `examples/index.php.html` demonstrates this structure, with links like `/course/view.php?id=302519` and codes like `(IFJ 26/27Z)`.
 - **D-02:** For the chosen course, use the course-list link and the code embedded in the title when present; if a code is not recognizable, request/confirm it rather than inventing one. Import into the CLI's currently active semester even if the selected Moodle course is listed under a different term. Keep the Moodle source URL/identity available for future reconciliation.
 - **D-03:** The user's locally supplied, Git-ignored `.env` contains `client_id` and `client_token` (the OAuth client secret). The official VUT client-credentials flow uses a form POST with `grant_type=client_credentials`, `client_id`, and `client_secret` to the token endpoint published by `https://id.vut.cz/auth/.well-known/openid-configuration`. A VUT API sample request succeeded with the resulting Bearer token, but this does **not** prove Moodle access. Never log/store credentials or tokens in subject TOML, Markdown, `.fpt.toml`, CLI output, planning artifacts or commits.
-- **D-04:** Try the VUT OAuth route and relevant VUT API course-link endpoints to establish access, then use only an authenticated path actually proven to retrieve the selected Moodle course and protected file. If OAuth provides a Moodle URL but not a usable Moodle session/file authorization, report the failed step and **block this phase**; do not claim a probe-only success or silently switch to interactive login in Phase 3.
+- **D-04 (historical, auth restriction superseded by D-17):** The VUT OAuth route was investigated first. The probe verifies VUT API access but not Moodle authorization. The original OAuth-only Phase 3 restriction no longer applies after the user's explicit approval of browser SSO. Actual protected course/file retrieval remains required; a probe or URL alone cannot pass this phase.
 
 ### Course pages and study items
 - **D-05:** Include Moodle course pages, downloadable resources/files and assignment briefs as study items. Keep forums/quizzes and other interactive activities as source links rather than scraping conversations or interactive state.
@@ -33,6 +33,18 @@ Import the saved IFJ Moodle course HTML and exactly one selected live authentica
 - **D-11:** If a new imported filename collides with a manually created file, preserve the hand-written file and choose a distinct safe name for the import. Never overwrite hand-authored work.
 - **D-12:** When previously imported upstream content changes, keep the old local page or file and save a numbered new copy alongside it (e.g. `Page.md`, `Page-2.md`, or equivalent for PDF). Point the **same** source-linked progress item to the newest copy while keeping its rating/completion and the old copy on disk. Identical re-imports are no-ops; this applies to Markdown and downloaded binary files. Full refresh/conflict reporting and disappeared-source reconciliation remain Phase 4.
 - **D-13:** If an imported local file was deleted but its source still exists, restore it at the same path without creating another progress item.
+
+### Saved IAL import and Obsidian links (2026-10-02)
+- **D-14:** Use `scraper` plus `htmd`. Preserve the approved IAL main-course Markdown preview: Czech text, section order, inline descriptions, twelve lecture topics, assignment description and meaningful links. Generate separate notes for saved activity pages and link them locally. This supersedes D-06's consolidation-only layout and restriction on repeating inline assignment text; generated artifacts do not create duplicate progress items.
+- **D-15:** Prefer relative standard Markdown links to existing local downloads and successfully generated notes for Obsidian portability. Retain web links for missing/ambiguous targets and external pages. Keep original source URLs in `<CODE>.toml`.
+- **D-16:** The supplied IAL subject folder is the real positive saved-course example for this slice. Inspect its saved section/activity pages and existing PDFs without overwriting personal files. The earlier IFJ login capture remains a negative fixture.
+- Written saved-HTML design approved on 2026-10-02: `.planning/phases/03-moodle-import-and-oauth-access/03-SAVED-HTML-DESIGN.md`.
+
+### Browser-based Moodle SSO approved (2026-10-04)
+- **D-17:** Bring browser/interactive Moodle login forward into Phase 3. The student completes VUT SSO in the browser; the importer reuses the resulting Moodle-authenticated session for selected-course pages and protected attachments. This explicitly supersedes D-04's OAuth-only restriction and the Phase 6 deferral of interactive login.
+- **D-18:** The application does not collect or store the student's password. Authentication state belongs outside subject folders, manifests, Markdown, `.fpt.toml`, logs and planning artifacts. A protected course page and protected file must still be verified before declaring LIVE-04 complete.
+- **D-19:** Retain the proved saved importer, stable source identities, version/no-clobber behavior and Obsidian local-link rules. Add browser/session and live-fetch adapters feeding the same normalized import pipeline. Semester-wide bulk selection remains Phase 6.
+- `03-LIVE-ACCESS-PROBE.md` records the VUT API/Moodle boundary. `03-BROWSER-SSO-DESIGN.md` was approved on 2026-10-04, including the owned Chrome/CDP connector and proposed dependency changes. Native implementation planning is in progress; live access is not yet verified.
 
 ### the agent's Discretion
 - Select maintained HTML parsing/Markdown conversion tools and stable normalized source IDs after inspecting the saved examples. Determine the safe direct-file URL/redirect policy and crawl-budget limits without changing the agreed reachability and same-course boundaries.
@@ -96,7 +108,7 @@ Import the saved IFJ Moodle course HTML and exactly one selected live authentica
 
 - Phase 4: full safe refresh, upstream deletion flags and conflict reporting beyond the minimal stable-identity/numbered-copy behavior required for Phase 3.
 - Phase 5: recursive extraction of external public course web pages.
-- Phase 6: bulk semester import and interactive Moodle-login fallback. The current phase's OAuth-only live access failure remains a blocker rather than auto-activating that fallback.
+- Phase 6: bulk semester import using the authenticated adapter proven in Phase 3. Interactive Moodle SSO has been explicitly moved to Phase 3 by D-17.
 
 </deferred>
 

@@ -2,3 +2,4 @@
 /dumps
 *.md*
 !.planning/phases/*/*-SUMMARY.md
+.env

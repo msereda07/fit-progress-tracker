@@ -17,7 +17,7 @@ I can see what I still need to study in each subject and how much complexity-wei
 
 ### Active
 
-- [ ] Import saved Moodle HTML and one selected live Moodle course with locally supplied VUT OAuth credentials next; later import every enrolled course in a selected semester, with interactive Moodle login if VUTIS does not provide access.
+- [ ] Import saved Moodle HTML and one selected live Moodle course through browser-based Moodle/VUT SSO; later reuse that authenticated adapter for every enrolled course in a selected semester.
 - [ ] Mirror Moodle sections in local subject folders, convert useful HTML pages into Markdown, and download linked course attachments.
 - [ ] Import public FIT course pages into a subject as Markdown with source URLs; download same-site files with configurable crawl depth and retain external links.
 - [ ] Extend subject manifests with stable external source identities while preserving existing manual items, subtasks and progress.
@@ -38,7 +38,7 @@ I can see what I still need to study in each subject and how much complexity-wei
 - Public example: https://www.fit.vut.cz/study/course/ISS/public/ ; its page includes local resources, linked subpages, and off-site media.
 - Chosen shape: `2026-2027/winter/IZP-Introduction-to-Programming/IZP.toml`, section folders, Markdown pages, downloaded PDFs/attachments, plus manually created items.
 - Workspace-level app preferences belong in root `.fpt.toml` (for now only the last selected semester); subject items, ratings, subtasks and derived progress bars belong in `<CODE>.toml`. The Phase 1 `.fit-progress-tracker.toml` preference is legacy and remains untouched.
-- A VUT OAuth client-credentials request and one official VUT API sample GET returned HTTP 200 after credentials were updated, but access to Moodle pages/files with that token remains unverified. VUT documentation pages returned 403 without authentication. Phase 3 must establish a working one-course Moodle import through locally supplied OAuth credentials or report the access boundary and remain blocked; interactive Moodle-login fallback and semester-wide import remain in Phase 6.
+- VUT OAuth client credentials work for official VUT APIs, but the tested Moodle list, IAL course and protected PDF redirect to SSO even with the VUT Bearer token. The user explicitly approved browser-based Moodle SSO in Phase 3 on 2026-10-04. The student completes login in the browser; the importer must prove protected page/file access through the resulting session. Semester-wide import remains Phase 6.
 - Phase 3 discovery leads supplied by the student: `https://moodle.vut.cz/local/customfrontpage/index.php`, `/api/predmety/povinnosti/v1` and `/api/predmety/aktualni_predmet/{aktualni_predmet_id}/odkazy/moodle/v1`. The VUT API paths' host, response shape, client scopes and relationship to Moodle authentication need verification; the VUT API may reveal a link without granting a Moodle session.
 - Source IDs/URLs, rather than filenames, identify imports across renames and section moves. Local edits and completion survive re-import; removed upstream items remain local and are flagged.
 - Every imported item can be rated and completed. Unrated items are excluded from progress; display their count beside the bar. A parent with subtasks contributes through rated subtasks only, and becomes complete when all are done.
@@ -65,7 +65,7 @@ I can see what I still need to study in each subject and how much complexity-wei
 | Stable source identity; edited imports and missing sources retained/flagged | Re-import must not destroy personal work | — Pending |
 | Same-site public crawl with user-set depth | Capture course materials without crawling unrelated sites | — Pending |
 | VUTIS API first, interactive login if unsuitable for Moodle | Preferred integration needs verification | — Pending |
-| Phase 3 proves one OAuth-authenticated Moodle import; bulk semester and fallback later | Prioritize a working Moodle slice; a failed OAuth/Moodle boundary blocks Phase 3 rather than passing a probe-only task | — Pending |
+| Phase 3 proves one browser-authenticated Moodle import; bulk semester later | Direct VUT-Bearer access failed; the user explicitly moved browser SSO forward while retaining protected-page/file acceptance | — Pending |
 
 ## Evolution
 
@@ -82,4 +82,4 @@ This document evolves at phase transitions and milestone boundaries.
 2. Audit out-of-scope reasons and update context with real usage.
 
 ---
-*Last updated: 2026-09-30 after Phase 3 reprioritization*
+*Last updated: 2026-10-04 after explicit approval of browser SSO in Phase 3*

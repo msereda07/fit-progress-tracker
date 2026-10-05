@@ -1,0 +1,881 @@
+use super::*;
+use super::{markdown as md, moodle};
+use crate::storage::{discovery, import as store, manifest, workspace};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+use toml_edit::{DocumentMut, Item, Table};
+
+fn name(title: &str, fallback: &str) -> String {
+    let mut out = String::new();
+    for ch in title.chars() {
+        if ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+            continue;
+        }
+        if out.len() + ch.len_utf8() > 120 {
+            break;
+        }
+        out.push(ch);
+    }
+    let out = out.trim().trim_matches('.').trim();
+    if out.is_empty() {
+        fallback.into()
+    } else {
+        out.into()
+    }
+}
+fn field(doc: &mut DocumentMut, key: &str, value: &str) -> Result<(), String> {
+    if doc.get("moodle").is_none() {
+        doc["moodle"] = Item::Table(Table::new());
+    }
+    let t = doc["moodle"]
+        .as_table_mut()
+        .ok_or("Moodle metadata must be a table")?;
+    store::set(t, key, value);
+    Ok(())
+}
+fn artifact_id(
+    doc: &DocumentMut,
+    owner: &str,
+    url: &str,
+    reserved: &mut BTreeSet<String>,
+) -> String {
+    if let Some(t) = store::artifact_for_url(doc, owner, url) {
+        if let Some(id) = store::get(t, "id") {
+            return id.into();
+        }
+    }
+    let id = (1..)
+        .map(|n| format!("artifact-{n}"))
+        .find(|id| !reserved.contains(id))
+        .unwrap();
+    reserved.insert(id.clone());
+    id
+}
+fn set_work_path(doc: &mut DocumentMut, id: Option<&str>, path: Option<&str>) {
+    if let Some(id) = id {
+        if let Some(t) = doc["items"]
+            .as_array_of_tables_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|t| store::get(t, "id") == Some(id))
+        {
+            if let Some(path) = path {
+                store::set(t, "path", path);
+            } else {
+                t.remove("path");
+            }
+        }
+    }
+}
+struct Note<'a> {
+    input: store::ArtifactInput,
+    activity: Option<&'a Activity>,
+}
+enum BytesSource<'a> {
+    File(std::path::PathBuf),
+    Baselines(std::path::PathBuf, std::path::PathBuf),
+    Live(&'a http::StagedFile),
+}
+struct Pending<'a> {
+    input: store::ArtifactInput,
+    source: BytesSource<'a>,
+}
+fn load(pending: &mut Pending<'_>) -> Result<(), String> {
+    let (upstream, rendered) = match &pending.source {
+        BytesSource::File(p) => {
+            let b = store::read_regular(p, None)?;
+            (b.clone(), b)
+        }
+        BytesSource::Baselines(a, b) => {
+            (store::read_regular(a, None)?, store::read_regular(b, None)?)
+        }
+        BytesSource::Live(f) => {
+            let b = store::read_regular(f.path(), Some(f.max_bytes()))?;
+            if b.len() as u64 != f.bytes() {
+                return Err("staged-source-changed".into());
+            }
+            (b.clone(), b)
+        }
+    };
+    pending.input.upstream = upstream;
+    pending.input.rendered = rendered;
+    Ok(())
+}
+fn trusted_materials<'a>(
+    course: &Course,
+    materials: MaterialInput<'a>,
+) -> Result<BTreeMap<String, &'a MaterialResult>, String> {
+    let mut map = BTreeMap::new();
+    if let MaterialInput::Live(results) = materials {
+        if course.input_dir.is_some()
+            || course.sections.iter().any(|s| {
+                s.capture_dir.is_some() || s.activities.iter().any(|a| a.capture.is_some())
+            })
+        {
+            return Err("live course has fabricated local provenance".into());
+        }
+        let refs: Vec<_> = course
+            .direct_files
+            .values()
+            .flatten()
+            .chain(
+                course
+                    .sections
+                    .iter()
+                    .flat_map(|s| &s.activities)
+                    .flat_map(|a| &a.files),
+            )
+            .collect();
+        for result in results {
+            let r = &result.reference;
+            if !refs.iter().any(|f| {
+                f.source.id == r.source.id
+                    && f.owner_id == r.owner_id
+                    && moodle::url_key(&f.source.url) == moodle::url_key(&r.source.url)
+            }) {
+                return Err("unobserved source material".into());
+            }
+            if map.insert(r.source.id.clone(), result).is_some() {
+                return Err("duplicate source material".into());
+            }
+            if let Ok(f) = &result.staged {
+                if f.source().id != r.source.id
+                    || f.owner_id() != r.owner_id
+                    || moodle::url_key(f.original_url()) != moodle::url_key(&r.source.url)
+                {
+                    return Err("mismatched source material".into());
+                }
+                let relative = f
+                    .path()
+                    .strip_prefix(f.stage_root())
+                    .map_err(|_| "foreign staged path")?
+                    .to_str()
+                    .ok_or("invalid staged path")?;
+                let path = discovery::relative_file(f.stage_root(), relative)?;
+                let metadata = fs::metadata(path).map_err(|_| "missing staged file")?;
+                if !metadata.is_file() || metadata.len() != f.bytes() || f.bytes() > f.max_bytes() {
+                    return Err("invalid staged file".into());
+                }
+            }
+        }
+    }
+    Ok(map)
+}
+fn equal_stages(a: &http::StagedFile, b: &http::StagedFile) -> Result<bool, String> {
+    use std::io::Read;
+    if a.bytes() != b.bytes() {
+        return Ok(false);
+    }
+    let expected = a.bytes();
+    let mut received = 0;
+    workspace::safe_path(a.path())?;
+    workspace::safe_path(b.path())?;
+    let mut a = fs::File::open(a.path())
+        .map_err(|_| "material-read-failed")?
+        .take(a.bytes());
+    let mut b = fs::File::open(b.path())
+        .map_err(|_| "material-read-failed")?
+        .take(b.bytes());
+    let mut left = [0; 8192];
+    let mut right = [0; 8192];
+    loop {
+        let n = a.read(&mut left).map_err(|_| "material-read-failed")?;
+        if n == 0 {
+            if received != expected {
+                return Err("staged-source-changed".into());
+            }
+            return Ok(b.read(&mut right).map_err(|_| "material-read-failed")? == 0);
+        }
+        received += n as u64;
+        b.read_exact(&mut right[..n])
+            .map_err(|_| "material-read-failed")?;
+        if left[..n] != right[..n] {
+            return Ok(false);
+        }
+    }
+}
+fn render(note: &Note<'_>, course: &Course, path: &str, map: &LinkMap) -> Result<Vec<u8>, String> {
+    let s = if let Some(a) = note.activity {
+        md::render_activity(a, path, map)?
+    } else {
+        md::render_course(course, path, map)?
+    };
+    Ok(s.into_bytes())
+}
+pub fn import_saved(
+    html: &Path,
+    destination: &Path,
+    code_override: Option<&str>,
+) -> Result<ImportReport, String> {
+    let course = moodle::read_saved_course(html, code_override)?;
+    publish_course(&course, destination, MaterialInput::Saved)
+}
+pub fn publish_course(
+    course: &Course,
+    destination: &Path,
+    materials: MaterialInput<'_>,
+) -> Result<ImportReport, String> {
+    let input_dir = if matches!(materials, MaterialInput::Saved) {
+        Some(
+            course
+                .input_dir
+                .as_deref()
+                .ok_or("saved course has no local input provenance")?,
+        )
+    } else {
+        None
+    };
+    let live = trusted_materials(course, materials)?;
+    workspace::safe_path(destination)?;
+    let destination = if destination.is_absolute() {
+        destination.to_owned()
+    } else {
+        std::env::current_dir()
+            .map_err(|e| e.to_string())?
+            .join(destination)
+    };
+    let manifest_path = destination.join(format!("{}.toml", course.code));
+    workspace::safe_path(&manifest_path)?;
+    let (mut doc, original) = if manifest_path.exists() {
+        let (d, bytes) = manifest::load(&manifest_path)?;
+        (d, Some(bytes))
+    } else {
+        (manifest::new_subject(&course.code, &course.title), None)
+    };
+    if doc.get("code").and_then(Item::as_str) != Some(&course.code) {
+        return Err("destination manifest code conflicts with course".into());
+    }
+    if let Some(source) = doc
+        .get("moodle")
+        .and_then(|t| t.get("source_id"))
+        .and_then(Item::as_str)
+    {
+        if source != course.source.id {
+            return Err("destination belongs to another Moodle course".into());
+        }
+    }
+    if destination.is_dir() {
+        for e in fs::read_dir(&destination).map_err(|e| e.to_string())? {
+            let path = e.map_err(|e| e.to_string())?.path();
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            if path.extension().is_some_and(|e| e == "toml")
+                && stem != course.code
+                && workspace::code(stem).is_ok()
+            {
+                return Err("destination contains another subject manifest".into());
+            }
+        }
+    }
+    field(&mut doc, "source_id", &course.source.id)?;
+    field(&mut doc, "source_url", &course.source.url)?;
+    field(&mut doc, "source_title", &course.title)?;
+    let mut reserved: BTreeSet<String> = doc
+        .get("artifacts")
+        .and_then(Item::as_array_of_tables)
+        .into_iter()
+        .flat_map(|a| a.iter())
+        .filter_map(|t| store::get(t, "id").map(str::to_owned))
+        .collect();
+    let (destination_links, input_links, input_diagnostics) = if let Some(input) = input_dir {
+        let (dest, _) = md::resolve_local_files(course, &destination, &doc)?;
+        let (src, diagnostics) = md::resolve_local_files(course, input, &doc)?;
+        (dest, src, diagnostics)
+    } else {
+        let mut dest = LinkMap::new();
+        for f in course.direct_files.values().flatten().chain(
+            course
+                .sections
+                .iter()
+                .flat_map(|s| &s.activities)
+                .flat_map(|a| &a.files),
+        ) {
+            if let Some(path) = store::artifact_for_url(&doc, &f.owner_id, &f.source.url)
+                .and_then(|t| store::get(t, "path"))
+            {
+                if discovery::relative_file(&destination, path).is_ok_and(|p| p.is_file()) {
+                    dest.insert(moodle::url_key(&f.source.url), path.into());
+                }
+            }
+        }
+        (dest, LinkMap::new(), vec![])
+    };
+    let mut diagnostics = course.diagnostics.clone();
+    let mut binary_inputs = vec![];
+    let mut notes = BTreeMap::new();
+    let mut retained_links = LinkMap::new();
+    for a in course.sections.iter().flat_map(|s| &s.activities) {
+        if a.detail_html.is_none() && a.kind != ActivityKind::Resource {
+            if let Some(path) = store::artifact_for_url(&doc, &a.source.id, &a.source.url)
+                .and_then(|t| store::get(t, "path"))
+            {
+                if discovery::relative_file(&destination, path).is_ok_and(|p| p.is_file()) {
+                    retained_links.insert(moodle::url_key(&a.source.url), path.into());
+                }
+            }
+        }
+    }
+    for s in &course.sections {
+        let preferred = s
+            .capture_dir
+            .as_ref()
+            .and_then(|p| p.strip_prefix(input_dir?).ok())
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| name(&s.title, "section"));
+        let sid = store::upsert_section(&mut doc, s, &preferred)?;
+        let section_path = manifest::entries(&doc, "sections")?
+            .iter()
+            .find(|t| store::get(t, "id") == Some(&sid))
+            .and_then(|t| store::get(t, "path"))
+            .unwrap()
+            .to_owned();
+        for context in s.activities.iter().map(Some).chain(std::iter::once(None)) {
+            let direct = course
+                .direct_files
+                .get(&s.source.id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let (owner_id, owner_title, assignment, refs) = if let Some(a) = context {
+                (
+                    a.source.id.as_str(),
+                    a.title.as_str(),
+                    a.kind == ActivityKind::Assignment,
+                    a.files.as_slice(),
+                )
+            } else {
+                (course.source.id.as_str(), s.title.as_str(), false, direct)
+            };
+            let directory = context
+                .and_then(|a| a.capture.as_ref())
+                .and_then(|p| p.parent())
+                .and_then(|p| p.strip_prefix(input_dir?).ok())
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|| {
+                    if context.is_some() {
+                        format!("{section_path}/{}", name(owner_title, "activity"))
+                    } else {
+                        section_path.clone()
+                    }
+                });
+            let mut groups: BTreeMap<String, Vec<&FileReference>> = BTreeMap::new();
+            for f in refs {
+                let key = moodle::url_key(&f.source.url);
+                let local = input_links
+                    .get(&key)
+                    .or_else(|| destination_links.get(&key));
+                // A physical match is evidence for intro/content aliases only within this owner.
+                let group = if matches!(materials, MaterialInput::Live(_)) {
+                    if let Some(Ok(staged)) = live.get(&f.source.id).map(|m| &m.staged) {
+                        format!("remote:{}", moodle::url_key(staged.final_url()))
+                    } else if let Some(id) = store::artifact_for_url(&doc, owner_id, &f.source.url)
+                        .and_then(|t| store::get(t, "id"))
+                    {
+                        format!("artifact:{id}")
+                    } else {
+                        format!("url:{key}")
+                    }
+                } else {
+                    local
+                        .map(|p| format!("local:{p}"))
+                        .unwrap_or_else(|| format!("url:{key}"))
+                };
+                groups.entry(group).or_default().push(f);
+            }
+            for (_, mut refs) in groups {
+                let stages: Vec<_> = refs
+                    .iter()
+                    .filter_map(|f| live.get(&f.source.id).and_then(|m| m.staged.as_ref().ok()))
+                    .collect();
+                if let Some(first) = stages.first() {
+                    for next in stages.iter().skip(1) {
+                        if !equal_stages(first, next)? {
+                            return Err("conflicting downloaded source aliases".into());
+                        }
+                    }
+                }
+                refs.sort_by_key(|f| (!f.source.url.contains("/content/"), f.source.url.clone()));
+                let mut f = refs[0];
+                let existing_work: BTreeSet<_> = refs
+                    .iter()
+                    .filter_map(|f| {
+                        store::artifact_for_url(&doc, owner_id, &f.source.url)
+                            .and_then(|t| store::get(t, "work_item_id"))
+                    })
+                    .collect();
+                if existing_work.len() > 1 {
+                    return Err(format!(
+                        "{}: multiple existing work items now match one file; reconcile their progress in the manifest before retrying",
+                        owner_title
+                    ));
+                }
+                let existing = refs
+                    .iter()
+                    .find_map(|f| store::artifact_for_url(&doc, owner_id, &f.source.url));
+                let primary = existing
+                    .and_then(|t| store::get(t, "source_url"))
+                    .map(str::to_owned);
+                if let Some(primary) = &primary {
+                    if let Some(found) = refs.iter().find(|f| &f.source.url == primary) {
+                        f = found;
+                    }
+                }
+                let source = Source {
+                    id: existing
+                        .and_then(|t| store::get(t, "work_item_id"))
+                        .and_then(|id| {
+                            manifest::entries(&doc, "items")
+                                .ok()?
+                                .iter()
+                                .find(|t| store::get(t, "id") == Some(id))
+                                .and_then(|t| store::get(t, "source_id"))
+                        })
+                        .unwrap_or(&f.source.id)
+                        .to_owned(),
+                    url: primary.unwrap_or_else(|| f.source.url.clone()),
+                };
+                let key = moodle::url_key(&f.source.url);
+                let source_path = if input_dir.is_some() {
+                    input_links
+                        .get(&key)
+                        .map(|p| input_dir.unwrap().join(p))
+                        .or_else(|| {
+                            // Untracked destination downloads are evidence; tracked local edits are not upstream.
+                            if existing.and_then(|t| store::get(t, "path")).is_none() {
+                                destination_links.get(&key).map(|p| destination.join(p))
+                            } else {
+                                None
+                            }
+                        })
+                } else {
+                    None
+                };
+                let retained_baselines = if source_path.is_none()
+                    && destination_links.contains_key(&key)
+                    && input_dir.is_some()
+                {
+                    Some(existing.and_then(|t| store::artifact_baseline_paths(&destination,t)).ok_or("saved source unavailable and artifact baseline missing; existing files preserved")?)
+                } else {
+                    None
+                };
+                let fallback_filename = stages
+                    .first()
+                    .and_then(|f| md::file_name(f.final_url()))
+                    .or_else(|| md::file_name(&f.source.url))
+                    .filter(|n| n != "view.php" && n != "pluginfile.php")
+                    .unwrap_or_else(|| {
+                        if f.label.is_empty() {
+                            "resource.bin".into()
+                        } else {
+                            name(&f.label, "resource.bin")
+                        }
+                    });
+                let relative_source = if input_dir.is_none() {
+                    md::folder_file_suffix(&f.source.url).or_else(|| {
+                        stages
+                            .first()
+                            .and_then(|f| md::folder_file_suffix(f.final_url()))
+                    })
+                } else {
+                    None
+                };
+                let preferred = destination_links
+                    .get(&key)
+                    .cloned()
+                    .or_else(|| input_links.get(&key).cloned())
+                    .unwrap_or_else(|| {
+                        format!(
+                            "{directory}/{}",
+                            relative_source
+                                .as_ref()
+                                .map(|p| p
+                                    .components()
+                                    .map(|c| name(&c.as_os_str().to_string_lossy(), "file"))
+                                    .collect::<Vec<_>>()
+                                    .join("/"))
+                                .unwrap_or_else(|| name(&fallback_filename, "resource.bin"))
+                        )
+                    });
+                let work = if assignment {
+                    None
+                } else {
+                    Some(store::upsert_work(
+                        &mut doc,
+                        &source,
+                        &sid,
+                        &fallback_filename,
+                        "file",
+                        destination_links.get(&key).map(String::as_str),
+                    )?)
+                };
+                let id = artifact_id(&doc, owner_id, &source.url, &mut reserved);
+                let aliases: Vec<_> = refs.iter().map(|f| f.source.url.clone()).collect();
+                let data = if let Some(first) = stages.first() {
+                    Some(BytesSource::Live(first))
+                } else if let Some(p) = &source_path {
+                    Some(BytesSource::File(p.clone()))
+                } else {
+                    retained_baselines.map(|(a, b)| BytesSource::Baselines(a, b))
+                };
+                let i = store::ArtifactInput {
+                    id,
+                    owner_source_id: owner_id.to_owned(),
+                    work_item_id: work,
+                    source_url: source.url,
+                    source_urls: aliases,
+                    preferred_path: preferred,
+                    upstream: vec![],
+                    rendered: vec![],
+                    reuse_local: stages.first().map(|f| f.path().to_owned()).or(source_path),
+                };
+                if data.is_none() {
+                    let ambiguous = refs.iter().any(|f| {
+                        input_diagnostics
+                            .iter()
+                            .any(|d| d.source_id == f.source.id && d.code == "ambiguous-local-file")
+                    });
+                    store::record_failure(
+                        &mut doc,
+                        &i,
+                        if input_dir.is_none() {
+                            "failed"
+                        } else if ambiguous {
+                            "ambiguous"
+                        } else {
+                            "unavailable"
+                        },
+                        if input_dir.is_none() {
+                            "live file transfer unavailable"
+                        } else {
+                            "no uniquely matched saved file"
+                        },
+                    )?;
+                    diagnostics.push(Diagnostic {
+                        source_id: f.source.id.clone(),
+                        code: if input_dir.is_none() {
+                            "download-failed"
+                        } else if ambiguous {
+                            "ambiguous-local-file"
+                        } else {
+                            "unavailable-file"
+                        },
+                        message: format!("{}: {}", owner_title, f.label),
+                    });
+                    if let Some(path) = destination_links.get(&key) {
+                        for alias in &i.source_urls {
+                            retained_links.insert(moodle::url_key(alias), path.clone());
+                        }
+                    }
+                } else {
+                    let pending = Pending {
+                        input: i,
+                        source: data.unwrap(),
+                    };
+                    if let Some(old) = binary_inputs
+                        .iter_mut()
+                        .find(|p: &&mut Pending<'_>| p.input.id == pending.input.id)
+                    {
+                        match (&old.source, &pending.source) {
+                            (BytesSource::Live(a), BytesSource::Live(b)) if equal_stages(a, b)? => {
+                                for alias in pending.input.source_urls {
+                                    if !old.input.source_urls.contains(&alias) {
+                                        old.input.source_urls.push(alias);
+                                    }
+                                }
+                            }
+                            _ => return Err("conflicting pending source aliases".into()),
+                        }
+                    } else {
+                        binary_inputs.push(pending);
+                    }
+                }
+            }
+            let Some(a) = context else {
+                continue;
+            };
+            if a.kind == ActivityKind::Resource {
+                continue;
+            }
+            if a.detail_html.is_some() {
+                let work = if matches!(
+                    a.kind,
+                    ActivityKind::Assignment | ActivityKind::Page | ActivityKind::Resource
+                ) {
+                    Some(store::upsert_work(
+                        &mut doc, &a.source, &sid, &a.title, "note", None,
+                    )?)
+                } else {
+                    None
+                };
+                let id = artifact_id(&doc, &a.source.id, &a.source.url, &mut reserved);
+                let input = store::ArtifactInput {
+                    id,
+                    owner_source_id: a.source.id.clone(),
+                    work_item_id: work,
+                    source_url: a.source.url.clone(),
+                    source_urls: vec![],
+                    preferred_path: format!("{directory}/index.md"),
+                    upstream: vec![],
+                    rendered: vec![],
+                    reuse_local: None,
+                };
+                notes.insert(
+                    moodle::url_key(&a.source.url),
+                    Note {
+                        input,
+                        activity: Some(a),
+                    },
+                );
+            } else if matches!(
+                a.kind,
+                ActivityKind::Assignment | ActivityKind::Page | ActivityKind::Resource
+            ) {
+                store::upsert_work(&mut doc, &a.source, &sid, &a.title, "note", None)?;
+            }
+        }
+    }
+    let id = artifact_id(&doc, &course.source.id, &course.source.url, &mut reserved);
+    field(&mut doc, "root_artifact_id", &id)?;
+    let root_key = moodle::url_key(&course.source.url);
+    notes.insert(
+        root_key.clone(),
+        Note {
+            input: store::ArtifactInput {
+                id,
+                owner_source_id: course.source.id.clone(),
+                work_item_id: None,
+                source_url: course.source.url.clone(),
+                source_urls: vec![],
+                preferred_path: format!("{}.md", course.code),
+                upstream: vec![],
+                rendered: vec![],
+                reuse_local: None,
+            },
+            activity: None,
+        },
+    );
+    store::validate_metadata(&destination, &doc)?;
+    manifest::refresh_progress(&mut doc)?;
+    for i in &binary_inputs {
+        discovery::relative_file(&destination, &i.input.preferred_path)?;
+    }
+    for note in notes.values() {
+        discovery::relative_file(&destination, &note.input.preferred_path)?;
+    }
+    let (blocked, cycle_diagnostics) = md::cycle_source_links(&course)?;
+    diagnostics.extend(cycle_diagnostics);
+    let mut graph = md::note_dependencies(&course);
+    let aliases = md::note_aliases(&course);
+    for (consumer, edges) in &mut graph {
+        if let Some(keys) = blocked.get(consumer) {
+            edges.retain(|target| !keys.contains(target));
+        }
+    }
+    workspace::ensure_dir(&destination)?;
+    for s in manifest::entries(&doc, "sections")? {
+        if let Some(path) = store::get(s, "path") {
+            workspace::ensure_dir(&discovery::relative_file(&destination, path)?)?;
+        }
+    }
+    let mut links = retained_links;
+    for mut pending in binary_inputs {
+        if let Err(code) = load(&mut pending) {
+            store::record_failure(&mut doc, &pending.input, "failed", &code)?;
+            diagnostics.push(Diagnostic {
+                source_id: pending.input.owner_source_id.clone(),
+                code: "material-read-failed",
+                message: code,
+            });
+            if let Some(path) = store::artifact(&doc, &pending.input.id)
+                .and_then(|t| store::get(t, "path"))
+                .filter(|p| discovery::relative_file(&destination, p).is_ok_and(|f| f.is_file()))
+            {
+                for alias in &pending.input.source_urls {
+                    links.insert(moodle::url_key(alias), path.into());
+                }
+            }
+            continue;
+        }
+        let i = pending.input;
+        let result = store::publish_artifact(&destination, &mut doc, &i)?;
+        diagnostics.extend(result.diagnostics);
+        set_work_path(&mut doc, i.work_item_id.as_deref(), result.path.as_deref());
+        if let Some(path) = result.path {
+            links.insert(moodle::url_key(&i.source_url), path.clone());
+            for alias in &i.source_urls {
+                links.insert(moodle::url_key(alias), path.clone());
+            }
+        }
+    }
+    let mut completed = BTreeSet::new();
+    let mut root_note = None;
+    while !notes.is_empty() {
+        let key = notes
+            .keys()
+            .find(|k| {
+                graph.get(*k).is_none_or(|edges| {
+                    edges
+                        .iter()
+                        .all(|e| completed.contains(e) || !notes.contains_key(e))
+                })
+            })
+            .cloned()
+            .ok_or("cyclic publication order")?;
+        let mut note = notes.remove(&key).unwrap();
+        let mut map = links.clone();
+        if let Some(keys) = blocked.get(&key) {
+            for k in keys {
+                map.remove(k);
+            }
+        }
+        note.input.upstream = render(&note, &course, &note.input.preferred_path, &LinkMap::new())?;
+        let current = store::artifact(&doc, &note.input.id)
+            .and_then(|t| store::get(t, "path"))
+            .unwrap_or(&note.input.preferred_path)
+            .to_owned();
+        note.input.rendered = render(&note, &course, &current, &map)?;
+        let selected = store::select_artifact_path(
+            &destination,
+            &doc,
+            &note.input.id,
+            &note.input.preferred_path,
+            !store::artifact_unchanged(&destination, &doc, &note.input),
+            &BTreeSet::new(),
+        )?;
+        note.input.preferred_path = selected;
+        note.input.rendered = render(&note, &course, &note.input.preferred_path, &map)?;
+        let result = store::publish_artifact(&destination, &mut doc, &note.input)?;
+        diagnostics.extend(result.diagnostics);
+        set_work_path(
+            &mut doc,
+            note.input.work_item_id.as_deref(),
+            result.path.as_deref(),
+        );
+        if let Some(path) = result.path {
+            for (alias, owner) in &aliases {
+                if owner == &key {
+                    links.insert(alias.clone(), path.clone());
+                }
+            }
+            if key == root_key {
+                root_note = Some(path);
+            }
+        }
+        completed.insert(key);
+    }
+    store::validate_metadata(&destination, &doc)?;
+    manifest::refresh_progress(&mut doc)?;
+    let bytes = doc.to_string();
+    match original {
+        Some(old) if old == bytes.as_bytes() => (),
+        Some(old) => manifest::replace_checked(&manifest_path, &old, &doc)
+            .map_err(|e| format!("{e}; published files preserved, retry import"))?,
+        None => manifest::publish_new(&manifest_path, &doc)?,
+    }
+    Ok(ImportReport {
+        manifest: manifest_path,
+        root_note,
+        work_items: manifest::entries(&doc, "items")?.len(),
+        diagnostics,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::import::http::tests::{Server, reply, runtime, session};
+    use crate::import::http::{Limits, OwnedStage};
+    #[test]
+    fn should_publish_verified_source_not_equal_named_user_file_and_preserve_versions() {
+        let body = b"%PDF-1.4\nfirst";
+        let server = Server::new(vec![
+            reply(200, "Content-Type: application/pdf\r\n", body, true),
+            reply(403, "", b"denied", true),
+            reply(200, "Content-Type: application/pdf\r\n", body, true),
+            reply(403, "", b"denied", true),
+            reply(
+                200,
+                "Content-Type: application/pdf\r\n",
+                b"%PDF-1.4\nsecond",
+                true,
+            ),
+            reply(403, "", b"denied", true),
+        ]);
+        let url = server.url("/manual.pdf").to_string();
+        let html = include_str!("../../tests/fixtures/moodle/ial-course.html").replace(
+            "<p>Rozdělení studentů do místností.</p>",
+            &format!("<a href='{url}'>manual</a>"),
+        );
+        let c = moodle::read_course_html(
+            &html,
+            "https://moodle.vut.cz/course/view.php?id=302503",
+            None,
+        )
+        .unwrap();
+        let reference = c.direct_files.values().flatten().next().unwrap().clone();
+        let session = session(&server, None);
+        let mut stage = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let out = stage.root().join("subject");
+        workspace::ensure_dir(&out.join("Organizace zkoušek")).unwrap();
+        fs::write(out.join("Organizace zkoušek/manual.pdf"), b"mine").unwrap();
+        let material = MaterialResult {
+            staged: runtime().block_on(session.download(
+                &reference,
+                &mut stage,
+                &Limits::new(1, 1).unwrap(),
+            )),
+            reference: reference.clone(),
+        };
+        let first = publish_course(&c, &out, MaterialInput::Live(&[material])).unwrap();
+        let (doc, _) = manifest::load(&first.manifest).unwrap();
+        let artifact = store::artifact_for_url(&doc, &c.source.id, &url).unwrap();
+        let path = store::get(artifact, "path").unwrap().to_owned();
+        assert_eq!(path, "Organizace zkoušek/manual-2.pdf");
+        assert_eq!(
+            fs::read(out.join("Organizace zkoušek/manual.pdf")).unwrap(),
+            b"mine"
+        );
+        fs::write(
+            out.join(first.root_note.as_ref().unwrap()),
+            b"my annotations",
+        )
+        .unwrap();
+        let before = fs::read(&first.manifest).unwrap();
+        let material = MaterialResult {
+            staged: runtime().block_on(session.download(
+                &reference,
+                &mut stage,
+                &Limits::new(1, 1).unwrap(),
+            )),
+            reference: reference.clone(),
+        };
+        publish_course(&c, &out, MaterialInput::Live(&[material])).unwrap();
+        assert_eq!(fs::read(&first.manifest).unwrap(), before);
+        assert_eq!(
+            fs::read(out.join(first.root_note.unwrap())).unwrap(),
+            b"my annotations"
+        );
+        let material = MaterialResult {
+            staged: runtime().block_on(session.download(
+                &reference,
+                &mut stage,
+                &Limits::new(1, 1).unwrap(),
+            )),
+            reference,
+        };
+        let changed = publish_course(&c, &out, MaterialInput::Live(&[material])).unwrap();
+        let (doc, _) = manifest::load(&changed.manifest).unwrap();
+        let current = store::get(
+            store::artifact_for_url(&doc, &c.source.id, &url).unwrap(),
+            "path",
+        )
+        .unwrap();
+        assert_ne!(current, path);
+        assert_eq!(fs::read(out.join(&path)).unwrap(), body);
+        assert!(
+            fs::read_to_string(out.join(changed.root_note.unwrap()))
+                .unwrap()
+                .contains("manual-2-2.pdf")
+        );
+    }
+}
