@@ -321,6 +321,27 @@ impl Progress {
         Ok(())
     }
 
+    pub fn to_json(&self) -> Result<serde_json::Value, String> {
+        let n = |v: i128| i64::try_from(v).map_err(|_| "progress overflow".to_owned());
+        let percent = if self.rated == 0 || self.total == 0 {
+            None
+        } else {
+            Some(n(self
+                .completed
+                .checked_mul(100)
+                .ok_or("progress overflow")?
+                / self.total)?)
+        };
+        Ok(serde_json::json!({
+            "rated_items": n(self.rated)?,
+            "unrated_items": n(self.unrated)?,
+            "completed_weight": n(self.completed)?,
+            "total_weight": n(self.total)?,
+            "percent": percent,
+            "bar": self.bar()?,
+        }))
+    }
+
     pub fn bar(&self) -> Result<String, String> {
         if self.rated == 0 {
             return Ok("[          ] not rated".into());
@@ -406,6 +427,19 @@ fn update_parents(entry: &mut Table, inherited: bool) -> Result<Progress, String
         entry.remove("progress");
         fold(entry, inherited)
     }
+}
+
+/// Weighted progress of one item subtree; `inherited` is true when a done ancestor
+/// completes every leaf below it.
+pub fn subtree_progress(entry: &Table, inherited: bool) -> Result<Progress, String> {
+    fold(entry, inherited)
+}
+
+/// Whether the children of `entry` count as done through inheritance.
+pub fn completes_children(entry: &Table, inherited: bool) -> bool {
+    inherited
+        || entry.get("done_override").and_then(Item::as_bool) == Some(true)
+        || entry.get("done").and_then(Item::as_bool) == Some(true)
 }
 
 pub fn refresh_progress(doc: &mut DocumentMut) -> Result<Progress, String> {
@@ -504,6 +538,21 @@ pub fn toggle_target(
         set_field(entry, "done", Value::from(next));
     }
     Ok(next)
+}
+
+/// Sets completion to `wanted`; a no-op when the item is already in that state, so
+/// repeated or stale requests cannot flip it back.
+pub fn set_done_target(
+    doc: &mut DocumentMut,
+    section: Option<&str>,
+    target: &str,
+    wanted: bool,
+) -> Result<bool, String> {
+    let path = resolve(doc, section, target)?;
+    if (completion_state(table_at(doc, &path)?) == "done") == wanted {
+        return Ok(wanted);
+    }
+    toggle_target(doc, section, target)
 }
 
 pub fn entries<'a>(doc: &'a DocumentMut, key: &str) -> Result<&'a ArrayOfTables, String> {

@@ -1,7 +1,9 @@
 use crate::storage::{discovery, manifest, workspace};
+use serde_json::{Value as Json, json};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 const HELP: &str = r#"Commands:
   import-moodle --html PATH --destination SUBJECT_DIR [--code CODE]
@@ -17,13 +19,15 @@ const HELP: &str = r#"Commands:
   register --semester YEAR/TERM --subject CODE --section ID --path RELATIVE --title TITLE
   list-items --semester YEAR/TERM --subject CODE
   rate --semester YEAR/TERM --subject CODE [--section ID] --item ID|TITLE/PATH|1.2 --rating 1..10
-  done --semester YEAR/TERM --subject CODE [--section ID] --item ID|TITLE/PATH|1.2
+  done --semester YEAR/TERM --subject CODE [--section ID] --item ID|TITLE/PATH|1.2 [--set true|false]
   semester YEAR/TERM  (interactive shell)
   exit                (interactive shell)
   help, --help
 
 Options:
   --root PATH  Workspace directory (default: current directory)
+  --json       Print one JSON result object; one-shot commands only (not the shell,
+               help or --live select). Place before the command.
   --semester   Defaults to the last selected semester when omitted
   --section    Required for numbered paths; disambiguates titles between sections
 
@@ -206,23 +210,292 @@ fn selected_manifest(
     selected.ok_or_else(|| format!("subject not found: {code}"))
 }
 
-pub fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
-    let mut args = args.into_iter().collect::<Vec<_>>();
-    let root = if args.first().is_some_and(|s| s == "--root") {
-        if args.len() < 2 {
-            return Err("--root requires a path".into());
+/// Command output: text lines print immediately; JSON mode collects one result object.
+struct Out {
+    json: bool,
+    result: Json,
+    warnings: Vec<Json>,
+}
+
+impl Out {
+    fn new(json: bool) -> Self {
+        Self {
+            json,
+            result: Json::Null,
+            warnings: Vec::new(),
         }
-        let path = PathBuf::from(&args[1]);
-        args.drain(0..2);
-        path
-    } else {
-        std::env::current_dir().map_err(|e| e.to_string())?
-    };
-    workspace::safe_path(&root)?;
-    if args.is_empty() {
-        return shell(&root);
     }
-    dispatch(&root, &args, None)
+
+    fn line(&self, text: impl std::fmt::Display) {
+        if !self.json {
+            println!("{text}");
+        }
+    }
+
+    fn diagnostics(&mut self, diagnostics: &[crate::import::Diagnostic], echo_text: bool) {
+        for d in diagnostics {
+            if self.json {
+                self.warnings.push(json!({
+                    "source_id": d.source_id,
+                    "code": d.code,
+                    "message": d.message,
+                }));
+            } else if echo_text {
+                eprintln!("{} [{}]: {}", d.source_id, d.code, d.message);
+            }
+        }
+    }
+}
+
+fn json_command(args: &[String]) -> Result<(), String> {
+    let interactive = match args.first().map(String::as_str) {
+        None | Some("help" | "--help") => true,
+        Some("import-moodle") => args.iter().any(|a| a == "--live"),
+        _ => false,
+    } || args.get(1).is_some_and(|s| s == "--help");
+    if interactive {
+        return Err(
+            "--json requires a one-shot command; the shell, help and --live select are interactive"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// Machine-readable class of a CLI error message; unknown messages are `failed`.
+fn error_code(message: &str) -> &'static str {
+    if message.contains("changed since read; retry") {
+        "conflict"
+    } else if message.contains("partial live import retained") {
+        "partial"
+    } else if message.starts_with("--")
+        || message.starts_with("missing --")
+        || message.starts_with("unknown command:")
+        || matches!(
+            message,
+            "invalid or repeated option" | "option requires a value" | "unknown option"
+        )
+    {
+        "usage"
+    } else {
+        "failed"
+    }
+}
+
+fn abs(path: &Path) -> Result<String, String> {
+    std::path::absolute(path)
+        .map(|p| p.display().to_string())
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn subject_json(path: &Path, doc: &toml_edit::DocumentMut) -> Result<Json, String> {
+    Ok(json!({
+        "code": doc.get("code").and_then(toml_edit::Item::as_str),
+        "title": doc.get("title").and_then(toml_edit::Item::as_str),
+        "manifest": abs(path)?,
+        "folder": abs(path.parent().ok_or("manifest has no parent")?)?,
+    }))
+}
+
+fn sections_json(doc: &toml_edit::DocumentMut) -> Result<Vec<Json>, String> {
+    manifest::entries(doc, "sections")?
+        .iter()
+        .map(|s| {
+            Ok(json!({
+                "id": manifest::field(s, "id")?,
+                "title": manifest::field(s, "title")?,
+                "path": s.get("path").and_then(toml_edit::Item::as_str),
+                "source_url": s.get("source_url").and_then(toml_edit::Item::as_str),
+            }))
+        })
+        .collect()
+}
+
+fn attachments_json(doc: &toml_edit::DocumentMut, id: &str) -> Vec<Json> {
+    let text = |t: &toml_edit::Table, key: &str| {
+        t.get(key)
+            .and_then(toml_edit::Item::as_str)
+            .map(str::to_owned)
+    };
+    doc.get("artifacts")
+        .and_then(toml_edit::Item::as_array_of_tables)
+        .into_iter()
+        .flat_map(|a| a.iter())
+        .filter(|a| a.get("work_item_id").and_then(toml_edit::Item::as_str) == Some(id))
+        .map(|a| {
+            let pending = a
+                .get("reviews")
+                .and_then(toml_edit::Item::as_array_of_tables)
+                .map_or(0, |r| {
+                    r.iter()
+                        .filter(|r| {
+                            r.get("state").and_then(toml_edit::Item::as_str) == Some("pending")
+                        })
+                        .count()
+                });
+            json!({
+                "id": text(a, "id"),
+                "path": text(a, "path"),
+                "source_url": text(a, "source_url"),
+                "status": text(a, "status"),
+                "diagnostic": text(a, "diagnostic"),
+                "pending_reviews": pending,
+            })
+        })
+        .collect()
+}
+
+/// One item node; `status` is present only for root items. `address` is the
+/// `--item` title path, absent when a title on the path contains '/'.
+fn item_json(
+    doc: &toml_edit::DocumentMut,
+    entry: &toml_edit::Table,
+    section: &str,
+    status: Option<&str>,
+    address: Option<String>,
+    number: String,
+    inherited: bool,
+) -> Result<Json, String> {
+    let root = status.is_some();
+    let text = |key: &str| entry.get(key).and_then(toml_edit::Item::as_str);
+    let children = entry
+        .get("subtasks")
+        .and_then(toml_edit::Item::as_array_of_tables)
+        .filter(|c| !c.is_empty());
+    let mut subtasks = Vec::new();
+    if let Some(children) = children {
+        let inherit = manifest::completes_children(entry, inherited);
+        for (index, child) in children.iter().enumerate() {
+            let title = manifest::field(child, "title")?;
+            let child_address = address
+                .as_deref()
+                .filter(|_| !title.contains('/'))
+                .map(|a| format!("{a}/{title}"));
+            let child_number = format!("{number}.{}", index + 1);
+            subtasks.push(item_json(
+                doc,
+                child,
+                section,
+                None,
+                child_address,
+                child_number,
+                inherit,
+            )?);
+        }
+    }
+    let progress = match children {
+        Some(_) => manifest::subtree_progress(entry, inherited)?.to_json()?,
+        None => Json::Null,
+    };
+    let id = if root {
+        Some(manifest::field(entry, "id")?)
+    } else {
+        None
+    };
+    Ok(json!({
+        "id": id,
+        "address": address,
+        "number": number,
+        "section": section,
+        "kind": if root { text("kind") } else { None },
+        "title": manifest::field(entry, "title")?,
+        "path": text("path"),
+        "status": status,
+        "rating": manifest::rating(entry)?,
+        "done": entry.get("done").and_then(toml_edit::Item::as_bool).unwrap_or(false),
+        "state": manifest::completion_state(entry),
+        "progress": progress,
+        "source_url": if root { text("source_url") } else { None },
+        "attachments": id.map_or_else(Vec::new, |id| attachments_json(doc, id)),
+        "subtasks": subtasks,
+    }))
+}
+
+fn report_import(
+    out: &mut Out,
+    report: &crate::import::ImportReport,
+    mode: &str,
+) -> Result<(), String> {
+    out.line(format!(
+        "{} ({mode}; {} work items)",
+        report.manifest.display(),
+        report.work_items
+    ));
+    if let Some(note) = &report.root_note {
+        out.line(format!("Markdown: {note}"));
+    }
+    out.result = json!({
+        "manifest": abs(&report.manifest)?,
+        "root_note": report.root_note,
+        "work_items": report.work_items,
+        "mode": mode,
+        "organisation": report.organisation.iter().map(|c| json!({
+            "source_id": c.source_id,
+            "work_item_id": c.work_item_id,
+            "title": c.title,
+            "reason": c.reason,
+        })).collect::<Vec<_>>(),
+    });
+    out.diagnostics(&report.diagnostics, mode == "offline");
+    Ok(())
+}
+
+pub fn run(args: impl IntoIterator<Item = String>) -> ExitCode {
+    let mut args = args.into_iter().collect::<Vec<_>>();
+    let mut root = None;
+    let mut json = false;
+    let parsed = loop {
+        match args.first().map(String::as_str) {
+            Some("--root") if root.is_none() => {
+                if args.len() < 2 {
+                    break Err("--root requires a path".to_owned());
+                }
+                root = Some(PathBuf::from(&args[1]));
+                args.drain(0..2);
+            }
+            Some("--json") if !json => {
+                json = true;
+                args.remove(0);
+            }
+            _ => break Ok(()),
+        }
+    };
+    let mut out = Out::new(json);
+    let outcome = parsed.and_then(|()| {
+        let root = match root {
+            Some(root) => root,
+            None => std::env::current_dir().map_err(|e| e.to_string())?,
+        };
+        workspace::safe_path(&root)?;
+        if json {
+            json_command(&args)?;
+        } else if args.is_empty() {
+            return shell(&root);
+        }
+        dispatch(&root, &args, None, &mut out)
+    });
+    if json {
+        let command = args.first().map_or("", String::as_str);
+        let envelope = match &outcome {
+            Ok(()) => json!({
+                "v": 1, "ok": true, "command": command,
+                "result": out.result, "warnings": out.warnings,
+            }),
+            Err(e) => json!({
+                "v": 1, "ok": false, "command": command,
+                "error": {"code": error_code(e), "message": e},
+                "warnings": out.warnings,
+            }),
+        };
+        println!("{envelope}");
+    } else if let Err(e) = &outcome {
+        eprintln!("{e}");
+    }
+    if outcome.is_ok() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }
 
 fn prompt(label: &str) -> Result<Option<String>, String> {
@@ -241,7 +514,7 @@ fn prompt(label: &str) -> Result<Option<String>, String> {
 
 fn shell(root: &Path) -> Result<(), String> {
     println!("Available semesters:");
-    dispatch(root, &["list-semesters".into()], None)?;
+    dispatch(root, &["list-semesters".into()], None, &mut Out::new(false))?;
     let saved = workspace::last_semester(root)?;
     let mut active = loop {
         let label = match &saved {
@@ -295,14 +568,19 @@ fn shell(root: &Path) -> Result<(), String> {
                 continue;
             }
         }
-        if let Err(e) = dispatch(root, &args, Some(&active)) {
+        if let Err(e) = dispatch(root, &args, Some(&active), &mut Out::new(false)) {
             eprintln!("{e}");
         }
     }
     Ok(())
 }
 
-fn dispatch(root: &Path, args: &[String], active: Option<&str>) -> Result<(), String> {
+fn dispatch(
+    root: &Path,
+    args: &[String],
+    active: Option<&str>,
+    out: &mut Out,
+) -> Result<(), String> {
     let command = args.first().map(String::as_str).unwrap_or("--help");
     if matches!(command, "help" | "--help") || args.get(1).is_some_and(|s| s == "--help") {
         println!("{HELP}");
@@ -325,13 +603,14 @@ fn dispatch(root: &Path, args: &[String], active: Option<&str>) -> Result<(), St
         }
     }
     let options = flags(&resolved[1..])?;
-    execute(root, command, &options)
+    execute(root, command, &options, out)
 }
 
 fn execute(
     root: &Path,
     command: &str,
     options: &std::collections::HashMap<&str, &str>,
+    out: &mut Out,
 ) -> Result<(), String> {
     match command {
         "import-moodle" => {
@@ -391,14 +670,7 @@ fn execute(
                         Ok((course.url.clone(), Some(code), destination))
                     },
                 )?;
-                println!(
-                    "{} (live; {} work items)",
-                    report.manifest.display(),
-                    report.work_items
-                );
-                if let Some(note) = report.root_note {
-                    println!("Markdown: {note}");
-                }
+                report_import(out, &report, "live")?;
                 return Ok(());
             }
             if options.contains_key("--html") && options.contains_key("--url") {
@@ -429,14 +701,7 @@ fn execute(
                     &limits,
                     options.get("--code").copied(),
                 )?;
-                println!(
-                    "{} (live; {} work items)",
-                    report.manifest.display(),
-                    report.work_items
-                );
-                if let Some(note) = report.root_note {
-                    println!("Markdown: {note}");
-                }
+                report_import(out, &report, "live")?;
                 return Ok(());
             }
             allowed(options, &["--html", "--destination", "--code"])?;
@@ -449,17 +714,13 @@ fn execute(
                 ),
                 options.get("--code").copied(),
             )?;
-            println!(
-                "{} (offline; {} work items)",
-                report.manifest.display(),
-                report.work_items
-            );
-            if let Some(note) = report.root_note {
-                println!("Markdown: {note}");
+            for change in &report.organisation {
+                out.line(format!(
+                    "organisation: {} ({})",
+                    change.title, change.reason
+                ));
             }
-            for d in report.diagnostics {
-                eprintln!("{} [{}]: {}", d.source_id, d.code, d.message);
-            }
+            report_import(out, &report, "offline")?;
         }
         "create-subject" => {
             allowed(&options, &["--semester", "--code", "--title"])?;
@@ -492,10 +753,12 @@ fn execute(
             workspace::ensure_dir(&subject)?;
             let path = subject.join(format!("{code}.toml"));
             manifest::publish_new(&path, &manifest::new_subject(code, title))?;
-            println!("{}", path.display());
+            out.line(path.display());
+            out.result = json!({"manifest": abs(&path)?, "folder": abs(&subject)?});
         }
         "list-semesters" => {
             allowed(&options, &[])?;
+            let mut semesters = Vec::new();
             if root.exists() {
                 for year in fs::read_dir(&root).map_err(|e| e.to_string())? {
                     let year = year.map_err(|e| e.to_string())?;
@@ -511,11 +774,14 @@ fn execute(
                         let path = year.path().join(term);
                         if fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir()) {
                             workspace::safe_path(&path)?;
-                            println!("{}/{term}", year_name.to_string_lossy());
+                            let semester = format!("{}/{term}", year_name.to_string_lossy());
+                            out.line(&semester);
+                            semesters.push(semester);
                         }
                     }
                 }
             }
+            out.result = json!({"semesters": semesters});
         }
         "list-subjects" => {
             allowed(&options, &["--semester"])?;
@@ -523,6 +789,7 @@ fn execute(
                 &root,
                 options.get("--semester").ok_or("missing --semester")?,
             )?;
+            let mut subjects = Vec::new();
             for path in subject_manifests(&dir)? {
                 let (mut doc, _) = load_subject(&path)?;
                 let stats = manifest::refresh_progress(&mut doc)?;
@@ -534,8 +801,17 @@ fn execute(
                     .get("title")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| format!("{}: missing title", path.display()))?;
-                println!("{code} {title} {stats}");
+                out.line(format!("{code} {title} {stats}"));
+                let mut subject = subject_json(&path, &doc)?;
+                subject["moodle_source_id"] = json!(
+                    doc.get("moodle")
+                        .and_then(|m| m.get("source_id"))
+                        .and_then(toml_edit::Item::as_str)
+                );
+                subject["progress"] = stats.to_json()?;
+                subjects.push(subject);
             }
+            out.result = json!({"subjects": subjects});
         }
         "add-section" | "add" | "add-subtask" | "register" | "list-items" | "list-sections"
         | "rate" | "done" => {
@@ -552,7 +828,7 @@ fn execute(
                 ],
                 "register" => &["--semester", "--subject", "--title", "--section", "--path"],
                 "rate" => &["--semester", "--subject", "--section", "--item", "--rating"],
-                "done" => &["--semester", "--subject", "--section", "--item"],
+                "done" => &["--semester", "--subject", "--section", "--item", "--set"],
                 _ => &["--semester", "--subject"],
             };
             allowed(&options, names)?;
@@ -563,18 +839,23 @@ fn execute(
                     let title = options.get("--title").ok_or("missing --title")?;
                     let id = manifest::add_section(&mut doc, title)?;
                     save_progress(&path, &mut doc, &original)?;
-                    println!("{id}");
+                    out.line(&id);
+                    out.result = json!({"id": id, "manifest": abs(&path)?});
                 }
                 "list-sections" => {
                     let stats = save_progress(&path, &mut doc, &original)?;
                     for entry in manifest::entries(&doc, "sections")?.iter() {
-                        println!(
+                        out.line(format!(
                             "{} {}",
                             manifest::field(entry, "id")?,
                             manifest::field(entry, "title")?
-                        );
+                        ));
                     }
-                    println!("{} {stats}", options["--subject"]);
+                    out.line(format!("{} {stats}", options["--subject"]));
+                    out.result = json!({
+                        "sections": sections_json(&doc)?,
+                        "progress": stats.to_json()?,
+                    });
                 }
                 "add" => {
                     let section = options.get("--section").ok_or("missing --section")?;
@@ -638,7 +919,12 @@ fn execute(
                         }
                         return Err(e);
                     }
-                    println!("{id}");
+                    out.line(&id);
+                    out.result = json!({
+                        "id": id,
+                        "note": note.as_deref().map(abs).transpose()?,
+                        "manifest": abs(&path)?,
+                    });
                 }
                 "add-subtask" => {
                     let section = options.get("--section").ok_or("missing --section")?;
@@ -660,8 +946,13 @@ fn execute(
                         .transpose()?;
                     manifest::add_subtask(&mut doc, section, item, title, rating)?;
                     let stats = save_progress(&path, &mut doc, &original)?;
-                    println!("{item}/{title}");
-                    println!("{} {stats}", options["--subject"]);
+                    out.line(format!("{item}/{title}"));
+                    out.line(format!("{} {stats}", options["--subject"]));
+                    out.result = json!({
+                        "address": format!("{item}/{title}"),
+                        "progress": stats.to_json()?,
+                        "manifest": abs(&path)?,
+                    });
                 }
                 "register" => {
                     let relative = options.get("--path").ok_or("missing --path")?;
@@ -683,7 +974,8 @@ fn execute(
                         Some(relative),
                     )?;
                     save_progress(&path, &mut doc, &original)?;
-                    println!("{id}");
+                    out.line(&id);
+                    out.result = json!({"id": id, "manifest": abs(&path)?});
                 }
                 "list-items" => {
                     let (statuses, untracked) = discovery::statuses(path.parent().unwrap(), &doc)?;
@@ -694,11 +986,12 @@ fn execute(
                     }
                     let stats = save_progress(&path, &mut doc, &original)?;
                     let mut numbers = std::collections::HashMap::<&str, usize>::new();
+                    let mut items = Vec::new();
                     for (entry, status) in manifest::entries(&doc, "items")?.iter().zip(statuses) {
                         let section = manifest::field(entry, "section")?;
                         let number = numbers.entry(section).or_default();
                         *number += 1;
-                        println!(
+                        out.line(format!(
                             "{} {} {} {} {status} rating={} done={} state={} number={}{}",
                             manifest::field(entry, "id")?,
                             section,
@@ -713,22 +1006,42 @@ fn execute(
                                 .get("progress")
                                 .and_then(toml_edit::Item::as_str)
                                 .map_or_else(String::new, |bar| format!(" progress={bar}"))
-                        );
+                        ));
                         if let Some(children) = entry
                             .get("subtasks")
                             .and_then(toml_edit::Item::as_array_of_tables)
                         {
                             list_children(
+                                out,
                                 children,
                                 manifest::field(entry, "title")?,
                                 &number.to_string(),
                             )?;
                         }
+                        if out.json {
+                            let id = manifest::field(entry, "id")?;
+                            items.push(item_json(
+                                &doc,
+                                entry,
+                                section,
+                                Some(status),
+                                Some(id.to_owned()),
+                                number.to_string(),
+                                false,
+                            )?);
+                        }
                     }
-                    for relative in untracked {
-                        println!("UNTRACKED {relative}");
+                    for relative in &untracked {
+                        out.line(format!("UNTRACKED {relative}"));
                     }
-                    println!("{} {stats}", options["--subject"]);
+                    out.line(format!("{} {stats}", options["--subject"]));
+                    out.result = json!({
+                        "subject": subject_json(&path, &doc)?,
+                        "sections": sections_json(&doc)?,
+                        "items": items,
+                        "untracked": untracked,
+                        "progress": stats.to_json()?,
+                    });
                 }
                 "rate" => {
                     let item = options.get("--item").ok_or("missing --item")?;
@@ -746,16 +1059,33 @@ fn execute(
                         rating,
                     )?;
                     let stats = save_progress(&path, &mut doc, &original)?;
-                    println!("{item} rating={rating}");
-                    println!("{} {stats}", options["--subject"]);
+                    out.line(format!("{item} rating={rating}"));
+                    out.line(format!("{} {stats}", options["--subject"]));
+                    out.result = json!({
+                        "item": item,
+                        "rating": rating,
+                        "progress": stats.to_json()?,
+                        "manifest": abs(&path)?,
+                    });
                 }
                 "done" => {
                     let item = options.get("--item").ok_or("missing --item")?;
-                    let done =
-                        manifest::toggle_target(&mut doc, options.get("--section").copied(), item)?;
+                    let section = options.get("--section").copied();
+                    let done = match options.get("--set").copied() {
+                        None => manifest::toggle_target(&mut doc, section, item)?,
+                        Some("true") => manifest::set_done_target(&mut doc, section, item, true)?,
+                        Some("false") => manifest::set_done_target(&mut doc, section, item, false)?,
+                        Some(_) => return Err("--set must be true or false".into()),
+                    };
                     let stats = save_progress(&path, &mut doc, &original)?;
-                    println!("{item} done={done}");
-                    println!("{} {stats}", options["--subject"]);
+                    out.line(format!("{item} done={done}"));
+                    out.line(format!("{} {stats}", options["--subject"]));
+                    out.result = json!({
+                        "item": item,
+                        "done": done,
+                        "progress": stats.to_json()?,
+                        "manifest": abs(&path)?,
+                    });
                 }
                 _ => unreachable!(),
             }
@@ -869,6 +1199,24 @@ mod tests {
         live::{collect_with, finish_collection},
     };
     #[test]
+    fn should_classify_cli_errors_for_json_clients() {
+        for (message, code) in [
+            ("/w/IZP.toml changed since read; retry", "conflict"),
+            (
+                "partial live import retained at /w/IAL.toml; protected_published=1 failures=2",
+                "partial",
+            ),
+            ("missing --semester", "usage"),
+            ("--rating must be an integer from 1 to 10", "usage"),
+            ("invalid or repeated option", "usage"),
+            ("unknown command: x", "usage"),
+            ("/w/IZP.toml: item a: done must be a Boolean", "failed"),
+            ("subject not found: IZP", "failed"),
+        ] {
+            assert_eq!(error_code(message), code, "{message}");
+        }
+    }
+    #[test]
     fn should_keep_active_destination_and_reuse_existing_subject_with_czech_title() {
         let dir = OwnedStage::new(&std::env::temp_dir()).unwrap();
         let semester = dir.root().join("2026-2027/winter");
@@ -914,7 +1262,13 @@ mod tests {
             "--browser".into(),
             "/does/not/exist".into(),
         ];
-        let error = dispatch(dir.root(), &args, Some("2026-2027/winter")).unwrap_err();
+        let error = dispatch(
+            dir.root(),
+            &args,
+            Some("2026-2027/winter"),
+            &mut Out::new(false),
+        )
+        .unwrap_err();
         assert!(error.contains("browser-start-failed"));
         assert_eq!(
             fs::read_to_string(dir.root().join(".fpt.toml")).unwrap(),
@@ -976,10 +1330,10 @@ mod tests {
             ("--item", id.as_str()),
             ("--rating", "7"),
         ]);
-        execute(dir.root(), "rate", &options).unwrap();
+        execute(dir.root(), "rate", &options, &mut Out::new(false)).unwrap();
         let mut options = options;
         options.remove("--rating");
-        execute(dir.root(), "done", &options).unwrap();
+        execute(dir.root(), "done", &options, &mut Out::new(false)).unwrap();
         finish_collection(&collected, &destination).unwrap();
         let (doc, _) = manifest::load(&report.manifest).unwrap();
         let item = doc["items"]
@@ -994,6 +1348,7 @@ mod tests {
 }
 
 fn list_children(
+    out: &Out,
     children: &toml_edit::ArrayOfTables,
     path: &str,
     number: &str,
@@ -1002,7 +1357,7 @@ fn list_children(
         let title = manifest::field(child, "title")?;
         let full_path = format!("{path}/{title}");
         let child_number = format!("{number}.{}", index + 1);
-        println!(
+        out.line(format!(
             "  {child_number} {full_path} FILELESS rating={} done={} state={}{}",
             manifest::rating(child)?.map_or_else(|| "unrated".into(), |n| n.to_string()),
             child
@@ -1014,12 +1369,12 @@ fn list_children(
                 .get("progress")
                 .and_then(toml_edit::Item::as_str)
                 .map_or_else(String::new, |bar| format!(" progress={bar}"))
-        );
+        ));
         if let Some(nested) = child
             .get("subtasks")
             .and_then(toml_edit::Item::as_array_of_tables)
         {
-            list_children(nested, &full_path, &child_number)?;
+            list_children(out, nested, &full_path, &child_number)?;
         }
     }
     Ok(())

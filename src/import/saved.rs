@@ -1,3 +1,4 @@
+use super::refresh::{self, ContentComparison, MaterialProvenance, NoteInput, SemanticKind};
 use super::*;
 use super::{markdown as md, moodle};
 use crate::storage::{discovery, import as store, manifest, workspace};
@@ -267,6 +268,9 @@ pub fn publish_course(
             }
         }
     }
+    store::validate_metadata(&destination, &doc)?;
+    let historical = doc.clone();
+    let mut organisation = Vec::new();
     field(&mut doc, "source_id", &course.source.id)?;
     field(&mut doc, "source_url", &course.source.url)?;
     field(&mut doc, "source_title", &course.title)?;
@@ -331,6 +335,21 @@ pub fn publish_course(
             .unwrap()
             .to_owned();
         for context in s.activities.iter().map(Some).chain(std::iter::once(None)) {
+            if let Some(a) = context {
+                if let Some(old) = manifest::entries(&historical, "items")?
+                    .iter()
+                    .find(|t| store::get(t, "source_id") == Some(&a.source.id))
+                {
+                    if store::get(old, "source_title").is_some_and(|t| t != a.title) {
+                        organisation.push(OrganisationChange {
+                            source_id: a.source.id.clone(),
+                            work_item_id: store::get(old, "id").map(str::to_owned),
+                            title: a.title.clone(),
+                            reason: "title-changed",
+                        });
+                    }
+                }
+            }
             let direct = course
                 .direct_files
                 .get(&s.source.id)
@@ -696,10 +715,27 @@ pub fn publish_course(
             }
             continue;
         }
+        let provenance = if matches!(pending.source, BytesSource::Baselines(..)) {
+            MaterialProvenance::RetainedBaseline
+        } else {
+            MaterialProvenance::ObservedBytes
+        };
         let i = pending.input;
-        let result = store::publish_artifact(&destination, &mut doc, &i)?;
+        let assessment = store::assess_artifact(
+            &destination,
+            &historical,
+            &i,
+            SemanticKind::Binary,
+            None,
+            provenance,
+            &ContentAuthority::Complete,
+        )?;
+        let result =
+            store::publish_assessed_artifact(&destination, &mut doc, &i, None, &assessment)?;
         diagnostics.extend(result.diagnostics);
-        set_work_path(&mut doc, i.work_item_id.as_deref(), result.path.as_deref());
+        if result.path.is_some() {
+            set_work_path(&mut doc, i.work_item_id.as_deref(), result.path.as_deref());
+        }
         if let Some(path) = result.path {
             links.insert(moodle::url_key(&i.source_url), path.clone());
             for alias in &i.source_urls {
@@ -722,6 +758,13 @@ pub fn publish_course(
             .cloned()
             .ok_or("cyclic publication order")?;
         let mut note = notes.remove(&key).unwrap();
+        let observation = refresh::observe_note(
+            match note.activity {
+                Some(a) => NoteInput::Activity(a),
+                None => NoteInput::Root(course),
+            },
+            true,
+        );
         let mut map = links.clone();
         if let Some(keys) = blocked.get(&key) {
             for k in keys {
@@ -734,23 +777,79 @@ pub fn publish_course(
             .unwrap_or(&note.input.preferred_path)
             .to_owned();
         note.input.rendered = render(&note, &course, &current, &map)?;
+        let kind = if note.activity.is_some() {
+            SemanticKind::Activity
+        } else {
+            SemanticKind::Root
+        };
+        let assessment = store::assess_artifact(
+            &destination,
+            &historical,
+            &note.input,
+            kind,
+            Some(&observation),
+            MaterialProvenance::ObservedBytes,
+            &ContentAuthority::Complete,
+        )?;
+        if let refresh::Projection::Known(new) = &observation {
+            if let Some(old) = store::artifact(&historical, &note.input.id) {
+                if let Some(versions) = old.get("versions").and_then(Item::as_array_of_tables) {
+                    if let Some(v) = versions.iter().last() {
+                        if let Ok(old) = store::load_observation(
+                            &destination,
+                            v,
+                            &note.input.id,
+                            &note.input.owner_source_id,
+                            kind,
+                            &format!("version:{}", versions.len()),
+                        ) {
+                            for r in &new.organisation {
+                                if old
+                                    .organisation
+                                    .iter()
+                                    .find(|old| old.source_id == r.source_id)
+                                    .is_some_and(|old| old.title != r.title)
+                                    && !organisation.iter().any(|o| o.source_id == r.source_id)
+                                {
+                                    organisation.push(OrganisationChange {
+                                        source_id: r.source_id.clone(),
+                                        work_item_id: note.input.work_item_id.clone(),
+                                        title: r.title.clone(),
+                                        reason: "title-changed",
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let selected = store::select_artifact_path(
             &destination,
             &doc,
             &note.input.id,
             &note.input.preferred_path,
-            !store::artifact_unchanged(&destination, &doc, &note.input),
+            assessment.upstream == ContentComparison::Changed
+                || (assessment.upstream == ContentComparison::Same && assessment.rendered_changed),
             &BTreeSet::new(),
         )?;
         note.input.preferred_path = selected;
         note.input.rendered = render(&note, &course, &note.input.preferred_path, &map)?;
-        let result = store::publish_artifact(&destination, &mut doc, &note.input)?;
-        diagnostics.extend(result.diagnostics);
-        set_work_path(
+        let result = store::publish_assessed_artifact(
+            &destination,
             &mut doc,
-            note.input.work_item_id.as_deref(),
-            result.path.as_deref(),
-        );
+            &note.input,
+            Some(&observation),
+            &assessment,
+        )?;
+        diagnostics.extend(result.diagnostics);
+        if result.path.is_some() {
+            set_work_path(
+                &mut doc,
+                note.input.work_item_id.as_deref(),
+                result.path.as_deref(),
+            );
+        }
         if let Some(path) = result.path {
             for (alias, owner) in &aliases {
                 if owner == &key {
@@ -772,11 +871,19 @@ pub fn publish_course(
             .map_err(|e| format!("{e}; published files preserved, retry import"))?,
         None => manifest::publish_new(&manifest_path, &doc)?,
     }
+    for change in &organisation {
+        diagnostics.push(Diagnostic {
+            source_id: change.source_id.clone(),
+            code: "organisation-change",
+            message: format!("organisation: {} ({})", change.title, change.reason),
+        });
+    }
     Ok(ImportReport {
         manifest: manifest_path,
         root_note,
         work_items: manifest::entries(&doc, "items")?.len(),
         diagnostics,
+        organisation,
     })
 }
 

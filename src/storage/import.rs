@@ -1,4 +1,10 @@
 use super::{discovery, manifest, workspace};
+use crate::import::{
+    ContentAuthority,
+    refresh::{
+        self, ContentComparison, MaterialProvenance, Projection, SemanticKind, UnknownReason,
+    },
+};
 use crate::import::{Diagnostic, Section, Source};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -196,6 +202,30 @@ pub struct PublishedArtifact {
     pub id: String,
     pub path: Option<String>,
     pub diagnostics: Vec<Diagnostic>,
+    pub outcome: PublicationOutcome,
+    pub committed_version: Option<usize>,
+    pub previous_path: Option<String>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PublicationOutcome {
+    Unchanged,
+    Added,
+    ContentUpdated,
+    Conflict,
+    Recovered,
+    OrganisationPublished,
+    ComparisonUnverified,
+    RetainedIncomplete,
+    Failed,
+}
+#[derive(Clone, Debug)]
+pub struct ArtifactAssessment {
+    pub upstream: ContentComparison,
+    pub local_edited: Option<bool>,
+    pub rendered_changed: bool,
+    pub local_missing: bool,
+    pub previous_path: Option<String>,
+    pub retain_incomplete: bool,
 }
 fn regular(subject: &Path, path: &str) -> Result<bool, String> {
     let path = discovery::relative_file(subject, path)?;
@@ -215,7 +245,7 @@ pub fn select_artifact_path(
 ) -> Result<String, String> {
     discovery::relative_file(subject, preferred)?;
     if let Some(current) = artifact(doc, id).and_then(|t| get(t, "path")) {
-        if !needs_version || !discovery::relative_file(subject, current)?.exists() {
+        if !needs_version {
             return Ok(current.into());
         }
     }
@@ -240,7 +270,9 @@ pub fn select_artifact_path(
             .to_string_lossy()
             .into_owned();
         let full = discovery::relative_file(subject, &candidate)?;
-        if !full.exists() && !reserved.contains(&candidate) {
+        let historical_slot = needs_version
+            && artifact(doc, id).and_then(|t| get(t, "path")) == Some(candidate.as_str());
+        if !full.exists() && !reserved.contains(&candidate) && !historical_slot {
             return Ok(candidate);
         }
     }
@@ -298,11 +330,19 @@ pub fn publish_artifact(
     doc: &mut DocumentMut,
     i: &ArtifactInput,
 ) -> Result<PublishedArtifact, String> {
+    publish_bytes_artifact(subject, doc, i, false)
+}
+fn publish_bytes_artifact(
+    subject: &Path,
+    doc: &mut DocumentMut,
+    i: &ArtifactInput,
+    force_version: bool,
+) -> Result<PublishedArtifact, String> {
     discovery::relative_file(subject, &i.preferred_path)?;
-    if !i.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+    if i.id.is_empty() || !i.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         return Err("invalid artifact ID".into());
     }
-    let unchanged = artifact_unchanged(subject, doc, i);
+    let unchanged = !force_version && artifact_unchanged(subject, doc, i);
     let current = artifact(doc, &i.id)
         .and_then(|t| get(t, "path"))
         .map(str::to_owned);
@@ -330,8 +370,11 @@ pub fn publish_artifact(
         t.remove("diagnostic");
         return Ok(PublishedArtifact {
             id: i.id.clone(),
-            path: current,
+            path: current.clone(),
             diagnostics: vec![],
+            outcome: PublicationOutcome::Unchanged,
+            committed_version: None,
+            previous_path: current,
         });
     }
     let reuse = i
@@ -441,6 +484,16 @@ pub fn publish_artifact(
                 id: i.id.clone(),
                 path: Some(path),
                 diagnostics: vec![],
+                outcome: if current.is_none() {
+                    PublicationOutcome::Added
+                } else {
+                    PublicationOutcome::Recovered
+                },
+                committed_version: artifact(doc, &i.id)
+                    .and_then(|t| t.get("versions"))
+                    .and_then(Item::as_array_of_tables)
+                    .map(|v| v.len()),
+                previous_path: current,
             })
         }
         Err(e) => {
@@ -450,10 +503,15 @@ pub fn publish_artifact(
                 "failed",
                 "artifact publication failed; preserve files and retry",
             )?;
-            let old = current.filter(|p| regular(subject, p).unwrap_or(false));
+            let old = current
+                .clone()
+                .filter(|p| regular(subject, p).unwrap_or(false));
             Ok(PublishedArtifact {
                 id: i.id.clone(),
                 path: old,
+                outcome: PublicationOutcome::Failed,
+                committed_version: None,
+                previous_path: current.clone(),
                 diagnostics: vec![Diagnostic {
                     source_id: i.owner_source_id.clone(),
                     code: "publication-failed",
@@ -462,6 +520,609 @@ pub fn publish_artifact(
             })
         }
     }
+}
+
+fn bounded_baseline(
+    subject: &Path,
+    row: &Table,
+    key: &str,
+    max: usize,
+) -> Result<Vec<u8>, UnknownReason> {
+    read_baseline(subject, row, key, Some(max as u64))
+}
+fn read_baseline(
+    subject: &Path,
+    row: &Table,
+    key: &str,
+    max: Option<u64>,
+) -> Result<Vec<u8>, UnknownReason> {
+    let path = get(row, key).ok_or(UnknownReason::MissingHistory)?;
+    let full =
+        discovery::relative_file(subject, path).map_err(|_| UnknownReason::CorruptHistory)?;
+    read_regular(&full, max).map_err(|e| {
+        if e == "material-size-limit" {
+            UnknownReason::ResourceLimit
+        } else {
+            UnknownReason::MissingHistory
+        }
+    })
+}
+pub fn load_observation(
+    subject: &Path,
+    row: &Table,
+    artifact_id: &str,
+    owner: &str,
+    kind: SemanticKind,
+    publication: &str,
+) -> Result<refresh::StudyObservation, UnknownReason> {
+    match get(row, "semantic_format") {
+        None => return Err(UnknownReason::MissingHistory),
+        Some(refresh::FORMAT) => (),
+        Some(_) => return Err(UnknownReason::UnsupportedFormat),
+    }
+    if get(row, "semantic_kind") != Some(kind.name()) {
+        return Err(UnknownReason::ForeignEvidence);
+    }
+    let bytes = bounded_baseline(subject, row, "semantic_baseline", refresh::SIDECAR_LIMIT)?;
+    refresh::decode_observation(&bytes, artifact_id, owner, kind, publication)
+}
+pub fn assess_artifact(
+    subject: &Path,
+    doc: &DocumentMut,
+    input: &ArtifactInput,
+    kind: SemanticKind,
+    incoming: Option<&Projection>,
+    provenance: MaterialProvenance,
+    content_authority: &ContentAuthority,
+) -> Result<ArtifactAssessment, String> {
+    validate_metadata(subject, doc)?;
+    if input.id.is_empty()
+        || input.id.len() > 4096
+        || !input
+            .id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return Err("invalid artifact ID".into());
+    }
+    for url in std::iter::once(&input.source_url).chain(input.source_urls.iter()) {
+        if crate::import::moodle::clean_url(url, url).as_deref() != Some(url.as_str()) {
+            return Err("unsafe artifact source URL".into());
+        }
+    }
+    discovery::relative_file(subject, &input.preferred_path)?;
+    let old = artifact(doc, &input.id);
+    if old.is_some_and(|t| get(t, "owner_source_id") != Some(input.owner_source_id.as_str())) {
+        return Err("artifact owner changed".into());
+    }
+    let previous_path = old.and_then(|t| get(t, "path")).map(str::to_owned);
+    let version = old.and_then(latest);
+    let local_missing = match previous_path.as_deref() {
+        Some(p) => !regular(subject, p)?,
+        None => true,
+    };
+    let byte_limit = if kind == SemanticKind::Binary {
+        None
+    } else {
+        Some(refresh::SIDECAR_LIMIT as u64)
+    };
+    let rendered_baseline =
+        version.and_then(|v| read_baseline(subject, v, "rendered_baseline", byte_limit).ok());
+    let local_edited = if rendered_baseline.is_none() {
+        None
+    } else if local_missing {
+        Some(false)
+    } else {
+        previous_path
+            .as_deref()
+            .and_then(|p| discovery::relative_file(subject, p).ok())
+            .and_then(|p| read_regular(&p, byte_limit).ok())
+            .zip(rendered_baseline.as_ref())
+            .map(|(local, baseline)| local != *baseline)
+    };
+    let mut rendered_changed = rendered_baseline
+        .as_ref()
+        .is_none_or(|b| *b != input.rendered);
+    let retain_incomplete = version.is_some()
+        && (provenance != MaterialProvenance::ObservedBytes
+            || !matches!(content_authority, ContentAuthority::Complete));
+    let compare = || -> Result<ContentComparison, UnknownReason> {
+        if provenance != MaterialProvenance::ObservedBytes
+            || !matches!(content_authority, ContentAuthority::Complete)
+        {
+            return Err(UnknownReason::IncompleteContent);
+        }
+        let incoming = if kind == SemanticKind::Binary {
+            None
+        } else {
+            match incoming {
+                Some(Projection::Known(o)) => {
+                    refresh::validate(o)?;
+                    if o.kind != kind || o.owner_source_id != input.owner_source_id {
+                        return Err(UnknownReason::ForeignEvidence);
+                    }
+                    Some(o)
+                }
+                Some(Projection::Unknown(r)) => return Err(*r),
+                None => return Err(UnknownReason::IncompleteContent),
+            }
+        };
+        let Some(v) = version else {
+            return Ok(ContentComparison::Changed);
+        };
+        if get(v, "content_authority") == Some("unverified") {
+            return Err(UnknownReason::IncompleteContent);
+        }
+        if kind == SemanticKind::Binary {
+            let old = read_baseline(subject, v, "source_baseline", None)?;
+            return Ok(if old == input.upstream {
+                ContentComparison::Same
+            } else {
+                ContentComparison::Changed
+            });
+        }
+        let incoming = incoming.unwrap();
+        let n = old
+            .unwrap()
+            .get("versions")
+            .and_then(Item::as_array_of_tables)
+            .unwrap()
+            .len();
+        if v.get("semantic_format").is_some() && get(v, "semantic_format") != Some("study-v1") {
+            let observation = load_observation(
+                subject,
+                v,
+                &input.id,
+                &input.owner_source_id,
+                kind,
+                &format!("version:{n}"),
+            )?;
+            let bytes = bounded_baseline(subject, v, "source_baseline", refresh::SIDECAR_LIMIT)?;
+            let proof = refresh::bound_history(bytes.clone(), observation);
+            return Ok(refresh::compare_legacy(
+                &refresh::project_legacy(&bytes, kind, &input.owner_source_id, Some(&proof))?,
+                incoming,
+            ));
+        }
+        let bytes = bounded_baseline(subject, v, "source_baseline", refresh::INPUT_LIMIT)?;
+        Ok(refresh::compare_legacy(
+            &refresh::project_legacy(&bytes, kind, &input.owner_source_id, None)?,
+            incoming,
+        ))
+    };
+    let upstream = match compare() {
+        Ok(c) => c,
+        Err(reason) => ContentComparison::Unknown { reason },
+    };
+    if upstream == ContentComparison::Same && kind != SemanticKind::Binary && rendered_changed {
+        if let (Some(v), Some(Projection::Known(new))) = (version, incoming) {
+            let n = old
+                .unwrap()
+                .get("versions")
+                .and_then(Item::as_array_of_tables)
+                .unwrap()
+                .len();
+            let organisation_changed = load_observation(
+                subject,
+                v,
+                &input.id,
+                &input.owner_source_id,
+                kind,
+                &format!("version:{n}"),
+            )
+            .is_ok_and(|old| old.organisation != new.organisation);
+            let same_source = bounded_baseline(subject, v, "source_baseline", refresh::INPUT_LIMIT)
+                .is_ok_and(|b| b == input.upstream);
+            // Changed display decoration is not a new source revision. A relink
+            // with the same source, or observed organisation change, is separate.
+            if !organisation_changed && !same_source {
+                rendered_changed = false;
+            }
+        }
+    }
+    Ok(ArtifactAssessment {
+        upstream,
+        local_edited,
+        rendered_changed,
+        local_missing,
+        previous_path,
+        retain_incomplete,
+    })
+}
+fn artifact_mut<'a>(doc: &'a mut DocumentMut, i: &ArtifactInput) -> Result<&'a mut Table, String> {
+    let entries = tables(doc, "artifacts")?;
+    let existing = entries.iter().position(|t| get(t, "id") == Some(&i.id));
+    let n = existing.unwrap_or_else(|| {
+        entries.push(Table::new());
+        entries.len() - 1
+    });
+    let t = entries.get_mut(n).unwrap();
+    if get(t, "id").is_none() {
+        for (k, v) in [
+            ("id", i.id.as_str()),
+            ("owner_source_id", i.owner_source_id.as_str()),
+            ("source_url", i.source_url.as_str()),
+            ("status", "unavailable"),
+        ] {
+            set(t, k, v);
+        }
+        if let Some(w) = &i.work_item_id {
+            set(t, "work_item_id", w);
+        }
+    }
+    Ok(t)
+}
+fn children<'a>(t: &'a mut Table, key: &str) -> Result<&'a mut ArrayOfTables, String> {
+    if t.get(key).is_none() {
+        t[key] = Item::ArrayOfTables(ArrayOfTables::new());
+    }
+    t.get_mut(key)
+        .and_then(Item::as_array_of_tables_mut)
+        .ok_or_else(|| format!("invalid artifact {key}"))
+}
+fn immutable_semantics(
+    subject: &Path,
+    row: &mut Table,
+    i: &ArtifactInput,
+    o: &refresh::StudyObservation,
+    publication: &str,
+) -> Result<(), String> {
+    if o.owner_source_id != i.owner_source_id {
+        return Err("foreign semantic owner".into());
+    }
+    let bytes =
+        refresh::encode_observation(o, &i.id, publication).map_err(|r| r.code().to_owned())?;
+    let parent = Path::new(manifest::field(row, "path")?)
+        .parent()
+        .unwrap_or(Path::new(""));
+    let path = (1..10000)
+        .map(|n| {
+            parent
+                .join(format!(".fit-semantic-{}-{n}.bin", i.id))
+                .to_string_lossy()
+                .into_owned()
+        })
+        .find(|p| discovery::relative_file(subject, p).is_ok_and(|p| !p.exists()))
+        .ok_or("semantic baseline collisions")?;
+    manifest::publish_bytes(&discovery::relative_file(subject, &path)?, &bytes)?;
+    for (k, v) in [
+        ("semantic_format", refresh::FORMAT),
+        ("semantic_kind", o.kind.name()),
+        ("semantic_baseline", path.as_str()),
+    ] {
+        set(row, k, v);
+    }
+    Ok(())
+}
+fn retained_result(
+    subject: &Path,
+    i: &ArtifactInput,
+    a: &ArtifactAssessment,
+    outcome: PublicationOutcome,
+    diagnostics: Vec<Diagnostic>,
+) -> PublishedArtifact {
+    PublishedArtifact {
+        id: i.id.clone(),
+        path: a
+            .previous_path
+            .clone()
+            .filter(|p| regular(subject, p).unwrap_or(false)),
+        diagnostics,
+        outcome,
+        committed_version: None,
+        previous_path: a.previous_path.clone(),
+    }
+}
+pub fn publish_assessed_artifact(
+    subject: &Path,
+    doc: &mut DocumentMut,
+    i: &ArtifactInput,
+    incoming: Option<&Projection>,
+    assessment: &ArtifactAssessment,
+) -> Result<PublishedArtifact, String> {
+    validate_metadata(subject, doc)?;
+    let old = artifact(doc, &i.id).cloned();
+    let old_versions = old
+        .as_ref()
+        .and_then(|t| t.get("versions"))
+        .and_then(Item::as_array_of_tables)
+        .map_or(0, |v| v.len());
+    let mut comparison = assessment.upstream;
+    if comparison == ContentComparison::Changed
+        && old_versions > 0
+        && assessment.local_edited.is_none()
+    {
+        comparison = ContentComparison::Unknown {
+            reason: UnknownReason::MissingHistory,
+        };
+    }
+    if assessment.retain_incomplete {
+        return Ok(retained_result(
+            subject,
+            i,
+            assessment,
+            PublicationOutcome::RetainedIncomplete,
+            vec![Diagnostic {
+                source_id: i.owner_source_id.clone(),
+                code: "incomplete-content",
+                message: "incomplete content; retained successful artifact".into(),
+            }],
+        ));
+    }
+    if let ContentComparison::Unknown { reason } = comparison {
+        let mut provisional = doc.clone();
+        let t = artifact_mut(&mut provisional, i)?;
+        set(t, "comparison_status", "unverified");
+        set(t, "comparison_reason", reason.code());
+        let known = match incoming {
+            Some(Projection::Known(o)) => Some(o),
+            _ => None,
+        };
+        let latest_candidate = t
+            .get("candidates")
+            .and_then(Item::as_array_of_tables)
+            .and_then(|v| v.iter().last());
+        let equal = latest_candidate.is_some_and(|c| {
+            let bytes_same = bounded_baseline(
+                subject,
+                c,
+                "source_baseline",
+                i.upstream.len().max(refresh::SIDECAR_LIMIT),
+            )
+            .is_ok_and(|b| b == i.upstream)
+                && bounded_baseline(
+                    subject,
+                    c,
+                    "rendered_baseline",
+                    i.rendered.len().max(refresh::SIDECAR_LIMIT),
+                )
+                .is_ok_and(|b| b == i.rendered);
+            bytes_same
+                && match known {
+                    Some(o) => get(c, "id").is_some_and(|id| {
+                        load_observation(
+                            subject,
+                            c,
+                            &i.id,
+                            &i.owner_source_id,
+                            o.kind,
+                            &format!("candidate:{id}"),
+                        )
+                        .is_ok_and(|old| old == *o)
+                    }),
+                    None => c.get("semantic_baseline").is_none(),
+                }
+        });
+        let exact_legacy = latest_candidate.is_none()
+            && old.as_ref().and_then(latest).is_some_and(|v| {
+                bounded_baseline(
+                    subject,
+                    v,
+                    "source_baseline",
+                    i.upstream.len().max(refresh::SIDECAR_LIMIT),
+                )
+                .is_ok_and(|b| b == i.upstream)
+                    && bounded_baseline(
+                        subject,
+                        v,
+                        "rendered_baseline",
+                        i.rendered.len().max(refresh::SIDECAR_LIMIT),
+                    )
+                    .is_ok_and(|b| b == i.rendered)
+            });
+        if !equal && !exact_legacy {
+            let n = t
+                .get("candidates")
+                .and_then(Item::as_array_of_tables)
+                .map_or(1, |v| v.len() + 1);
+            let id = format!("candidate-{n}");
+            let mut c = Table::new();
+            set(&mut c, "id", &id);
+            set(&mut c, "reason", reason.code());
+            let parent = Path::new(
+                assessment
+                    .previous_path
+                    .as_deref()
+                    .unwrap_or(&i.preferred_path),
+            )
+            .parent()
+            .unwrap_or(Path::new(""));
+            let mut sequence = n;
+            let (path, up, render) = loop {
+                let file = |prefix: &str, ext: &str| {
+                    parent
+                        .join(format!(".fit-{prefix}-{}-{sequence}.{ext}", i.id))
+                        .to_string_lossy()
+                        .into_owned()
+                };
+                let paths = (
+                    file("candidate", "md"),
+                    file("candidate-upstream", "bin"),
+                    file("candidate-rendered", "bin"),
+                );
+                if [&paths.0, &paths.1, &paths.2]
+                    .iter()
+                    .all(|p| discovery::relative_file(subject, p).is_ok_and(|p| !p.exists()))
+                {
+                    break paths;
+                }
+                sequence += 1;
+                if sequence >= 10000 {
+                    return Err("candidate collisions".into());
+                }
+            };
+            let write = (|| -> Result<(), String> {
+                let full = discovery::relative_file(subject, &path)?;
+                workspace::ensure_dir(full.parent().unwrap())?;
+                manifest::publish_bytes(&full, &i.rendered)?;
+                manifest::publish_bytes(&discovery::relative_file(subject, &up)?, &i.upstream)?;
+                manifest::publish_bytes(&discovery::relative_file(subject, &render)?, &i.rendered)?;
+                for (k, v) in [
+                    ("path", path.as_str()),
+                    ("source_baseline", up.as_str()),
+                    ("rendered_baseline", render.as_str()),
+                ] {
+                    set(&mut c, k, v);
+                }
+                if let Some(o) = known {
+                    immutable_semantics(subject, &mut c, i, o, &format!("candidate:{id}"))?;
+                }
+                Ok(())
+            })();
+            if let Err(e) = write {
+                return Ok(retained_result(
+                    subject,
+                    i,
+                    assessment,
+                    PublicationOutcome::Failed,
+                    vec![Diagnostic {
+                        source_id: i.owner_source_id.clone(),
+                        code: "publication-failed",
+                        message: e,
+                    }],
+                ));
+            }
+            children(t, "candidates")?.push(c);
+        }
+        *doc = provisional;
+        return Ok(retained_result(
+            subject,
+            i,
+            assessment,
+            PublicationOutcome::ComparisonUnverified,
+            vec![Diagnostic {
+                source_id: i.owner_source_id.clone(),
+                code: "comparison-unverified",
+                message: format!("comparison-unverified: {}", reason.code()),
+            }],
+        ));
+    }
+    if comparison == ContentComparison::Same
+        && !assessment.rendered_changed
+        && !assessment.local_missing
+    {
+        let t = artifact_mut(doc, i)?;
+        merge_aliases(t, &i.source_urls);
+        t.remove("diagnostic");
+        if !matches!(get(t, "status"), Some("local" | "generated")) {
+            set(
+                t,
+                "status",
+                if i.reuse_local.is_some() {
+                    "local"
+                } else {
+                    "generated"
+                },
+            );
+        }
+        t.remove("comparison_status");
+        t.remove("comparison_reason");
+        return Ok(retained_result(
+            subject,
+            i,
+            assessment,
+            PublicationOutcome::Unchanged,
+            vec![],
+        ));
+    }
+    let mut provisional = doc.clone();
+    let force = comparison == ContentComparison::Changed || assessment.rendered_changed;
+    let mut published = publish_bytes_artifact(subject, &mut provisional, i, force)?;
+    if published.outcome == PublicationOutcome::Failed {
+        return Ok(published);
+    }
+    let t = artifact_mut(&mut provisional, i)?;
+    let n = t
+        .get("versions")
+        .and_then(Item::as_array_of_tables)
+        .map_or(0, |v| v.len());
+    if n > old_versions {
+        let v = children(t, "versions")?.get_mut(n - 1).unwrap();
+        let semantic = (|| -> Result<(), String> {
+            if let Some(Projection::Known(o)) = incoming {
+                immutable_semantics(subject, v, i, o, &format!("version:{n}"))?;
+            }
+            Ok(())
+        })();
+        if let Err(e) = semantic {
+            return Ok(retained_result(
+                subject,
+                i,
+                assessment,
+                PublicationOutcome::Failed,
+                vec![Diagnostic {
+                    source_id: i.owner_source_id.clone(),
+                    code: "publication-failed",
+                    message: e,
+                }],
+            ));
+        }
+        if comparison == ContentComparison::Changed && old_versions > 0 {
+            let prev = old.as_ref().and_then(latest).unwrap();
+            let reviews = children(t, "reviews")?;
+            let mut review = Table::new();
+            let conflict = assessment.local_edited == Some(true);
+            set(&mut review, "id", &format!("review-{}", reviews.len() + 1));
+            set(
+                &mut review,
+                "kind",
+                if conflict { "conflict" } else { "update" },
+            );
+            set(&mut review, "state", "pending");
+            review["previous_version"] = value(old_versions as i64);
+            review["published_version"] = value(n as i64);
+            for (k, v) in [
+                ("local_path", assessment.previous_path.as_deref().unwrap()),
+                ("incoming_path", published.path.as_deref().unwrap()),
+                (
+                    "previous_source_baseline",
+                    manifest::field(prev, "source_baseline")?,
+                ),
+                (
+                    "previous_rendered_baseline",
+                    manifest::field(prev, "rendered_baseline")?,
+                ),
+                (
+                    "reason",
+                    if conflict {
+                        "upstream-changed-local-edited"
+                    } else {
+                        "upstream-content-changed"
+                    },
+                ),
+            ] {
+                set(&mut review, k, v);
+            }
+            if let Some(p) = get(prev, "semantic_baseline") {
+                set(&mut review, "previous_semantic_baseline", p);
+            }
+            let new = children(t, "versions")?
+                .get(n - 1)
+                .and_then(|v| get(v, "semantic_baseline"))
+                .map(str::to_owned);
+            if let Some(p) = new {
+                set(&mut review, "new_semantic_baseline", &p);
+            }
+            children(t, "reviews")?.push(review);
+            published.outcome = if conflict {
+                PublicationOutcome::Conflict
+            } else {
+                PublicationOutcome::ContentUpdated
+            };
+        } else {
+            published.outcome = if old_versions == 0 {
+                PublicationOutcome::Added
+            } else {
+                PublicationOutcome::OrganisationPublished
+            };
+        }
+        published.committed_version = Some(n);
+    }
+    let t = artifact_mut(&mut provisional, i)?;
+    t.remove("comparison_status");
+    t.remove("comparison_reason");
+    *doc = provisional;
+    Ok(published)
 }
 
 fn merge_aliases(t: &mut Table, incoming: &[String]) {
@@ -661,8 +1322,162 @@ pub fn validate_metadata(subject: &Path, doc: &DocumentMut) -> Result<(), String
                 for k in ["path", "source_baseline", "rendered_baseline"] {
                     discovery::relative_file(subject, manifest::field(v, k)?)?;
                 }
+                validate_semantic_metadata(subject, v)?;
             }
         }
+        for key in [
+            "path",
+            "work_item_id",
+            "diagnostic",
+            "comparison_status",
+            "comparison_reason",
+        ] {
+            if t.get(key).is_some_and(|v| v.as_str().is_none()) {
+                return Err(format!("invalid artifact {key}"));
+            }
+        }
+        if let Some(status) = get(t, "comparison_status") {
+            if status != "unverified"
+                || !valid_comparison_reason(manifest::field(t, "comparison_reason")?)
+            {
+                return Err("invalid comparison metadata".into());
+            }
+        } else if t.get("comparison_reason").is_some() {
+            return Err("comparison reason without status".into());
+        }
+        if let Some(candidates) = t.get("candidates") {
+            for (index, c) in candidates
+                .as_array_of_tables()
+                .ok_or("invalid artifact candidates")?
+                .iter()
+                .enumerate()
+            {
+                if get(c, "id") != Some(format!("candidate-{}", index + 1).as_str()) {
+                    return Err("invalid candidate sequence".into());
+                }
+                for k in ["path", "source_baseline", "rendered_baseline"] {
+                    discovery::relative_file(subject, manifest::field(c, k)?)?;
+                }
+                if !valid_comparison_reason(manifest::field(c, "reason")?) {
+                    return Err("invalid candidate reason".into());
+                }
+                validate_semantic_metadata(subject, c)?;
+            }
+        }
+        if let Some(reviews) = t.get("reviews") {
+            let versions = t
+                .get("versions")
+                .and_then(Item::as_array_of_tables)
+                .ok_or("reviews without versions")?;
+            for (index, r) in reviews
+                .as_array_of_tables()
+                .ok_or("invalid reviews")?
+                .iter()
+                .enumerate()
+            {
+                if get(r, "id") != Some(format!("review-{}", index + 1).as_str())
+                    || !matches!(get(r, "kind"), Some("update" | "conflict"))
+                    || !matches!(get(r, "state"), Some("pending" | "acknowledged"))
+                {
+                    return Err("invalid review metadata".into());
+                }
+                let reference = |key: &str| -> Result<usize, String> {
+                    r.get(key)
+                        .and_then(Item::as_integer)
+                        .and_then(|n| usize::try_from(n).ok())
+                        .filter(|n| *n > 0 && *n <= versions.len())
+                        .ok_or_else(|| format!("invalid {key}"))
+                };
+                let previous = reference("previous_version")?;
+                let new = reference("published_version")?;
+                if previous >= new {
+                    return Err("invalid review version order".into());
+                }
+                let old = versions.get(previous - 1).unwrap();
+                let incoming = versions.get(new - 1).unwrap();
+                for (k, row, field) in [
+                    ("local_path", old, "path"),
+                    ("incoming_path", incoming, "path"),
+                    ("previous_source_baseline", old, "source_baseline"),
+                    ("previous_rendered_baseline", old, "rendered_baseline"),
+                ] {
+                    let p = manifest::field(r, k)?;
+                    discovery::relative_file(subject, p)?;
+                    if get(row, field) != Some(p) {
+                        return Err("review reference differs from bound version".into());
+                    }
+                }
+                manifest::field(r, "reason")?;
+                for (key, row) in [
+                    ("previous_semantic_baseline", old),
+                    ("new_semantic_baseline", incoming),
+                ] {
+                    if let Some(p) = r.get(key) {
+                        let p = p.as_str().ok_or("invalid review semantic path")?;
+                        discovery::relative_file(subject, p)?;
+                        if get(row, "semantic_baseline") != Some(p) {
+                            return Err("foreign review semantic reference".into());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+fn valid_comparison_reason(s: &str) -> bool {
+    [
+        UnknownReason::MissingHistory,
+        UnknownReason::CorruptHistory,
+        UnknownReason::UnsupportedFormat,
+        UnknownReason::ForeignEvidence,
+        UnknownReason::AmbiguousAuthorship,
+        UnknownReason::LostAttributes,
+        UnknownReason::UnsupportedSyntax,
+        UnknownReason::IncompleteContent,
+        UnknownReason::ResourceLimit,
+    ]
+    .iter()
+    .any(|r| r.code() == s)
+}
+fn validate_semantic_metadata(subject: &Path, v: &Table) -> Result<(), String> {
+    for key in [
+        "semantic_kind",
+        "semantic_format",
+        "semantic_baseline",
+        "content_authority",
+        "content_reason",
+    ] {
+        if v.get(key).is_some_and(|v| v.as_str().is_none()) {
+            return Err(format!("invalid {key}"));
+        }
+    }
+    if let Some(kind) = get(v, "semantic_kind") {
+        if !matches!(kind, "root" | "activity" | "binary") {
+            return Err("invalid semantic kind".into());
+        }
+    }
+    if let Some(p) = get(v, "semantic_baseline") {
+        discovery::relative_file(subject, p)?;
+    }
+    if v.get("semantic_format").is_some()
+        && (v.get("semantic_kind").is_none() || v.get("semantic_baseline").is_none())
+    {
+        return Err("incomplete semantic reference".into());
+    }
+    if v.get("semantic_baseline").is_some()
+        && (v.get("semantic_format").is_none() || v.get("semantic_kind").is_none())
+    {
+        return Err("incomplete semantic reference".into());
+    }
+    if let Some(authority) = get(v, "content_authority") {
+        if !matches!(authority, "complete" | "unverified")
+            || (authority == "unverified" && get(v, "content_reason").is_none())
+        {
+            return Err("invalid content authority".into());
+        }
+    } else if v.get("content_reason").is_some() {
+        return Err("content reason without authority".into());
     }
     Ok(())
 }

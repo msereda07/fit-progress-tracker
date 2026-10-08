@@ -3,6 +3,7 @@ pub mod http;
 pub mod live;
 pub mod markdown;
 pub mod moodle;
+pub mod refresh;
 pub mod saved;
 pub use saved::import_saved;
 
@@ -78,4 +79,18 @@ pub struct ImportReport {
     pub root_note: Option<String>,
     pub work_items: usize,
     pub diagnostics: Vec<Diagnostic>,
+    pub organisation: Vec<OrganisationChange>,
+}
+
+#[derive(Debug, Clone)]
+pub enum ContentAuthority {
+    Complete,
+    Unverified { reason: &'static str },
+}
+#[derive(Debug, Clone)]
+pub struct OrganisationChange {
+    pub source_id: String,
+    pub work_item_id: Option<String>,
+    pub title: String,
+    pub reason: &'static str,
 }
