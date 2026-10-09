@@ -487,11 +487,20 @@ impl MoodleSession {
     ) -> Result<(Response, Url), LiveError> {
         let mut url = start.clone();
         let mut visited = HashSet::new();
+        let mut previous_moodle = self.moodle_url(start);
         for hops in 0..=5 {
             remaining(deadline)?;
             safe_url(&url)?;
             if sso_url(&url) {
-                return Err(LiveError::new("session", "expired"));
+                return Err(
+                    if self.moodle_url(&url)
+                        || (previous_moodle && url.host_str() == Some("id.vut.cz"))
+                    {
+                        LiveError::new("session", "expired")
+                    } else {
+                        LiveError::new("file", "login-page")
+                    },
+                );
             }
             if page && !self.moodle_url(&url) {
                 return Err(LiveError::new("http", "foreign-page-origin"));
@@ -527,6 +536,7 @@ impl MoodleSession {
                     .get(reqwest::header::LOCATION)
                     .and_then(|h| h.to_str().ok())
                     .ok_or(LiveError::new("http", "invalid-redirect"))?;
+                previous_moodle = self.moodle_url(&url);
                 url = url
                     .join(next)
                     .map_err(|_| LiveError::new("http", "invalid-redirect"))?;
@@ -1188,6 +1198,56 @@ pub(crate) mod tests {
             assert_eq!(error.code, expected);
             assert!(!error.to_string().contains("secret"));
             assert_eq!(server.requests.lock().unwrap().len(), 1);
+        }
+    }
+    #[test]
+    fn should_keep_moodle_downloads_working_after_an_external_login_redirect() {
+        for login in ["/login/", "https://id.vut.cz/auth/"] {
+            let public = Server::new(vec![reply(
+                302,
+                &format!("Location: {login}\r\n"),
+                b"",
+                true,
+            )]);
+            let origin = Server::new(vec![
+                reply(
+                    302,
+                    &format!("Location: {}\r\n", public.url("/private.pdf")),
+                    b"",
+                    true,
+                ),
+                reply(
+                    200,
+                    "Content-Type: application/pdf\r\n",
+                    b"%PDF-1.4\nok",
+                    true,
+                ),
+                reply(403, "", b"denied", true),
+            ]);
+            let s = session(&origin, Some(&public));
+            let mut stage = stage();
+            let rt = runtime();
+            let error = rt
+                .block_on(s.download(
+                    &file(origin.url("/external.pdf")),
+                    &mut stage,
+                    &Limits::new(1, 1).unwrap(),
+                ))
+                .err()
+                .unwrap();
+            assert_eq!((error.stage, error.code), ("file", "login-page"));
+            let downloaded = rt
+                .block_on(s.download(
+                    &file(origin.url("/moodle.pdf")),
+                    &mut stage,
+                    &Limits::new(1, 1).unwrap(),
+                ))
+                .unwrap();
+            assert!(downloaded.protected_moodle());
+            let requests = public.requests.lock().unwrap();
+            assert_eq!(requests.len(), 1);
+            assert!(!requests[0].contains("cookie:"));
+            assert!(!requests[0].contains("authorization:"));
         }
     }
     #[test]

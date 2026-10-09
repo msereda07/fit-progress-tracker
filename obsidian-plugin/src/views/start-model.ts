@@ -69,7 +69,9 @@ export function folderArg(workspaceRoot: string, vaultBase: string, vaultRelativ
 /** Short human reason for a failed file, from a CLI code ("http-status") or a stored diagnostic. */
 export function failureLabel(code?: string | null, message?: string | null): string {
 	const text = `${code ?? ""} ${message ?? ""}`.toLowerCase();
-	if (/denied|forbidden|protection|expired|403|401/.test(text)) return "Access denied";
+	if (/expired/.test(text)) return "Session expired";
+	if (/login-page/.test(text)) return "Separate login required";
+	if (/denied|forbidden|protection|403|401/.test(text)) return "Access denied";
 	if (/time-?out|timed out/.test(text)) return "Request timed out";
 	if (/size-limit|too large/.test(text)) return "File too large";
 	const detail = (code ?? "").trim() || (message ?? "").trim();

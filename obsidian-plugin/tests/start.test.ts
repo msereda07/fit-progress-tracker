@@ -101,6 +101,8 @@ describe("folder selection", () => {
 describe("failure wording", () => {
 	it("maps CLI codes and stored diagnostics to short reasons", () => {
 		expect(failureLabel("denied", "session: denied")).toBe("Access denied");
+		expect(failureLabel("expired", "session: expired")).toBe("Session expired");
+		expect(failureLabel("login-page", "file: login-page")).toBe("Separate login required");
 		expect(failureLabel("total-timeout", "http: total-timeout")).toBe("Request timed out");
 		expect(failureLabel(undefined, "Request timed out after 30s")).toBe("Request timed out");
 		expect(failureLabel("size-limit", null)).toBe("File too large");
