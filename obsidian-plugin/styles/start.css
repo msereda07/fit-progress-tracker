@@ -1,0 +1,513 @@
+/* Start view (screens 00 and 04). Design tokens map to Obsidian variables per
+   docs/design/obsidian-ui-spec.md section (a); nothing here hardcodes a colour. */
+
+.fit-start {
+	--fit-surface: var(--background-primary);
+	--fit-line: var(--background-modifier-border);
+	--fit-line-strong: var(--background-modifier-border-hover);
+	--fit-line-emphasis: var(--background-modifier-border-focus);
+	--fit-ink: var(--text-normal);
+	--fit-muted: var(--text-muted);
+	--fit-primary: var(--interactive-accent);
+	--fit-link: var(--text-accent);
+	--fit-selected: var(--background-modifier-hover);
+	--fit-done: var(--color-green);
+	--fit-attention: var(--color-orange);
+	--fit-radius-card: var(--radius-m);
+	--fit-radius-control: var(--button-radius);
+
+	padding: 0;
+	overflow-y: auto;
+	background: var(--fit-surface);
+	color: var(--fit-ink);
+	font-size: var(--font-ui-small);
+}
+
+/* Cards sit side by side while the pane is wide, one column below ~900px. */
+.fit-start-body {
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-6);
+	padding: var(--size-4-7) var(--size-4-8) var(--size-4-6);
+}
+
+/* ---- shared text roles ---- */
+
+.fit-start .fit-start-small {
+	font-size: var(--font-ui-smaller);
+}
+
+.fit-start .fit-start-muted {
+	color: var(--fit-muted);
+}
+
+.fit-start .fit-start-attention {
+	color: var(--fit-attention);
+}
+
+.fit-start .fit-start-strong {
+	font-weight: var(--font-semibold);
+}
+
+.fit-start .fit-start-body-text {
+	font-size: var(--font-ui-medium);
+	line-height: var(--line-height-normal);
+}
+
+.fit-start .fit-start-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-3);
+}
+
+.fit-start .fit-start-divider {
+	height: 0;
+	border-top: 1px solid var(--fit-line);
+}
+
+/* ---- heading ---- */
+
+.fit-start-heading {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-4);
+}
+
+.fit-start-titles {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.fit-start-title {
+	margin: 0;
+	font-family: var(--h1-font, var(--font-interface));
+	font-size: var(--h1-size);
+	font-weight: var(--font-semibold);
+	line-height: var(--line-height-tight);
+}
+
+.fit-start-subtitle {
+	color: var(--fit-muted);
+	font-size: var(--font-ui-medium);
+}
+
+.fit-start-semester {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.fit-start-semester-select,
+.fit-start-semester-input {
+	min-width: var(--size-4-12);
+	height: var(--input-height);
+	border-radius: var(--fit-radius-control);
+}
+
+.fit-start-semester-input.is-invalid,
+.fit-start-field input.is-invalid {
+	border-color: var(--fit-attention);
+}
+
+/* ---- cards ---- */
+
+.fit-start-sources {
+	display: grid;
+	grid-template-columns: 1.445fr 1fr;
+	gap: var(--size-4-6);
+	align-items: stretch;
+}
+
+@container (max-width: 900px) {
+	.fit-start-sources {
+		grid-template-columns: 1fr;
+	}
+}
+
+.fit-start-live {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-6);
+}
+
+.fit-start-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-4);
+	padding: var(--size-4-6);
+	border: 1px solid var(--fit-line);
+	border-radius: var(--fit-radius-card);
+	background: var(--fit-surface);
+}
+
+.fit-start-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-3);
+}
+
+.fit-start-card-head.is-start {
+	justify-content: flex-start;
+	gap: var(--size-4-2);
+}
+
+.fit-start-card-title {
+	margin: 0;
+	font-size: var(--font-ui-large);
+	font-weight: var(--font-semibold);
+	line-height: var(--line-height-tight);
+}
+
+.fit-start-card-icon {
+	display: inline-flex;
+	color: var(--fit-primary);
+}
+
+.fit-start-intro {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2) 0;
+}
+
+.fit-start-hero {
+	margin: 0;
+	font-family: var(--h1-font, var(--font-interface));
+	font-size: var(--h2-size);
+	font-weight: var(--font-semibold);
+	line-height: var(--line-height-tight);
+}
+
+.fit-start-remember {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.fit-start-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-4);
+}
+
+.fit-start-actions.is-split > button {
+	flex: 1 1 0;
+}
+
+.fit-start-actions button,
+.fit-start-outline-button {
+	height: var(--input-height);
+	border-radius: var(--fit-radius-control);
+}
+
+/* The disabled login button must not swallow hover, or the explanatory tooltip never shows. */
+.fit-start-login-wrap {
+	display: inline-flex;
+}
+
+.fit-start-login-wrap > button:disabled {
+	pointer-events: none;
+}
+
+.fit-start-outline-button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--size-4-2);
+	width: 100%;
+	border: 1px solid var(--fit-line-emphasis);
+	background: transparent;
+	color: var(--fit-primary);
+	box-shadow: none;
+	font-weight: var(--font-medium);
+}
+
+.fit-start-button-icon {
+	display: inline-flex;
+}
+
+.fit-start-link {
+	padding: 0;
+	height: auto;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	color: var(--fit-link);
+	font-size: var(--font-ui-small);
+	cursor: pointer;
+}
+
+.fit-start-link.is-small {
+	font-size: var(--font-ui-smaller);
+}
+
+.fit-start-link:disabled {
+	color: var(--fit-muted);
+	cursor: default;
+}
+
+/* ---- activity ---- */
+
+.fit-start-activity {
+	gap: var(--size-4-3);
+	padding: var(--size-4-5) var(--size-4-6);
+}
+
+.fit-start-activity-title {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-3);
+}
+
+.fit-start-activity-heading {
+	margin: 0;
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+}
+
+.fit-start-pill {
+	padding: var(--size-2-1) var(--size-4-2);
+	border-radius: var(--radius-s);
+	background: var(--fit-selected);
+	color: var(--fit-primary);
+	font-size: var(--font-ui-smaller);
+}
+
+.fit-start-status-text {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-3);
+}
+
+.fit-start-bar {
+	position: relative;
+	height: var(--size-2-3);
+	border-radius: var(--radius-s);
+	background: var(--fit-selected);
+	overflow: hidden;
+}
+
+.fit-start-bar-fill {
+	width: var(--fit-fill, 0%);
+	height: 100%;
+	border-radius: var(--radius-s);
+	background: var(--fit-primary);
+	transition: width 0.2s ease-out;
+}
+
+/* Unknown total (e.g. while scanning): a sliding segment instead of a fake percentage. */
+.fit-start-bar.is-indeterminate .fit-start-bar-fill {
+	width: 30%;
+	animation: fit-start-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes fit-start-slide {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(340%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.fit-start-bar-fill {
+		transition: none;
+	}
+
+	.fit-start-bar.is-indeterminate .fit-start-bar-fill {
+		animation: none;
+		width: 100%;
+		opacity: 0.4;
+	}
+}
+
+.fit-start-rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.fit-start-file {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-height: var(--size-4-8);
+}
+
+.fit-start-file-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--fit-done);
+}
+
+.fit-start-file.is-failed .fit-start-file-icon,
+.fit-start-file.is-failed .fit-start-file-outcome {
+	color: var(--fit-attention);
+}
+
+.fit-start-file.is-muted .fit-start-file-icon,
+.fit-start-file.is-muted .fit-start-file-outcome {
+	color: var(--fit-muted);
+}
+
+.fit-start-file-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fit-start-file-outcome {
+	flex: none;
+	color: var(--fit-muted);
+	text-align: right;
+}
+
+/* ---- plan, errors, fields ---- */
+
+.fit-start-plan-lines {
+	margin: 0;
+	padding-left: var(--size-4-5);
+	color: var(--fit-ink);
+}
+
+.fit-start-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-4);
+}
+
+.fit-start-field {
+	display: flex;
+	flex: 1 1 var(--size-4-18);
+	flex-direction: column;
+	gap: var(--size-4-1);
+}
+
+.fit-start-error {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-4-2);
+	padding: var(--size-4-3);
+	border: 1px solid var(--fit-attention);
+	border-radius: var(--fit-radius-control);
+	color: var(--fit-ink);
+}
+
+.fit-start-error-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--fit-attention);
+}
+
+/* ---- import result (screen 04) ---- */
+
+.fit-start-result-title {
+	margin: 0;
+	font-family: var(--h1-font, var(--font-interface));
+	font-size: var(--h3-size);
+	font-weight: var(--font-semibold);
+	line-height: var(--line-height-tight);
+}
+
+.fit-start-failures {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+	padding: var(--size-4-3) 0;
+}
+
+/* ---- modals ---- */
+
+.fit-start-modal .fit-start-rows {
+	max-height: 60vh;
+	overflow-y: auto;
+}
+
+.fit-start-modal .fit-start-file {
+	padding: var(--size-4-1) 0;
+}
+.fit-start .fit-start-done {
+	color: var(--fit-done);
+}
+
+.fit-start-connection {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.fit-start-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--fit-done);
+}
+
+.fit-start-check {
+	padding: var(--size-4-2) 0;
+}
+
+.fit-start-course-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 52px;
+	padding: 0 var(--size-4-2);
+	border-radius: 5px;
+}
+
+.fit-start-course-row.is-header {
+	min-height: 22px;
+	font-size: var(--font-ui-smaller);
+	color: var(--fit-muted);
+}
+
+.fit-start-course-row.is-selected {
+	background: var(--fit-selected);
+}
+
+.fit-start-course-row.is-selected .fit-start-course-title {
+	color: var(--fit-primary);
+	font-weight: var(--font-semibold);
+}
+
+.fit-start-course-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.fit-start-course-col {
+	width: 94px;
+}
+
+.fit-start-course-col.is-wide {
+	width: 104px;
+}
+
+.fit-start .fit-start-link-text {
+	color: var(--fit-link);
+	font-weight: var(--font-medium);
+}
+
+.fit-start-term {
+	margin-top: var(--size-4-2);
+}
+
+.fit-login-modal {
+	width: min(1000px, 94vw);
+}
+
+.fit-login-webview {
+	display: flex;
+	width: 100%;
+	height: min(680px, 72vh);
+}

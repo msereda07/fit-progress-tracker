@@ -1,0 +1,402 @@
+/* Item inspector side panel (OBS-06). Design tokens map to Obsidian variables per
+   docs/design/obsidian-ui-spec.md section (a); nothing here hardcodes a colour. */
+
+.fit-inspector {
+	--fit-surface: var(--background-primary);
+	--fit-line: var(--background-modifier-border);
+	--fit-line-strong: var(--background-modifier-border-hover);
+	--fit-ink: var(--text-normal);
+	--fit-muted: var(--text-muted);
+	--fit-primary: var(--interactive-accent);
+	--fit-selected: var(--background-modifier-hover);
+	--fit-done: var(--color-green);
+	--fit-attention: var(--color-orange);
+	--fit-radius-control: var(--button-radius);
+
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow-y: auto;
+	background: var(--fit-surface);
+	color: var(--fit-ink);
+	font-size: var(--font-ui-small);
+}
+
+/* ---- shared text roles ---- */
+
+.fit-inspector .fit-inspector-small {
+	font-size: var(--font-ui-smaller);
+}
+
+.fit-inspector .fit-inspector-muted {
+	color: var(--fit-muted);
+}
+
+.fit-inspector .fit-inspector-attention {
+	color: var(--fit-attention);
+}
+
+.fit-inspector .fit-inspector-strong {
+	font-weight: var(--font-semibold);
+}
+
+.fit-inspector .fit-inspector-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+}
+
+/* ---- header (46px) ---- */
+
+.fit-inspector-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex: none;
+	height: var(--size-4-12);
+	padding: 0 var(--size-4-5);
+	border-bottom: 1px solid var(--fit-line);
+}
+
+.fit-inspector-header-title {
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+}
+
+.fit-inspector-icon-button {
+	color: var(--fit-muted);
+}
+
+/* ---- sections: 1px dividers, 20px padding ---- */
+
+.fit-inspector-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+	padding: var(--size-4-5);
+	border-bottom: 1px solid var(--fit-line);
+}
+
+/* ---- subject summary ---- */
+
+.fit-inspector-heading {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+}
+
+.fit-inspector-code {
+	font-family: var(--h1-font, var(--font-interface));
+	font-size: var(--h2-size);
+	font-weight: var(--font-semibold);
+	line-height: var(--line-height-tight);
+}
+
+.fit-inspector-subject-title {
+	font-size: var(--font-ui-medium);
+	color: var(--fit-muted);
+}
+
+.fit-inspector-bar {
+	height: var(--size-2-3);
+	border-radius: var(--radius-s);
+	background: var(--fit-selected);
+	overflow: hidden;
+}
+
+.fit-inspector-bar-fill {
+	width: var(--fit-fill, 0%);
+	height: 100%;
+	border-radius: var(--radius-s);
+	background: var(--fit-done);
+}
+
+.fit-inspector-update {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.fit-inspector-update.is-never,
+.fit-inspector-update.is-unknown {
+	font-style: italic;
+}
+
+.fit-inspector-update-icon,
+.fit-inspector-footer-icon {
+	display: inline-flex;
+}
+
+.fit-inspector-update-icon .svg-icon {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}
+
+/* ---- selected item ---- */
+
+.fit-inspector-item {
+	gap: var(--size-4-3);
+}
+
+.fit-inspector-titles {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+}
+
+.fit-inspector-item-title {
+	font-family: var(--h1-font, var(--font-interface));
+	font-size: var(--h3-size);
+	font-weight: var(--font-semibold);
+	line-height: var(--line-height-tight);
+	overflow-wrap: anywhere;
+}
+
+.fit-inspector-rating {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.fit-inspector-rating-value {
+	color: var(--fit-primary);
+	font-weight: var(--font-semibold);
+	font-variant-numeric: tabular-nums;
+}
+
+.fit-inspector-rating-value.is-unrated {
+	color: var(--fit-attention);
+}
+
+.fit-inspector-slider-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+/* 4px track filled up to --fit-fill, 18px handle with a 2px accent ring. */
+.fit-inspector-slider {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: var(--size-4-6);
+	margin: 0;
+	background: transparent;
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+.fit-inspector-slider::-webkit-slider-runnable-track {
+	height: var(--size-2-2);
+	border-radius: var(--radius-s);
+	background: linear-gradient(
+		to right,
+		var(--fit-primary) var(--fit-fill, 0%),
+		var(--fit-line) var(--fit-fill, 0%)
+	);
+}
+
+.fit-inspector-slider::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	appearance: none;
+	box-sizing: border-box;
+	width: var(--size-4-4);
+	height: var(--size-4-4);
+	margin-top: calc((var(--size-2-2) - var(--size-4-4)) / 2);
+	border: 2px solid var(--fit-primary);
+	border-radius: 50%;
+	background: var(--fit-surface);
+	box-shadow: none;
+}
+
+.fit-inspector-slider.is-unrated::-webkit-slider-runnable-track {
+	background: var(--fit-line);
+}
+
+.fit-inspector-slider.is-unrated::-webkit-slider-thumb {
+	border-color: var(--fit-attention);
+}
+
+.fit-inspector-slider:disabled {
+	opacity: 0.5;
+}
+
+.fit-inspector-slider:focus-visible::-webkit-slider-thumb {
+	box-shadow: 0 0 0 3px var(--background-modifier-border-focus);
+}
+
+.fit-inspector-rate {
+	align-self: flex-start;
+	color: var(--fit-attention);
+	border: 1px solid var(--fit-attention);
+	background: transparent;
+	box-shadow: none;
+}
+
+.fit-inspector-completed {
+	min-height: var(--size-4-6);
+}
+
+.fit-inspector-completed .checkbox-container {
+	flex: none;
+	margin-left: auto;
+}
+
+.fit-inspector-completed .checkbox-container.is-enabled {
+	background-color: var(--fit-done);
+}
+
+.fit-inspector-open-note {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--size-4-2);
+	width: 100%;
+	height: var(--input-height);
+	border-radius: var(--fit-radius-control);
+}
+
+.fit-inspector-button-icon {
+	display: inline-flex;
+}
+
+.fit-inspector-button-icon .svg-icon {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+/* ---- subtasks ---- */
+
+.fit-inspector-subtasks {
+	gap: var(--size-4-2);
+}
+
+.fit-inspector-subtask-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.fit-inspector-subtask {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-height: var(--size-4-8);
+	--checkbox-color: var(--fit-done);
+	--checkbox-border-color: var(--fit-line-strong);
+}
+
+.fit-inspector-subtask-label {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-width: 0;
+	cursor: pointer;
+}
+
+.fit-inspector-subtask-label input[type="checkbox"] {
+	flex: none;
+	margin: 0;
+}
+
+.fit-inspector-subtask-title {
+	overflow-wrap: anywhere;
+}
+
+.fit-inspector-subtask.is-done .fit-inspector-subtask-title {
+	color: var(--fit-muted);
+}
+
+.fit-inspector-subtask-rating {
+	flex: none;
+	min-width: var(--size-4-5);
+	text-align: right;
+}
+
+/* ---- text links ---- */
+
+.fit-inspector-link {
+	align-self: flex-start;
+	height: auto;
+	padding: 0;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-accent);
+	font-size: var(--font-ui-small);
+	cursor: pointer;
+}
+
+.fit-inspector-link:hover {
+	color: var(--text-accent-hover);
+	background: transparent;
+}
+
+.fit-inspector-actions {
+	flex-direction: row;
+	gap: var(--size-4-5);
+}
+
+.fit-inspector-actions .fit-inspector-link {
+	font-size: var(--font-ui-smaller);
+}
+
+.fit-inspector-actions .fit-inspector-link.is-muted {
+	color: var(--fit-muted);
+}
+
+.fit-inspector-add {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.fit-inspector-add-input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+/* ---- errors and footer ---- */
+
+.fit-inspector-error {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-4-2);
+	margin: var(--size-4-3) var(--size-4-5);
+	padding: var(--size-4-3);
+	border: 1px solid var(--fit-attention);
+	border-radius: var(--radius-m);
+	color: var(--fit-attention);
+}
+
+.fit-inspector-error-icon {
+	display: inline-flex;
+	flex: none;
+}
+
+.fit-inspector-error-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.fit-inspector-footer {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-3) var(--size-4-5);
+}
+
+.fit-inspector-footer-icon {
+	color: var(--fit-done);
+}
+
+.fit-inspector-footer-icon .svg-icon {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}

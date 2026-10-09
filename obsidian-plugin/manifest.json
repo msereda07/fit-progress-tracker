@@ -1,0 +1,9 @@
+{
+	"id": "fit-tracker",
+	"name": "FIT Tracker",
+	"version": "0.1.0",
+	"minAppVersion": "1.5.0",
+	"description": "Shows FIT Learning Tracker subjects and rated progress from the fit-progress-tracker CLI.",
+	"author": "msd",
+	"isDesktopOnly": true
+}

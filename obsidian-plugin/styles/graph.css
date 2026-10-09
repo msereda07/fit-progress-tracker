@@ -1,0 +1,369 @@
+/* Study graph (design screen 01). Design tokens -> Obsidian theme variables
+   (docs/design/obsidian-ui-spec.md, section "Suggested Obsidian CSS variable mapping"). */
+
+.fit-graph {
+	--fit-graph-surface: var(--background-primary);
+	--fit-graph-chrome: var(--background-secondary);
+	--fit-graph-line: var(--background-modifier-border);
+	--fit-graph-line-strong: var(--background-modifier-border-hover);
+	--fit-graph-line-emphasis: var(--background-modifier-border-focus);
+	--fit-graph-ink: var(--text-normal);
+	--fit-graph-muted: var(--text-muted);
+	--fit-graph-primary: var(--interactive-accent);
+	--fit-graph-on-primary: var(--text-on-accent);
+	--fit-graph-selected: var(--background-modifier-hover);
+	--fit-graph-done: var(--color-green);
+	--fit-graph-attention: var(--color-orange);
+	--fit-graph-edge: var(--graph-line, var(--background-modifier-border));
+
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	padding: 0;
+	overflow: hidden;
+	background: var(--fit-graph-surface);
+	color: var(--fit-graph-ink);
+}
+
+/* Header: title + subject on the left, "All work" filter on the right. */
+.fit-graph-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-4);
+	padding: var(--size-4-6) var(--size-4-8) var(--size-4-5);
+}
+
+.fit-graph-heading {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	min-width: 0;
+}
+
+.fit-graph-title {
+	margin: 0;
+	font-size: var(--h1-size);
+	font-weight: var(--font-semibold);
+	line-height: var(--line-height-tight);
+}
+
+.fit-graph-subtitle {
+	font-size: var(--font-ui-small);
+	color: var(--fit-graph-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fit-graph-filter .dropdown {
+	min-width: 100px;
+	font-size: var(--font-ui-small);
+	border: 1px solid var(--fit-graph-line);
+	border-radius: var(--radius-s);
+	background: var(--fit-graph-surface);
+	color: var(--fit-graph-primary);
+}
+
+/* Encoding chips + attachments switch. */
+.fit-graph-controls {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-4);
+	padding: 0 var(--size-4-8);
+	min-height: 44px;
+	font-size: var(--font-ui-smaller);
+}
+
+.fit-graph-chips,
+.fit-graph-attachments {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-4);
+}
+
+.fit-graph-attachments {
+	gap: var(--size-4-2);
+}
+
+.fit-graph-chip {
+	color: var(--fit-graph-muted);
+}
+
+.fit-graph-chip.is-active {
+	color: var(--fit-graph-primary);
+}
+
+/* Canvas */
+.fit-graph-canvas {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 240px;
+	overflow: hidden;
+	border-top: 1px solid var(--fit-graph-line);
+	border-bottom: 1px solid var(--fit-graph-line);
+}
+
+.fit-graph-svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+.fit-graph-svg.is-panning {
+	cursor: grabbing;
+}
+
+.fit-graph-overlay {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--size-4-6);
+	pointer-events: none;
+}
+
+.fit-graph-overlay:empty {
+	display: none;
+}
+
+.fit-graph-message {
+	margin-top: 120px;
+	font-size: var(--font-ui-small);
+	color: var(--fit-graph-muted);
+	text-align: center;
+}
+
+.fit-graph-error {
+	max-width: 480px;
+	padding: var(--size-4-4);
+	font-size: var(--font-ui-small);
+	border: 1px solid var(--fit-graph-attention);
+	border-radius: var(--radius-m);
+	color: var(--fit-graph-attention);
+	pointer-events: auto;
+}
+
+.fit-graph-error-code {
+	margin-bottom: var(--size-4-1);
+	font-weight: var(--font-semibold);
+}
+
+/* Edges */
+.fit-graph-edge {
+	stroke: var(--fit-graph-edge);
+	stroke-width: 1.5px;
+	vector-effect: non-scaling-stroke;
+}
+
+/* Nodes */
+.fit-graph-node {
+	cursor: default;
+	outline: none;
+	transition: opacity 120ms ease;
+}
+
+.fit-graph-node.is-item {
+	cursor: pointer;
+}
+
+.fit-graph-node.is-dim {
+	opacity: 0.25;
+}
+
+.fit-graph-body {
+	stroke-width: 1.5px;
+	vector-effect: non-scaling-stroke;
+}
+
+.fit-graph-node.is-course .fit-graph-body {
+	fill: var(--fit-graph-primary);
+	stroke: none;
+}
+
+.fit-graph-node.is-section .fit-graph-body {
+	fill: var(--fit-graph-selected);
+	stroke: var(--fit-graph-line-strong);
+	stroke-width: 1px;
+}
+
+.fit-graph-node.is-todo .fit-graph-body {
+	fill: var(--fit-graph-primary);
+	stroke: none;
+}
+
+.fit-graph-node.is-working .fit-graph-body {
+	fill: var(--fit-graph-primary);
+	stroke: var(--fit-graph-done);
+	stroke-width: 3px;
+}
+
+.fit-graph-node.is-done .fit-graph-body {
+	fill: var(--fit-graph-done);
+	stroke: none;
+}
+
+.fit-graph-node.is-unrated .fit-graph-body {
+	fill: var(--fit-graph-surface);
+	stroke: var(--fit-graph-attention);
+}
+
+.fit-graph-node.is-dashed .fit-graph-body {
+	stroke: var(--fit-graph-attention);
+	stroke-dasharray: 4 3;
+}
+
+.fit-graph-node.is-attachment .fit-graph-body {
+	fill: var(--fit-graph-surface);
+	stroke: var(--fit-graph-line-strong);
+}
+
+/* Selection ring + keyboard focus */
+.fit-graph-ring {
+	fill: none;
+	stroke: var(--fit-graph-line-emphasis);
+	stroke-width: 1.5px;
+	vector-effect: non-scaling-stroke;
+	opacity: 0;
+}
+
+.fit-graph-node.is-selected .fit-graph-ring,
+.fit-graph-node.is-item:focus-visible .fit-graph-ring {
+	opacity: 1;
+}
+
+.fit-graph-node.is-item:hover .fit-graph-ring {
+	opacity: 0.6;
+}
+
+/* Text */
+.fit-graph-label,
+.fit-graph-node-text,
+.fit-graph-hub-text {
+	text-anchor: middle;
+	pointer-events: none;
+}
+
+.fit-graph-label {
+	/* Surface halo keeps labels legible where edges cross them. */
+	paint-order: stroke;
+	stroke: var(--fit-graph-surface);
+	stroke-width: 3px;
+	stroke-linejoin: round;
+	fill: var(--fit-graph-ink);
+	font-size: var(--font-ui-medium);
+	dominant-baseline: hanging;
+}
+
+.fit-graph-node.is-section .fit-graph-label {
+	font-weight: var(--font-semibold);
+}
+
+.fit-graph-node.is-unrated .fit-graph-label {
+	fill: var(--fit-graph-attention);
+	font-size: var(--font-ui-small);
+}
+
+.fit-graph-node-text {
+	fill: var(--fit-graph-on-primary);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+	dominant-baseline: central;
+}
+
+.fit-graph-hub-text {
+	fill: var(--fit-graph-on-primary);
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+	dominant-baseline: central;
+}
+
+/* Legend + hint + zoom */
+.fit-graph-legend {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-4);
+	padding: var(--size-4-4) var(--size-4-8);
+	font-size: var(--font-ui-smaller);
+	color: var(--fit-graph-muted);
+}
+
+.fit-graph-legend-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-5);
+}
+
+.fit-graph-legend-row.is-footer {
+	justify-content: space-between;
+	gap: var(--size-4-4);
+}
+
+.fit-graph-key {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.fit-graph-swatch {
+	box-sizing: border-box;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+
+.fit-graph-swatch.is-todo {
+	background: var(--fit-graph-primary);
+}
+
+.fit-graph-swatch.is-working {
+	background: var(--fit-graph-primary);
+	box-shadow: 0 0 0 2px var(--fit-graph-done);
+}
+
+.fit-graph-swatch.is-done {
+	background: var(--fit-graph-done);
+}
+
+.fit-graph-swatch.is-unrated {
+	border: 1.5px dashed var(--fit-graph-attention);
+}
+
+.fit-graph-swatch.is-section {
+	border: 1px solid var(--fit-graph-line-strong);
+	border-radius: 2px;
+	background: var(--fit-graph-selected);
+}
+
+.fit-graph-zoom {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	color: var(--fit-graph-primary);
+}
+
+.fit-graph-zoom-button {
+	min-width: 24px;
+	height: 24px;
+	padding: 0 var(--size-4-2);
+	font-size: var(--font-ui-smaller);
+	box-shadow: none;
+	background: transparent;
+	color: inherit;
+}
+
+.fit-graph-zoom-button:hover {
+	background: var(--fit-graph-selected);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.fit-graph-node {
+		transition: none;
+	}
+}

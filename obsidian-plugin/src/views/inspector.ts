@@ -1,0 +1,449 @@
+import { FileSystemAdapter, ItemView, Notice, normalizePath, setIcon, SliderComponent, TFile, ToggleComponent } from "obsidian";
+import type { Plugin, WorkspaceLeaf } from "obsidian";
+import type { Backend } from "../backend";
+import {
+	addSubtaskMutation,
+	applyMutation,
+	describeError,
+	doneMutation,
+	panelModel,
+	rateMutation,
+	vaultRelativePath,
+	type ErrorModel,
+	type InspectorSnapshot,
+	type ItemModel,
+	type Mutation,
+	type Selection,
+	type SummaryModel,
+} from "./inspector-model";
+
+export const VIEW_TYPE_INSPECTOR = "fit-tracker-inspector";
+export type { Selection } from "./inspector-model";
+
+export interface InspectorDeps {
+	backend(): Backend;
+	/** Open a subject-relative file (study note or PDF). Default: open it in the vault if it lives there. */
+	openFile?(subjectFolder: string, path: string): Promise<void> | void;
+	/** Open an external URL. Default: window.open. */
+	openUrl?(url: string): void;
+	/** Shown as the settings icon in the header when provided. */
+	openSettings?(): void;
+}
+
+export interface InspectorHandle {
+	/** Reveal the inspector in the right sidebar (created on demand). */
+	reveal(): Promise<InspectorView | null>;
+	/** Reveal the inspector and select an item; this is the API the study graph drives. */
+	select(selection: Selection | null): Promise<void>;
+}
+
+export class InspectorView extends ItemView {
+	private readonly deps: InspectorDeps;
+	private selection: Selection | null = null;
+	private snapshot: InspectorSnapshot | null = null;
+	private error: ErrorModel | null = null;
+	private loadError: ErrorModel | null = null;
+	private busy = false;
+	private addingSubtask = false;
+	private loading = 0;
+
+	constructor(leaf: WorkspaceLeaf, deps: InspectorDeps) {
+		super(leaf);
+		this.deps = deps;
+	}
+
+	getViewType(): string {
+		return VIEW_TYPE_INSPECTOR;
+	}
+
+	getDisplayText(): string {
+		return "FIT item inspector";
+	}
+
+	getIcon(): string {
+		return "sliders-horizontal";
+	}
+
+	async onOpen(): Promise<void> {
+		this.contentEl.addClass("fit-tracker", "fit-inspector");
+		this.render();
+	}
+
+	async onClose(): Promise<void> {
+		this.contentEl.empty();
+	}
+
+	/** Select an item (or clear with null) and re-read its subject. */
+	async setSelection(selection: Selection | null): Promise<void> {
+		const subjectChanged =
+			!this.selection ||
+			!selection ||
+			this.selection.semester !== selection.semester ||
+			this.selection.subject !== selection.subject;
+		this.selection = selection;
+		this.error = null;
+		this.addingSubtask = false;
+		if (subjectChanged) this.snapshot = null;
+		await this.reload();
+	}
+
+	/** Re-read the selected subject from the CLI. */
+	async reload(): Promise<void> {
+		const token = ++this.loading;
+		const selection = this.selection;
+		this.loadError = null;
+		if (!selection) {
+			this.snapshot = null;
+			this.render();
+			return;
+		}
+		this.render();
+		try {
+			const snapshot = await this.deps.backend().listItems(selection.semester, selection.subject);
+			if (token !== this.loading) return;
+			this.snapshot = snapshot;
+		} catch (error) {
+			if (token !== this.loading) return;
+			this.snapshot = null;
+			this.loadError = describeError(error);
+		}
+		this.render();
+	}
+
+	private async mutate(mutation: Mutation): Promise<void> {
+		const selection = this.selection;
+		if (!selection || this.busy) return;
+		this.busy = true;
+		this.error = null;
+		const token = ++this.loading;
+		this.render();
+		try {
+			const snapshot = await applyMutation(this.deps.backend(), selection, mutation);
+			if (token === this.loading) this.snapshot = snapshot;
+			this.addingSubtask = false;
+		} catch (error) {
+			this.error = describeError(error);
+			try {
+				const snapshot = await this.deps.backend().listItems(selection.semester, selection.subject);
+				if (token === this.loading) this.snapshot = snapshot;
+			} catch {
+				// keep the previous snapshot; the write error above is the one to show
+			}
+		} finally {
+			this.busy = false;
+			this.render();
+		}
+	}
+
+	// ---- rendering ----
+
+	private render(): void {
+		const root = this.contentEl;
+		root.empty();
+
+		const header = root.createDiv({ cls: "fit-inspector-header" });
+		header.createSpan({ text: "FIT Tracker", cls: "fit-inspector-header-title" });
+		if (this.deps.openSettings) {
+			const settings = header.createEl("button", {
+				cls: "clickable-icon fit-inspector-icon-button",
+				attr: { "aria-label": "FIT Tracker settings" },
+			});
+			setIcon(settings, "settings-2");
+			settings.addEventListener("click", () => this.deps.openSettings?.());
+		}
+
+		if (this.loadError) {
+			this.renderError(root, this.loadError);
+			return;
+		}
+
+		const model = panelModel(this.snapshot, this.selection, new Date());
+		if (model.summary) this.renderSummary(root, model.summary);
+		if (model.state === "item") {
+			this.renderItem(root, model.item);
+			this.renderSubtasks(root, model.item);
+			this.renderActions(root, model.item);
+		} else {
+			const section = root.createDiv({ cls: "fit-inspector-section" });
+			const hint = this.selection && !this.snapshot ? "Loading..." : model.message;
+			section.createDiv({ text: hint, cls: "fit-inspector-muted" });
+		}
+		if (this.error) this.renderError(root, this.error);
+		if (model.summary) this.renderFooter(root, model.summary);
+	}
+
+	private renderSummary(root: HTMLElement, summary: SummaryModel): void {
+		const section = root.createDiv({ cls: "fit-inspector-section fit-inspector-summary" });
+		section.createDiv({ text: summary.semesterLabel, cls: "fit-inspector-small fit-inspector-muted" });
+
+		const heading = section.createDiv({ cls: "fit-inspector-heading" });
+		heading.createDiv({ text: summary.code, cls: "fit-inspector-code" });
+		heading.createDiv({ text: summary.title, cls: "fit-inspector-subject-title" });
+
+		const progressRow = section.createDiv({ cls: "fit-inspector-row" });
+		progressRow.createSpan({ text: "Rated progress" });
+		progressRow.createSpan({ text: summary.percentLabel, cls: "fit-inspector-strong" });
+		const bar = section.createDiv({
+			cls: "fit-inspector-bar",
+			attr: { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Rated progress" },
+		});
+		if (summary.percent !== null) bar.setAttr("aria-valuenow", String(summary.percent));
+		bar.createDiv({ cls: "fit-inspector-bar-fill" }).style.setProperty("--fit-fill", `${summary.barPercent}%`);
+
+		if (summary.unratedNote) {
+			section.createDiv({ text: summary.unratedNote, cls: "fit-inspector-small fit-inspector-attention" });
+		}
+
+		const update = section.createDiv({
+			cls: `fit-inspector-small fit-inspector-muted fit-inspector-update is-${summary.localUpdate.kind}`,
+		});
+		setIcon(update.createSpan({ cls: "fit-inspector-update-icon" }), "clock");
+		update.createSpan({ text: summary.localUpdate.label });
+	}
+
+	private renderItem(root: HTMLElement, item: ItemModel): void {
+		const section = root.createDiv({ cls: "fit-inspector-section fit-inspector-item" });
+		const titles = section.createDiv({ cls: "fit-inspector-titles" });
+		titles.createDiv({ text: item.breadcrumb, cls: "fit-inspector-small fit-inspector-muted" });
+		titles.createDiv({ text: item.title, cls: "fit-inspector-item-title" });
+		if (item.attention.missing) {
+			titles.createDiv({ text: "Local file missing", cls: "fit-inspector-attention", attr: { role: "status" } });
+		}
+		if (item.attention.recoveryAvailable) {
+			titles.createDiv({ text: "Re-import this course to recover missing material.", cls: "fit-inspector-small fit-inspector-muted" });
+		}
+		if (item.attention.pendingReviews > 0) {
+			titles.createDiv({
+				text: `${item.attention.pendingReviews} pending review${item.attention.pendingReviews === 1 ? "" : "s"} - local edits preserved`,
+				cls: "fit-inspector-attention",
+				attr: { role: "status" },
+			});
+		}
+		if (item.attention.failedAttachments > 0) {
+			titles.createDiv({
+				text: `${item.attention.failedAttachments} attachment${item.attention.failedAttachments === 1 ? "" : "s"} need attention`,
+				cls: "fit-inspector-attention",
+			});
+		}
+
+		const rating = section.createDiv({ cls: "fit-inspector-rating" });
+		const ratingHead = rating.createDiv({ cls: "fit-inspector-row" });
+		ratingHead.createSpan({ text: "Complexity rating" });
+		const value = ratingHead.createSpan({
+			text: item.ratingLabel,
+			cls: `fit-inspector-small fit-inspector-rating-value${item.unrated ? " is-unrated" : ""}`,
+		});
+
+		const sliderRow = rating.createDiv({ cls: "fit-inspector-slider-row" });
+		sliderRow.createSpan({ text: String(item.slider.min), cls: "fit-inspector-small fit-inspector-muted" });
+		const slider = new SliderComponent(sliderRow)
+			.setLimits(item.slider.min, item.slider.max, 1)
+			.setValue(item.slider.value)
+			.setDisabled(this.busy);
+		slider.sliderEl.addClass("fit-inspector-slider");
+		slider.sliderEl.toggleClass("is-unrated", item.unrated);
+		slider.sliderEl.setAttr("aria-label", "Complexity rating");
+		slider.sliderEl.style.setProperty("--fit-fill", `${item.slider.fill * 100}%`);
+		sliderRow.createSpan({ text: String(item.slider.max), cls: "fit-inspector-small fit-inspector-muted" });
+
+		// Live preview while dragging; the write happens once on release.
+		slider.sliderEl.addEventListener("input", () => {
+			const current = Number(slider.sliderEl.value);
+			const fill = (current - item.slider.min) / (item.slider.max - item.slider.min);
+			slider.sliderEl.style.setProperty("--fit-fill", `${fill * 100}%`);
+			value.setText(`${current} / ${item.slider.max}`);
+			value.removeClass("is-unrated");
+		});
+		slider.sliderEl.addEventListener("change", () => {
+			void this.mutate(rateMutation(item.ref, Number(slider.sliderEl.value)));
+		});
+
+		if (item.unrated) {
+			const rate = rating.createEl("button", {
+				text: "Rate",
+				cls: "fit-inspector-rate",
+				attr: { "aria-label": `Rate ${item.title}` },
+			});
+			rate.disabled = this.busy;
+			rate.addEventListener("click", () => {
+				void this.mutate(rateMutation(item.ref, Number(slider.sliderEl.value)));
+			});
+		}
+
+		const completed = section.createDiv({ cls: "fit-inspector-row fit-inspector-completed" });
+		completed.createSpan({ text: "Completed" });
+		const toggle = new ToggleComponent(completed)
+			.setValue(item.done)
+			.setDisabled(this.busy || item.doneLocked)
+			.onChange((checked) => {
+				void this.mutate(doneMutation(item.ref, checked));
+			});
+		toggle.toggleEl.setAttr("aria-label", "Completed");
+		if (item.doneLocked) {
+			completed.setAttr("title", "Completion follows the subtasks.");
+			completed.createSpan({ text: "Follows subtasks", cls: "fit-inspector-small fit-inspector-muted" });
+		}
+
+		if (item.actions.notePath !== null) {
+			const open = section.createEl("button", { cls: "mod-cta fit-inspector-open-note" });
+			setIcon(open.createSpan({ cls: "fit-inspector-button-icon" }), "file-text");
+			open.createSpan({ text: "Open study note" });
+			open.addEventListener("click", () => void this.openFile(item.actions.notePath));
+		}
+	}
+
+	private renderSubtasks(root: HTMLElement, item: ItemModel): void {
+		const section = root.createDiv({ cls: "fit-inspector-section fit-inspector-subtasks" });
+		const head = section.createDiv({ cls: "fit-inspector-row" });
+		head.createSpan({ text: "Subtasks", cls: "fit-inspector-strong" });
+		head.createSpan({ text: item.subtaskCounts.label, cls: "fit-inspector-small fit-inspector-muted" });
+
+		const list = section.createEl("ul", { cls: "fit-inspector-subtask-list" });
+		for (const sub of item.subtasks) {
+			const row = list.createEl("li", { cls: `fit-inspector-subtask${sub.done ? " is-done" : ""}` });
+			const label = row.createEl("label", { cls: "fit-inspector-subtask-label" });
+			const box = label.createEl("input", { type: "checkbox", attr: { "aria-label": sub.title } });
+			box.checked = sub.done;
+			box.disabled = this.busy;
+			box.addEventListener("change", () => void this.mutate(doneMutation(sub.ref, box.checked)));
+			label.createSpan({ text: sub.title, cls: "fit-inspector-subtask-title" });
+			row.createSpan({
+				text: sub.ratingLabel,
+				cls: `fit-inspector-small ${sub.rating === null ? "fit-inspector-attention" : "fit-inspector-muted"} fit-inspector-subtask-rating`,
+			});
+		}
+
+		if (item.ratedSubtaskProgress) {
+			section.createDiv({
+				text: item.ratedSubtaskProgress.label,
+				cls: "fit-inspector-small fit-inspector-muted",
+			});
+		}
+
+		if (this.addingSubtask) this.renderAddSubtask(section, item);
+		else {
+			const add = section.createEl("button", { text: "+ Add subtask", cls: "fit-inspector-link" });
+			add.disabled = this.busy;
+			add.addEventListener("click", () => {
+				this.addingSubtask = true;
+				this.render();
+				this.contentEl.querySelector<HTMLInputElement>(".fit-inspector-add-input")?.focus();
+			});
+		}
+	}
+
+	private renderAddSubtask(section: HTMLElement, item: ItemModel): void {
+		const form = section.createDiv({ cls: "fit-inspector-add" });
+		const input = form.createEl("input", {
+			type: "text",
+			cls: "fit-inspector-add-input",
+			attr: { placeholder: "Subtask title", "aria-label": "Subtask title" },
+		});
+		const submit = () => {
+			const mutation = addSubtaskMutation(item.ref, input.value);
+			if (mutation) void this.mutate(mutation);
+		};
+		const cancel = () => {
+			this.addingSubtask = false;
+			this.render();
+		};
+		input.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") submit();
+			else if (event.key === "Escape") cancel();
+		});
+		const add = form.createEl("button", { text: "Add", cls: "mod-cta" });
+		add.disabled = this.busy;
+		add.addEventListener("click", submit);
+		form.createEl("button", { text: "Cancel" }).addEventListener("click", cancel);
+	}
+
+	private renderActions(root: HTMLElement, item: ItemModel): void {
+		const { pdfPath, moodleUrl } = item.actions;
+		if (pdfPath === null && moodleUrl === null) return;
+		const actions = root.createDiv({ cls: "fit-inspector-section fit-inspector-actions" });
+		if (pdfPath !== null) {
+			actions.createEl("button", { text: "Open PDF", cls: "fit-inspector-link" }).addEventListener("click", () => {
+				void this.openFile(pdfPath);
+			});
+		}
+		if (moodleUrl !== null) {
+			actions
+				.createEl("button", { text: "View in Moodle \u2197", cls: "fit-inspector-link is-muted" })
+				.addEventListener("click", () => this.openUrl(moodleUrl));
+		}
+	}
+
+	private renderFooter(root: HTMLElement, summary: SummaryModel): void {
+		const footer = root.createDiv({ cls: "fit-inspector-footer" });
+		setIcon(footer.createSpan({ cls: "fit-inspector-footer-icon" }), "check");
+		footer.createSpan({ text: `Saved to ${summary.manifestName}`, cls: "fit-inspector-small fit-inspector-muted" });
+	}
+
+	private renderError(root: HTMLElement, error: ErrorModel): void {
+		const box = root.createDiv({ cls: `fit-inspector-error is-${error.code}`, attr: { role: "alert" } });
+		setIcon(box.createSpan({ cls: "fit-inspector-error-icon" }), "circle-alert");
+		const text = box.createDiv({ cls: "fit-inspector-error-text" });
+		text.createDiv({ text: error.title, cls: "fit-inspector-strong" });
+		text.createDiv({ text: error.message, cls: "fit-inspector-small" });
+	}
+
+	// ---- external actions ----
+
+	private async openFile(path: string | null): Promise<void> {
+		const folder = this.snapshot?.subject.folder;
+		if (path === null || !folder) return;
+		try {
+			if (this.deps.openFile) await this.deps.openFile(folder, path);
+			else await openInVault(this.app, folder, path);
+		} catch (error) {
+			new Notice(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	private openUrl(url: string): void {
+		if (this.deps.openUrl) this.deps.openUrl(url);
+		else window.open(url);
+	}
+}
+
+async function openInVault(app: InspectorView["app"], subjectFolder: string, path: string): Promise<void> {
+	const adapter = app.vault.adapter;
+	const base = adapter instanceof FileSystemAdapter ? adapter.getBasePath() : "";
+	const rel = base ? vaultRelativePath(base, subjectFolder, path) : null;
+	const file = rel ? app.vault.getAbstractFileByPath(normalizePath(rel)) : null;
+	if (!(file instanceof TFile)) throw new Error(`Cannot open ${path}: it is not in this vault.`);
+	await app.workspace.getLeaf(false).openFile(file);
+}
+
+/** Register the inspector view and its command; returns the handle the graph uses to drive selection. */
+export function register(plugin: Plugin, deps: InspectorDeps): InspectorHandle {
+	plugin.registerView(VIEW_TYPE_INSPECTOR, (leaf) => new InspectorView(leaf, deps));
+
+	const reveal = async (): Promise<InspectorView | null> => {
+		const { workspace } = plugin.app;
+		let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(VIEW_TYPE_INSPECTOR)[0] ?? null;
+		if (!leaf) {
+			leaf = workspace.getRightLeaf(false);
+			if (!leaf) return null;
+			await leaf.setViewState({ type: VIEW_TYPE_INSPECTOR, active: true });
+		}
+		await workspace.revealLeaf(leaf);
+		return leaf.view instanceof InspectorView ? leaf.view : null;
+	};
+
+	plugin.addCommand({
+		id: "open-item-inspector",
+		name: "Open item inspector",
+		callback: () => {
+			void reveal();
+		},
+	});
+
+	return {
+		reveal,
+		select: async (selection) => {
+			const view = await reveal();
+			await view?.setSelection(selection);
+		},
+	};
+}

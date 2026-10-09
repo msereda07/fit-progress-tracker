@@ -1,0 +1,493 @@
+// Pure logic for the start view: event stream -> progress/outcome rows, adopt plan
+// model, import result model. Must not import "obsidian": it is unit-tested in Node.
+
+import { isAbsolute, join, relative, sep } from "path";
+import type { AdoptNeed, AdoptResult, Attachment, ImportEvent, Item, ListItemsResult } from "../contract";
+
+// ---- semesters and counts ----
+
+const SEMESTER = /^(\d{4})-(\d{4})\/(winter|summer)$/;
+
+export function isSemester(value: string): boolean {
+	const match = SEMESTER.exec(value);
+	return match !== null && Number(match[1]) + 1 === Number(match[2]);
+}
+
+/** "2026-2027/winter" -> "2026–2027 / Winter" (en dash, as designed). */
+export function semesterLabel(semester: string): string {
+	const match = SEMESTER.exec(semester);
+	if (!match) return semester;
+	const term = match[3] === "winter" ? "Winter" : "Summer";
+	return `${match[1]}\u2013${match[2]} / ${term}`;
+}
+
+/** Listed semesters plus the configured one, oldest first, without duplicates. */
+export function semesterOptions(listed: string[], configured: string): string[] {
+	const all = new Set(listed);
+	if (configured && isSemester(configured)) all.add(configured);
+	return [...all].sort();
+}
+
+/** The configured semester when selectable, else the latest one, else "". */
+export function pickSemester(options: string[], configured: string): string {
+	if (configured && options.includes(configured)) return configured;
+	return options[options.length - 1] ?? "";
+}
+
+export function localSubjectsLabel(count: number): string {
+	if (count === 0) return "No local subjects";
+	return count === 1 ? "1 local subject" : `${count} local subjects`;
+}
+
+function plural(count: number, one: string, many: string): string {
+	return `${count} ${count === 1 ? one : many}`;
+}
+
+// ---- local folder selection ----
+
+/** Vault folders worth offering: no vault root, no hidden folders such as .obsidian. */
+export function vaultFolderChoices(paths: string[]): string[] {
+	return paths
+		.filter((path) => path !== "" && path !== "/" && !path.split("/").some((segment) => segment.startsWith(".")))
+		.sort((a, b) => a.localeCompare(b));
+}
+
+export type FolderArg = { ok: true; folder: string } | { ok: false; message: string };
+
+/** `--folder` is relative to the workspace root, the picker returns a vault-relative path. */
+export function folderArg(workspaceRoot: string, vaultBase: string, vaultRelative: string): FolderArg {
+	if (!workspaceRoot || !vaultBase) return { ok: false, message: "The vault has no folder on disk." };
+	const rel = relative(workspaceRoot, join(vaultBase, vaultRelative));
+	if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
+		return { ok: false, message: "Choose a folder inside the workspace root." };
+	}
+	return { ok: true, folder: rel.split(sep).join("/") };
+}
+
+// ---- failure wording ----
+
+/** Short human reason for a failed file, from a CLI code ("http-status") or a stored diagnostic. */
+export function failureLabel(code?: string | null, message?: string | null): string {
+	const text = `${code ?? ""} ${message ?? ""}`.toLowerCase();
+	if (/denied|forbidden|protection|expired|403|401/.test(text)) return "Access denied";
+	if (/time-?out|timed out/.test(text)) return "Request timed out";
+	if (/size-limit|too large/.test(text)) return "File too large";
+	const detail = (code ?? "").trim() || (message ?? "").trim();
+	if (!detail) return "Failed";
+	const words = detail.replace(/[-_]/g, " ");
+	return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+// ---- activity: events -> progress and outcome rows ----
+
+export type ActivitySource = "local-folder" | "saved-import" | "moodle-import";
+export type ActivityStatus = "running" | "cancelling" | "done" | "failed" | "cancelled";
+export type RowState = "done" | "failed" | "muted";
+
+export interface OutcomeRow {
+	id: string;
+	label: string;
+	/** Right-aligned outcome text, e.g. "Downloaded" or "Access denied". */
+	outcome: string;
+	state: RowState;
+	message: string | null;
+}
+
+export interface Activity {
+	source: ActivitySource;
+	/** "IAL–Algoritmy" once known. */
+	subject: string | null;
+	status: ActivityStatus;
+	phase: string | null;
+	done: number;
+	total: number | null;
+	rows: OutcomeRow[];
+	failedFiles: number;
+	error: string | null;
+	summary: string | null;
+}
+
+const MAX_ROWS = 1000;
+
+export function startActivity(source: ActivitySource, subject: string | null = null): Activity {
+	return {
+		source,
+		subject,
+		status: "running",
+		phase: null,
+		done: 0,
+		total: null,
+		rows: [],
+		failedFiles: 0,
+		error: null,
+		summary: null,
+	};
+}
+
+export function activitySubject(code: string | null, title: string | null): string | null {
+	if (!code) return null;
+	return title && title !== code ? `${code}\u2013${title}` : code;
+}
+
+function fileRow(event: Extract<ImportEvent, { event: "file" }>): OutcomeRow {
+	switch (event.outcome) {
+		case "downloaded":
+			return { id: event.source_id, label: event.title, outcome: "Downloaded", state: "done", message: null };
+		case "unchanged":
+			return { id: event.source_id, label: event.title, outcome: "Up to date", state: "done", message: null };
+		case "skipped":
+			return {
+				id: event.source_id,
+				label: event.title,
+				outcome: "Skipped",
+				state: "muted",
+				message: event.message ?? null,
+			};
+		default:
+			return {
+				id: event.source_id,
+				label: event.title,
+				outcome: failureLabel(event.code, event.message),
+				state: "failed",
+				message: event.message ?? null,
+			};
+	}
+}
+
+/** Fold one CLI event into the activity. Events after a terminal status are ignored. */
+export function reduceEvent(activity: Activity, event: ImportEvent): Activity {
+	if (activity.status === "done" || activity.status === "failed" || activity.status === "cancelled") return activity;
+	switch (event.event) {
+		case "phase":
+			return { ...activity, phase: event.phase, done: 0, total: null };
+		case "count":
+			return { ...activity, phase: event.phase, done: event.done, total: event.total };
+		case "file": {
+			const row = fileRow(event);
+			const rows = [...activity.rows, row].slice(-MAX_ROWS);
+			return {
+				...activity,
+				phase: event.phase,
+				done: event.done,
+				total: event.total,
+				rows,
+				failedFiles: activity.failedFiles + (row.state === "failed" ? 1 : 0),
+			};
+		}
+		default:
+			return activity;
+	}
+}
+
+export function markCancelling(activity: Activity): Activity {
+	return activity.status === "running" ? { ...activity, status: "cancelling" } : activity;
+}
+
+export function finishActivity(
+	activity: Activity,
+	status: "done" | "failed" | "cancelled",
+	detail: { error?: string; rows?: OutcomeRow[]; summary?: string } = {},
+): Activity {
+	return {
+		...activity,
+		status,
+		error: detail.error ?? null,
+		rows: detail.rows ?? activity.rows,
+		summary: detail.summary ?? activity.summary,
+		done: status === "done" && activity.total !== null ? activity.total : activity.done,
+	};
+}
+
+export function phaseText(activity: Activity): string {
+	switch (activity.status) {
+		case "cancelling":
+			return "Cancelling import\u2026";
+		case "cancelled":
+			return "Import cancelled";
+		case "failed":
+			return activity.error ?? "Import failed";
+		case "done":
+			return activity.source === "local-folder" ? "Folder indexed" : "Import complete";
+		default:
+			break;
+	}
+	switch (activity.phase) {
+		case "scan":
+			return "Scanning folder";
+		case "index":
+			return "Indexing existing files";
+		case "commit":
+			return "Saving progress";
+		case "login":
+			return "Waiting for sign-in";
+		case "course":
+			return "Reading course";
+		case "pages":
+			return "Reading course pages";
+		case "files":
+			return "Downloading course files";
+		case "publish":
+			return activity.source === "saved-import" ? "Importing saved page" : "Publishing notes and files";
+		case "cleanup":
+			return "Cleaning up";
+		default:
+			return "Starting";
+	}
+}
+
+/** "42 of 64 files"; empty while nothing is countable yet. */
+export function countLabel(activity: Activity): string {
+	const unit =
+		activity.phase === "publish" ? "items" : activity.phase === "pages" ? "pages" : "files";
+	if (activity.phase === "commit") return "";
+	if (activity.total !== null) return `${activity.done} of ${activity.total} ${unit}`;
+	return activity.done > 0 ? `${activity.done} ${unit}` : "";
+}
+
+/** 0..1 for a determinate bar, null while the total is unknown. */
+export function progressFraction(activity: Activity): number | null {
+	if (activity.status === "done") return 1;
+	if (activity.total === null || activity.total <= 0) return null;
+	return Math.min(1, activity.done / activity.total);
+}
+
+/** The newest rows, oldest of those first (the card shows three). */
+export function visibleRows(activity: Activity, limit = 3): OutcomeRow[] {
+	return activity.rows.slice(-limit);
+}
+
+export function isActive(activity: Activity | null): boolean {
+	return activity !== null && (activity.status === "running" || activity.status === "cancelling");
+}
+
+// ---- adopt: plan card and final rows ----
+
+export interface PlanModel {
+	/** "Add IAL–Algoritmy" */
+	heading: string;
+	lines: string[];
+	needs: AdoptNeed[];
+	code: string;
+	title: string;
+	/** Set when the folder is outside the selected semester; applying is blocked. */
+	placementWarning: string | null;
+	nothingToAdd: boolean;
+	canApply: boolean;
+}
+
+export function planModel(plan: AdoptResult, semester: string): PlanModel {
+	const newSections = plan.sections.filter((s) => s.new).length;
+	const lines = [
+		`${plural(plan.items.length, "new item", "new items")} in ${plural(newSections, "new section", "new sections")}`,
+	];
+	if (plan.skipped.length > 0) lines.push(`${plan.skipped.length} skipped (hidden or unsupported)`);
+	if (plan.existing.items > 0) {
+		lines.push(`${plural(plan.existing.items, "existing item", "existing items")} keep their ratings and completion`);
+	}
+	const outside = plan.placement === "outside-semester";
+	const placementWarning = outside
+		? `This folder is outside ${semesterLabel(semester)}. Move it to ${plan.suggested_path ?? "the semester folder"} so it appears in your subjects.`
+		: null;
+	const nothingToAdd = plan.manifest !== null && plan.items.length === 0 && newSections === 0;
+	return {
+		heading: plan.code ? `Add ${activitySubject(plan.code, plan.title)}` : "Add folder",
+		lines,
+		needs: plan.needs,
+		code: plan.code ?? "",
+		title: plan.title ?? "",
+		placementWarning,
+		nothingToAdd,
+		canApply: !outside,
+	};
+}
+
+export interface CodeTitleCheck {
+	code: string;
+	title: string;
+	errors: { code?: string; title?: string };
+	valid: boolean;
+}
+
+/** Validate the missing-code/title prompt. Codes are upper-cased like the CLI requires. */
+export function checkCodeTitle(input: { code: string; title: string }, needs: AdoptNeed[]): CodeTitleCheck {
+	const code = input.code.trim().toUpperCase();
+	const title = input.title.trim();
+	const errors: { code?: string; title?: string } = {};
+	if (needs.includes("code") && !/^[A-Z0-9]+$/.test(code)) {
+		errors.code = "Use capital letters and digits, e.g. IAL.";
+	}
+	if (needs.includes("title") && title === "") errors.title = "Enter a subject title.";
+	return { code, title, errors, valid: Object.keys(errors).length === 0 };
+}
+
+/** Rows shown after a plan or apply: the manifest first, then one row per section. */
+export function adoptRows(result: AdoptResult): OutcomeRow[] {
+	const rows: OutcomeRow[] = [];
+	if (result.manifest) {
+		rows.push({
+			id: "manifest",
+			label: lastSegment(result.manifest),
+			outcome: result.existing.items > 0 ? "Progress loaded" : "Subject created",
+			state: "done",
+			message: null,
+		});
+	}
+	for (const section of result.sections) {
+		rows.push({
+			id: `section:${section.title}`,
+			label: section.title,
+			outcome: section.new ? "Section indexed" : "Section found",
+			state: "done",
+			message: null,
+		});
+	}
+	return rows;
+}
+
+/** "4 sections found · Existing ratings and completion retained" */
+export function adoptSummary(result: AdoptResult): string {
+	const parts = [`${plural(result.sections.length, "section", "sections")} found`];
+	if (result.existing.items > 0) parts.push("Existing ratings and completion retained");
+	if (result.skipped.length > 0) parts.push(`${result.skipped.length} skipped`);
+	return parts.join(" \u00b7 ");
+}
+
+// ---- import result and failure review ----
+
+export interface FailureRow {
+	id: string;
+	name: string;
+	reason: string;
+	sourceUrl: string | null;
+	itemTitle: string;
+}
+
+export interface ImportOutcome {
+	headline: string;
+	/** "2 files need attention"; null when everything is ready. */
+	attention: string | null;
+	body: string;
+	readyFiles: number;
+	failures: FailureRow[];
+}
+
+const OK_STATUSES = ["local", "generated"];
+const ATTENTION_STATUSES = ["failed", "unavailable", "ambiguous"];
+
+export function lastSegment(path: string): string {
+	const trimmed = path.replace(/[?#].*$/, "").replace(/[\\/]+$/, "");
+	const segment = trimmed.slice(Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1);
+	try {
+		return decodeURIComponent(segment);
+	} catch {
+		return segment;
+	}
+}
+
+function statusReason(attachment: Attachment): string {
+	if (attachment.diagnostic) return failureLabel(null, attachment.diagnostic);
+	switch (attachment.status) {
+		case "unavailable":
+			return "Not available";
+		case "ambiguous":
+			return "Needs review";
+		default:
+			return "Download failed";
+	}
+}
+
+function collectAttachments(items: Item[], into: { item: Item; attachment: Attachment }[]): void {
+	for (const item of items) {
+		for (const attachment of item.attachments) into.push({ item, attachment });
+		collectAttachments(item.subtasks, into);
+	}
+}
+
+/** Summarise a finished import from the stored artifact states (`list-items`). */
+export function importOutcome(snapshot: ListItemsResult | null): ImportOutcome {
+	const attachments: { item: Item; attachment: Attachment }[] = [];
+	if (snapshot) collectAttachments(snapshot.items, attachments);
+	const ready = attachments.filter(({ attachment }) => OK_STATUSES.includes(attachment.status)).length;
+	const failures = attachments
+		.filter(({ attachment }) => ATTENTION_STATUSES.includes(attachment.status))
+		.map(({ item, attachment }): FailureRow => ({
+			id: attachment.id,
+			name: attachment.path
+				? lastSegment(attachment.path)
+				: attachment.source_url
+					? lastSegment(attachment.source_url) || item.title
+					: item.title,
+			reason: statusReason(attachment),
+			sourceUrl: attachment.source_url,
+			itemTitle: item.title,
+		}));
+	const readyText = ready > 0 ? `Notes and ${plural(ready, "file", "files")} are ready.` : "Notes are ready.";
+	return {
+		headline: "Course imported",
+		attention:
+			failures.length === 0
+				? null
+				: failures.length === 1
+					? "1 file needs attention"
+					: `${failures.length} files need attention`,
+		body:
+			failures.length === 0
+				? readyText
+				: `${readyText} Failed files keep their source links and can be reviewed individually.`,
+		readyFiles: ready,
+		failures,
+	};
+}
+
+/** Subject code from a manifest path such as ".../IAL.toml". */
+export function manifestCode(manifest: string): string {
+	return lastSegment(manifest).replace(/\.toml$/i, "");
+}
+
+export interface ImportedSubject {
+	semester: string;
+	code: string;
+	manifest: string;
+	source: "adopt" | "import";
+}
+
+/** Folder for a saved-page import: a plain name inside the semester folder. */
+export function savedImportDestination(
+	workspaceRoot: string,
+	semester: string,
+	folderName: string,
+): { ok: true; destination: string } | { ok: false; message: string } {
+	const name = folderName.trim();
+	if (!isSemester(semester)) return { ok: false, message: "Choose a semester first." };
+	if (name === "" || name === "." || name === ".." || /[\\/]/.test(name)) {
+		return { ok: false, message: "Enter a folder name without slashes." };
+	}
+	return { ok: true, destination: join(workspaceRoot, ...semester.split("/"), name) };
+}
+
+// ---- errors ----
+
+export interface ErrorModel {
+	code: string;
+	title: string;
+	message: string;
+}
+
+export function describeError(error: unknown): ErrorModel {
+	const message = error instanceof Error ? error.message : String(error);
+	const code = typeof (error as { code?: unknown } | null)?.code === "string" ? (error as { code: string }).code : "failed";
+	switch (code) {
+		case "conflict":
+			return { code, title: "The subject changed on disk", message };
+		case "cancelled":
+			return { code, title: "Cancelled", message };
+		case "spawn":
+			return { code, title: "Cannot run the FIT Tracker CLI", message };
+		case "timeout":
+			return { code, title: "The CLI took too long", message };
+		case "usage":
+			return { code, title: "Check the folder details", message };
+		default:
+			return { code, title: "Something went wrong", message };
+	}
+}

@@ -1,0 +1,204 @@
+import { App, FileSystemAdapter, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf } from "obsidian";
+import { Backend } from "./backend";
+import { SubjectsView, VIEW_TYPE_SUBJECTS } from "./view";
+import { register as registerInspector } from "./views/inspector";
+import { openGraph, refreshGraphs, register as registerGraph } from "./views/graph";
+import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
+import { MoodleConnection } from "./session";
+
+export interface FitTrackerSettings {
+	binaryPath: string;
+	/** Empty means: use the vault base path. */
+	workspaceRoot: string;
+	/** Empty means: use the last semester reported by list-semesters. */
+	semester: string;
+	rememberDevice: boolean;
+}
+
+const DEFAULT_SETTINGS: FitTrackerSettings = {
+	binaryPath: "fit-progress-tracker",
+	workspaceRoot: "",
+	semester: "",
+	rememberDevice: true,
+};
+
+export default class FitTrackerPlugin extends Plugin {
+	settings: FitTrackerSettings = { ...DEFAULT_SETTINGS };
+
+	async onload(): Promise<void> {
+		await this.loadSettings();
+
+		this.registerView(VIEW_TYPE_SUBJECTS, (leaf) => new SubjectsView(leaf, this));
+		const moodle = new MoodleConnection(this.app, () => this.backend(), this.settings.rememberDevice, async (remember) => {
+			this.settings.rememberDevice = remember;
+			await this.saveSettings();
+		});
+		this.register(() => moodle.dispose());
+		const inspector = registerInspector(this, { backend: () => this.backend() });
+		registerGraph(this, {
+			backend: () => this.backend(),
+			context: async () => {
+				const backend = this.backend();
+				const semester = this.settings.semester || (await backend.listSemesters()).at(-1);
+				if (!semester) return null;
+				const subject = (await backend.listSubjects(semester))[0];
+				return subject ? { semester, subject: subject.code } : null;
+			},
+			onSelect: (selection) => {
+				void inspector.select(selection);
+			},
+		});
+		const start = registerStart(this, {
+			moodle,
+			rememberDevice: () => this.settings.rememberDevice,
+			backend: () => this.backend(),
+			workspaceRoot: () => this.workspaceRoot(),
+			vaultBasePath: () => this.vaultBasePath(),
+			semester: () => this.settings.semester,
+			setSemester: async (semester) => {
+				this.settings.semester = semester;
+				await this.saveSettings();
+			},
+			onImported: async ({ semester, code }) => {
+				await this.backend().projectNotes(semester, code);
+				await this.refreshViews();
+			},
+			browseSubjects: () => { void this.activateView(); },
+			openCourse: ({ semester, code }) => { void openGraph(this, { semester, subject: code }); },
+		});
+		this.addRibbonIcon("graduation-cap", "Open study workspace", () => {
+			void start.reveal();
+		});
+		this.addCommand({
+			id: "open-study-workspace",
+			name: "Open study workspace",
+			callback: () => { void start.reveal(); },
+		});
+		this.addCommand({
+			id: "open-subjects",
+			name: "Open subjects panel",
+			callback: () => {
+				void this.activateView();
+			},
+		});
+		this.addSettingTab(new FitTrackerSettingTab(this.app, this));
+		this.app.workspace.onLayoutReady(() => {
+			void moodle.restore();
+			void this.projectVaultNotes().catch((error: unknown) => {
+				new Notice(`FIT Tracker: ${error instanceof Error ? error.message : String(error)}`);
+			});
+		});
+	}
+
+	vaultBasePath(): string {
+		const adapter = this.app.vault.adapter;
+		return adapter instanceof FileSystemAdapter ? adapter.getBasePath() : "";
+	}
+
+	workspaceRoot(): string {
+		return this.settings.workspaceRoot.trim() || this.vaultBasePath();
+	}
+
+	backend(): Backend {
+		return new Backend({
+			binary: this.settings.binaryPath.trim(),
+			root: this.workspaceRoot(),
+			onStudyChanged: async () => { await this.refreshViews(); },
+		});
+	}
+
+	private async projectVaultNotes(): Promise<void> {
+		const backend = this.backend();
+		for (const semester of await backend.listSemesters()) {
+			for (const subject of await backend.listSubjects(semester)) {
+				await backend.projectNotes(semester, subject.code);
+			}
+		}
+	}
+
+	async activateView(): Promise<void> {
+		const { workspace } = this.app;
+		let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(VIEW_TYPE_SUBJECTS)[0] ?? null;
+		if (!leaf) {
+			leaf = workspace.getRightLeaf(false);
+			if (!leaf) return;
+			await leaf.setViewState({ type: VIEW_TYPE_SUBJECTS, active: true });
+		}
+		await workspace.revealLeaf(leaf);
+	}
+
+	async refreshViews(): Promise<void> {
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_SUBJECTS)) {
+			if (leaf.view instanceof SubjectsView) await leaf.view.refresh();
+		}
+		await refreshGraphs(this);
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_START)) {
+			if (leaf.view instanceof StartView) await leaf.view.refresh();
+		}
+	}
+
+	async loadSettings(): Promise<void> {
+		this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<FitTrackerSettings> | null) };
+	}
+
+	async saveSettings(): Promise<void> {
+		await this.saveData(this.settings);
+	}
+}
+
+class FitTrackerSettingTab extends PluginSettingTab {
+	private readonly plugin: FitTrackerPlugin;
+
+	constructor(app: App, plugin: FitTrackerPlugin) {
+		super(app, plugin);
+		this.plugin = plugin;
+	}
+
+	display(): void {
+		const { containerEl } = this;
+		containerEl.empty();
+
+		new Setting(containerEl)
+			.setName("CLI binary")
+			.setDesc("Path to fit-progress-tracker (absolute path, or a name on PATH).")
+			.addText((text) =>
+				text
+					.setPlaceholder("fit-progress-tracker")
+					.setValue(this.plugin.settings.binaryPath)
+					.onChange(async (value) => {
+						this.plugin.settings.binaryPath = value;
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Workspace root")
+			.setDesc("Folder holding the semester folders. Leave empty to use the vault folder.")
+			.addText((text) =>
+				text
+					.setPlaceholder(this.plugin.vaultBasePath())
+					.setValue(this.plugin.settings.workspaceRoot)
+					.onChange(async (value) => {
+						this.plugin.settings.workspaceRoot = value;
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Semester")
+			.setDesc("YEAR/TERM, for example 2026-2027/winter. Leave empty to use the latest semester.")
+			.addText((text) =>
+				text
+					.setPlaceholder("2026-2027/winter")
+					.setValue(this.plugin.settings.semester)
+					.onChange(async (value) => {
+						this.plugin.settings.semester = value.trim();
+						await this.plugin.saveSettings();
+					}),
+			);
+	}
+
+	hide(): void {
+		void this.plugin.refreshViews();
+	}
+}

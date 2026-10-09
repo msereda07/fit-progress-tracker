@@ -1,0 +1,342 @@
+// Pure layout + viewport maths for the study graph. Must not import "obsidian".
+// Input is the `list-items` snapshot (TOML-authoritative); output is a fixed,
+// deterministic, source-order radial tree: course hub -> section hubs -> items -> attachments.
+
+import type { CompletionState, Item, ListItemsResult } from "../contract";
+
+export type GraphNodeKind = "course" | "section" | "item" | "attachment";
+export type GraphTone = "course" | "section" | "done" | "working" | "todo" | "unrated" | "attachment";
+export type GraphFilter = "all" | "todo" | "working" | "done" | "unrated";
+
+export interface GraphNode {
+	id: string;
+	kind: GraphNodeKind;
+	/** Text drawn next to the node (truncated for items). */
+	label: string;
+	/** Untruncated text for tooltips. */
+	title: string;
+	x: number;
+	y: number;
+	r: number;
+	tone: GraphTone;
+	/** Unrated items: dashed outline. */
+	dashed: boolean;
+	/** Effective rating 1..10, null when unrated. */
+	rating: number | null;
+	state: CompletionState | null;
+	/** Section id for section/item/attachment nodes. */
+	section: string | null;
+	/** `--item` selector for item nodes. */
+	address: string | null;
+	/** Numeric path within the section (item nodes). */
+	number: string | null;
+	/** Subject-relative note path (item nodes) or attachment path. */
+	path: string | null;
+	parent: string | null;
+}
+
+export interface GraphEdge {
+	id: string;
+	from: string;
+	to: string;
+}
+
+export interface GraphBounds {
+	minX: number;
+	minY: number;
+	maxX: number;
+	maxY: number;
+}
+
+export interface GraphLayout {
+	nodes: GraphNode[];
+	edges: GraphEdge[];
+	bounds: GraphBounds;
+}
+
+export const COURSE_RADIUS = 32;
+export const SECTION_RADIUS = 21;
+export const ATTACHMENT_RADIUS = 5;
+export const UNRATED_RADIUS = 12;
+export const MIN_RATING = 1;
+export const MAX_RATING = 10;
+
+const SECTION_RING_MIN = 150;
+const SECTION_SPACING = 120;
+const ITEM_RING_GAP = 130;
+const ITEM_SPACING_MIN = 64;
+const ITEM_SPACING_PAD = 28;
+const ATTACHMENT_DISTANCE = 26;
+const ATTACHMENT_FAN = 0.6;
+const LABEL_MAX = 18;
+const LABEL_HALF_WIDTH = 64;
+const LABEL_HEIGHT = 26;
+
+/** Node radius: 10 + 2 * rating for rated items (12..30), fixed 12 when unrated. */
+export function nodeRadius(rating: number | null): number {
+	if (rating === null) return UNRATED_RADIUS;
+	return 10 + 2 * Math.min(MAX_RATING, Math.max(MIN_RATING, Math.round(rating)));
+}
+
+/**
+ * A parent item has no rating of its own; its size follows the mean of its rated
+ * subtasks (progress.total_weight / progress.rated_items). Null when nothing is rated.
+ */
+export function effectiveRating(item: Item): number | null {
+	if (item.rating !== null) return item.rating;
+	const progress = item.progress;
+	if (progress && progress.rated_items > 0) {
+		const mean = Math.round(progress.total_weight / progress.rated_items);
+		return Math.min(MAX_RATING, Math.max(MIN_RATING, mean));
+	}
+	return null;
+}
+
+export function truncateLabel(text: string, max = LABEL_MAX): string {
+	const chars = Array.from(text);
+	return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}…`;
+}
+
+function itemTone(state: CompletionState, rated: boolean): GraphTone {
+	if (state === "done") return "done";
+	if (!rated) return "unrated";
+	return state === "working" ? "working" : "todo";
+}
+
+const round = (n: number): number => Math.round(n * 100) / 100;
+
+interface SectionGroup {
+	id: string;
+	title: string;
+	items: Item[];
+}
+
+function groupSections(data: ListItemsResult): SectionGroup[] {
+	const groups = new Map<string, SectionGroup>();
+	for (const section of data.sections) groups.set(section.id, { id: section.id, title: section.title, items: [] });
+	for (const item of data.items) {
+		let group = groups.get(item.section);
+		if (!group) {
+			group = { id: item.section, title: item.section, items: [] };
+			groups.set(item.section, group);
+		}
+		group.items.push(item);
+	}
+	return [...groups.values()];
+}
+
+function itemSpacing(item: Item): number {
+	return Math.max(ITEM_SPACING_MIN, 2 * nodeRadius(effectiveRating(item)) + ITEM_SPACING_PAD);
+}
+
+/** Deterministic: the same snapshot always yields identical nodes, edges and bounds. */
+export function buildGraphLayout(data: ListItemsResult): GraphLayout {
+	const nodes: GraphNode[] = [];
+	const edges: GraphEdge[] = [];
+	const courseId = `course:${data.subject.code}`;
+	nodes.push({
+		id: courseId,
+		kind: "course",
+		label: data.subject.code,
+		title: `${data.subject.code} ${data.subject.title}`.trim(),
+		x: 0,
+		y: 0,
+		r: COURSE_RADIUS,
+		tone: "course",
+		dashed: false,
+		rating: null,
+		state: null,
+		section: null,
+		address: null,
+		number: null,
+		path: null,
+		parent: null,
+	});
+
+	const groups = groupSections(data);
+	if (groups.length > 0) {
+		const weights = groups.map((g) => Math.max(1, g.items.length));
+		const totalWeight = weights.reduce((a, b) => a + b, 0);
+		const wedges = weights.map((w) => (2 * Math.PI * w) / totalWeight);
+
+		const sectionRing = Math.max(SECTION_RING_MIN, (groups.length * SECTION_SPACING) / (2 * Math.PI));
+		let itemRing = sectionRing + ITEM_RING_GAP;
+		groups.forEach((group, index) => {
+			if (group.items.length === 0) return;
+			const spacing = Math.max(...group.items.map(itemSpacing));
+			itemRing = Math.max(itemRing, (group.items.length * spacing) / wedges[index]);
+		});
+
+		let start = -Math.PI / 2;
+		groups.forEach((group, index) => {
+			const wedge = wedges[index];
+			const centre = start + wedge / 2;
+			const sectionId = `section:${group.id}`;
+			nodes.push({
+				id: sectionId,
+				kind: "section",
+				label: group.title,
+				title: group.title,
+				x: round(sectionRing * Math.cos(centre)),
+				y: round(sectionRing * Math.sin(centre)),
+				r: SECTION_RADIUS,
+				tone: "section",
+				dashed: false,
+				rating: null,
+				state: null,
+				section: group.id,
+				address: null,
+				number: null,
+				path: null,
+				parent: courseId,
+			});
+			edges.push({ id: `${courseId}>${sectionId}`, from: courseId, to: sectionId });
+
+			const count = group.items.length;
+			group.items.forEach((item, itemIndex) => {
+				const angle = start + ((itemIndex + 0.5) / count) * wedge;
+				const rating = effectiveRating(item);
+				const r = nodeRadius(rating);
+				const itemNodeId = `item:${group.id}:${item.number}`;
+				const x = itemRing * Math.cos(angle);
+				const y = itemRing * Math.sin(angle);
+				nodes.push({
+					id: itemNodeId,
+					kind: "item",
+					label: truncateLabel(item.title),
+					title: item.title,
+					x: round(x),
+					y: round(y),
+					r,
+					tone: itemTone(item.state, rating !== null),
+					dashed: rating === null,
+					rating,
+					state: item.state,
+					section: group.id,
+					address: item.address ?? item.id,
+					number: item.number,
+					path: item.path,
+					parent: sectionId,
+				});
+				edges.push({ id: `${sectionId}>${itemNodeId}`, from: sectionId, to: itemNodeId });
+
+				const attachments = item.attachments;
+				attachments.forEach((attachment, k) => {
+					const attachmentAngle = angle + (k - (attachments.length - 1) / 2) * ATTACHMENT_FAN;
+					const distance = r + ATTACHMENT_DISTANCE;
+					const attachmentId = `attachment:${itemNodeId}:${attachment.id}`;
+					nodes.push({
+						id: attachmentId,
+						kind: "attachment",
+						label: "",
+						title: attachment.path ?? attachment.source_url ?? attachment.id,
+						x: round(x + distance * Math.cos(attachmentAngle)),
+						y: round(y + distance * Math.sin(attachmentAngle)),
+						r: ATTACHMENT_RADIUS,
+						tone: "attachment",
+						dashed: false,
+						rating: null,
+						state: null,
+						section: group.id,
+						address: null,
+						number: null,
+						path: attachment.path,
+						parent: itemNodeId,
+					});
+					edges.push({ id: `${itemNodeId}>${attachmentId}`, from: itemNodeId, to: attachmentId });
+				});
+			});
+			start += wedge;
+		});
+	}
+
+	return { nodes, edges, bounds: boundsOf(nodes) };
+}
+
+/** Bounding box including each node's label, so Fit never clips text. */
+export function boundsOf(nodes: readonly GraphNode[]): GraphBounds {
+	if (nodes.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+	let minX = Infinity;
+	let minY = Infinity;
+	let maxX = -Infinity;
+	let maxY = -Infinity;
+	for (const node of nodes) {
+		const labelled = node.kind === "section" || node.kind === "item";
+		const halfWidth = labelled ? Math.max(node.r, LABEL_HALF_WIDTH) : node.r;
+		minX = Math.min(minX, node.x - halfWidth);
+		maxX = Math.max(maxX, node.x + halfWidth);
+		minY = Math.min(minY, node.y - node.r);
+		maxY = Math.max(maxY, node.y + node.r + (labelled ? LABEL_HEIGHT : 0));
+	}
+	return { minX, minY, maxX, maxY };
+}
+
+/** Item nodes outside the filter are dimmed by the view; hubs and attachments always match. */
+export function matchesFilter(node: GraphNode, filter: GraphFilter): boolean {
+	if (node.kind !== "item" || filter === "all") return true;
+	switch (filter) {
+		case "done":
+			return node.state === "done";
+		case "working":
+			return node.state === "working";
+		case "todo":
+			return node.state === "not done";
+		case "unrated":
+			return node.rating === null;
+	}
+}
+
+// ---- viewport ----
+
+export interface Viewport {
+	scale: number;
+	tx: number;
+	ty: number;
+}
+
+export const MIN_SCALE = 0.25;
+export const MAX_SCALE = 3;
+export const ZOOM_STEP = 1.25;
+const FIT_PADDING = 32;
+
+export const clampScale = (scale: number): number => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+
+export function zoomPercent(viewport: Viewport): number {
+	return Math.round(viewport.scale * 100);
+}
+
+/** Scale the whole graph into width x height and centre it. */
+export function fitViewport(bounds: GraphBounds, width: number, height: number, padding = FIT_PADDING): Viewport {
+	const w = Math.max(1, bounds.maxX - bounds.minX);
+	const h = Math.max(1, bounds.maxY - bounds.minY);
+	const scale = clampScale(Math.min((width - 2 * padding) / w, (height - 2 * padding) / h, 1.5));
+	return {
+		scale,
+		tx: width / 2 - ((bounds.minX + bounds.maxX) / 2) * scale,
+		ty: height / 2 - ((bounds.minY + bounds.maxY) / 2) * scale,
+	};
+}
+
+/** 100% with the course hub (graph origin) at the canvas centre. */
+export function actualSizeViewport(width: number, height: number): Viewport {
+	return { scale: 1, tx: width / 2, ty: height / 2 };
+}
+
+/** Zoom by `factor` keeping the screen point (cx, cy) fixed. */
+export function zoomAt(viewport: Viewport, factor: number, cx: number, cy: number): Viewport {
+	const scale = clampScale(viewport.scale * factor);
+	const ratio = scale / viewport.scale;
+	return { scale, tx: cx - (cx - viewport.tx) * ratio, ty: cy - (cy - viewport.ty) * ratio };
+}
+
+/** Convert an absolute path under the vault base into a vault-relative one; otherwise unchanged. */
+export function toVaultPath(absolute: string, vaultBase: string): string {
+	const a = absolute.replace(/\\/g, "/");
+	const base = vaultBase.replace(/\\/g, "/").replace(/\/+$/, "");
+	return base && a.startsWith(`${base}/`) ? a.slice(base.length + 1) : a;
+}
+
+/** Absolute path of an item's note: subject folder + subject-relative path. */
+export function notePath(subjectFolder: string, relative: string): string {
+	return `${subjectFolder.replace(/[\\/]+$/, "")}/${relative.replace(/^[\\/]+/, "")}`;
+}

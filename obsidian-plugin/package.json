@@ -1,0 +1,25 @@
+{
+	"name": "fit-tracker-obsidian",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Obsidian side panel for the FIT Learning Tracker CLI.",
+	"main": "main.js",
+	"type": "module",
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+		"test": "vitest run"
+	},
+	"license": "MIT",
+	"pnpm": {
+		"onlyBuiltDependencies": ["esbuild"]
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.0",
+		"builtin-modules": "^4.0.0",
+		"esbuild": "^0.25.0",
+		"obsidian": "latest",
+		"typescript": "^5.7.0",
+		"vitest": "^3.0.0"
+	}
+}
