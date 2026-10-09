@@ -55,43 +55,22 @@ fn scan(
     Ok(())
 }
 
-pub fn statuses(
-    subject: &Path,
-    doc: &DocumentMut,
-) -> Result<(Vec<&'static str>, Vec<String>), String> {
+/// Every subject-relative path the manifest accounts for: item paths, item companions,
+/// and artifact paths and baselines.
+pub fn tracked_paths(doc: &DocumentMut) -> Result<HashSet<String>, String> {
     let mut tracked = HashSet::new();
-    let mut statuses = Vec::new();
     for item in manifest::entries(doc, "items")?.iter() {
-        let status = match item.get("path") {
-            None => doc
-                .get("artifacts")
-                .and_then(toml_edit::Item::as_array_of_tables)
-                .and_then(|a| {
-                    a.iter().find(|a| {
-                        a.get("work_item_id").and_then(toml_edit::Item::as_str)
-                            == item.get("id").and_then(toml_edit::Item::as_str)
-                    })
-                })
-                .and_then(|a| a.get("status").and_then(toml_edit::Item::as_str))
-                .map_or("FILELESS", |s| match s {
-                    "failed" => "FAILED",
-                    "ambiguous" => "AMBIGUOUS",
-                    "unavailable" => "UNAVAILABLE",
-                    _ => "FILELESS",
-                }),
-            Some(path) => {
-                let relative = path.as_str().ok_or("invalid item path")?;
-                let full = relative_file(subject, relative)?;
-                tracked.insert(relative.to_owned());
-                match fs::metadata(&full) {
-                    Ok(meta) if meta.is_file() => "TRACKED",
-                    Ok(_) => "MISSING",
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => "MISSING",
-                    Err(e) => return Err(format!("{}: {e}", full.display())),
-                }
-            }
-        };
-        statuses.push(status);
+        if let Some(path) = item.get("path").and_then(toml_edit::Item::as_str) {
+            tracked.insert(path.to_owned());
+        }
+        if let Some(companions) = item.get("companions").and_then(toml_edit::Item::as_array) {
+            tracked.extend(
+                companions
+                    .iter()
+                    .filter_map(|c| c.as_str())
+                    .map(str::to_owned),
+            );
+        }
     }
     if let Some(artifacts) = doc
         .get("artifacts")
@@ -115,6 +94,46 @@ pub fn statuses(
             }
         }
     }
+    Ok(tracked)
+}
+
+pub fn statuses(
+    subject: &Path,
+    doc: &DocumentMut,
+) -> Result<(Vec<&'static str>, Vec<String>), String> {
+    let mut statuses = Vec::new();
+    for item in manifest::entries(doc, "items")?.iter() {
+        let status = match item.get("path") {
+            None => doc
+                .get("artifacts")
+                .and_then(toml_edit::Item::as_array_of_tables)
+                .and_then(|a| {
+                    a.iter().find(|a| {
+                        a.get("work_item_id").and_then(toml_edit::Item::as_str)
+                            == item.get("id").and_then(toml_edit::Item::as_str)
+                    })
+                })
+                .and_then(|a| a.get("status").and_then(toml_edit::Item::as_str))
+                .map_or("FILELESS", |s| match s {
+                    "failed" => "FAILED",
+                    "ambiguous" => "AMBIGUOUS",
+                    "unavailable" => "UNAVAILABLE",
+                    _ => "FILELESS",
+                }),
+            Some(path) => {
+                let relative = path.as_str().ok_or("invalid item path")?;
+                let full = relative_file(subject, relative)?;
+                match fs::metadata(&full) {
+                    Ok(meta) if meta.is_file() => "TRACKED",
+                    Ok(_) => "MISSING",
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => "MISSING",
+                    Err(e) => return Err(format!("{}: {e}", full.display())),
+                }
+            }
+        };
+        statuses.push(status);
+    }
+    let tracked = tracked_paths(doc)?;
     let mut untracked = Vec::new();
     let code = doc
         .get("code")

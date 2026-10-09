@@ -1,6 +1,7 @@
 use super::{
     http::{LiveError, OwnedStage, course_target},
     moodle,
+    sink::{Console, Sink},
 };
 use crate::storage::workspace;
 use reqwest::{Url, cookie::Jar};
@@ -335,22 +336,20 @@ pub struct BrowserSession {
     profile: OwnedStage,
     cdp: Option<Cdp>,
     session: Option<String>,
+    drop_notice: bool,
 }
 impl BrowserSession {
     pub fn login(options: &BrowserOptions) -> Result<Self, LiveError> {
+        Self::login_with(options, &mut Console)
+    }
+    pub fn login_with(options: &BrowserOptions, sink: &mut dyn Sink) -> Result<Self, LiveError> {
         valid_start(&options.start_url)?;
         let executable = executable(options)?;
         let profile = OwnedStage::new(&std::env::temp_dir())?;
         let child = launch_command(&executable, profile.root())
             .spawn()
             .map_err(|_| LiveError::new("browser", "browser-start-failed"))?;
-        Self::with_notice(
-            options,
-            profile,
-            child,
-            Duration::from_secs(10 * 60),
-            &mut std::io::stdout().lock(),
-        )
+        Self::with_notice(options, profile, child, Duration::from_secs(10 * 60), sink)
     }
     #[cfg(test)]
     fn from_child(
@@ -359,7 +358,7 @@ impl BrowserSession {
         child: Child,
         login_wait: Duration,
     ) -> Result<Self, LiveError> {
-        Self::owned(profile, child).finish_login(options, login_wait)
+        Self::owned(profile, child).finish_login(options, login_wait, &mut Console)
     }
     fn owned(mut profile: OwnedStage, child: Child) -> Self {
         profile.retain_on_drop();
@@ -368,35 +367,43 @@ impl BrowserSession {
             profile,
             cdp: None,
             session: None,
+            drop_notice: true,
         }
+    }
+    /// The caller surfaced cleanup failures itself; `Drop` must not print them again.
+    pub(crate) fn failures_reported(&mut self) {
+        self.drop_notice = false;
     }
     fn with_notice(
         options: &BrowserOptions,
         profile: OwnedStage,
         child: Child,
         login_wait: Duration,
-        output: &mut impl std::io::Write,
+        sink: &mut dyn Sink,
     ) -> Result<Self, LiveError> {
         let browser = Self::owned(profile, child);
-        writeln!(
-            output,
-            "Complete VUT SSO/MFA in the dedicated Chrome window. Close the window to cancel."
+        sink.notice(
+            "login-notice",
+            "Complete VUT SSO/MFA in the dedicated Chrome window. Close the window to cancel.",
         )
         .map_err(|_| LiveError::new("browser", "waiting-output-failed"))?;
-        browser.finish_login(options, login_wait)
+        browser.finish_login(options, login_wait, sink)
     }
     fn finish_login(
         mut self,
         options: &BrowserOptions,
         login_wait: Duration,
+        sink: &mut dyn Sink,
     ) -> Result<Self, LiveError> {
-        let result = self.initialize(options, login_wait);
+        let result = self.initialize(options, login_wait, &*sink);
         if let Err(error) = result {
             if let Err(cleanup) = self.cleanup() {
-                let _ = writeln!(
-                    std::io::stderr().lock(),
-                    "{cleanup}; recover owned browser profile at {}",
-                    self.profile.root().display()
+                sink.warning(
+                    "browser-cleanup-failed",
+                    &format!(
+                        "{cleanup}; recover owned browser profile at {}",
+                        self.profile.root().display()
+                    ),
                 );
             }
             return Err(error);
@@ -418,10 +425,14 @@ impl BrowserSession {
         &mut self,
         options: &BrowserOptions,
         login_wait: Duration,
+        sink: &dyn Sink,
     ) -> Result<(), LiveError> {
         let startup = Instant::now() + Duration::from_secs(30).min(login_wait);
         let (port, path) = loop {
             self.ensure_running()?;
+            if sink.cancelled() {
+                return Err(LiveError::cancelled());
+            }
             if Instant::now() >= startup {
                 return Err(LiveError::new("browser", "startup-timeout"));
             }
@@ -480,6 +491,9 @@ impl BrowserSession {
         let deadline = Instant::now() + login_wait;
         loop {
             self.ensure_running()?;
+            if sink.cancelled() {
+                return Err(LiveError::cancelled());
+            }
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 return Err(LiveError::new("browser", "login-timeout"));
@@ -593,11 +607,15 @@ impl BrowserSession {
 impl Drop for BrowserSession {
     fn drop(&mut self) {
         if let Err(error) = self.cleanup() {
-            let _ = writeln!(
-                std::io::stderr().lock(),
-                "{error}; recover owned browser profile at {}",
-                self.profile.root().display()
-            );
+            if self.drop_notice {
+                Console.warning(
+                    "browser-cleanup-failed",
+                    &format!(
+                        "{error}; recover owned browser profile at {}",
+                        self.profile.root().display()
+                    ),
+                );
+            }
         }
     }
 }
@@ -614,7 +632,8 @@ fn validate_cookie_urls(urls: &[Url]) -> Result<(), LiveError> {
     }
     Ok(())
 }
-fn cookie_jar(cookies: &Value, urls: &[Url], now: f64) -> Result<Arc<Jar>, LiveError> {
+/// Validates CDP- or plugin-shaped cookies; keeps only unexpired `moodle.vut.cz` ones.
+pub(crate) fn cookie_jar(cookies: &Value, urls: &[Url], now: f64) -> Result<Arc<Jar>, LiveError> {
     validate_cookie_urls(urls)?;
     let cookies = cookies
         .as_array()
@@ -1115,7 +1134,7 @@ mod tests {
             profile,
             child,
             Duration::from_secs(1),
-            &mut BrokenOutput,
+            &mut crate::import::sink::WriterSink(BrokenOutput),
         )
         .err()
         .unwrap();

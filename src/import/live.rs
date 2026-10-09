@@ -1,15 +1,21 @@
 use super::*;
 use super::{
     browser::BrowserSession,
-    http::{CourseTarget, Limits, LiveError, MoodleSession, OwnedStage, verify_course_document},
+    http::{
+        CourseTarget, Limits, LiveError, MoodleSession, OwnedStage, sweep_dead_sessions,
+        verify_course_document,
+    },
     moodle,
+    sink::{Sink, count_event, file_event, phase_event},
 };
 use crate::storage::{discovery, import as store, manifest, workspace};
 use reqwest::{Url, cookie::Jar};
 use scraper::Html;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::future::Future;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 pub struct LiveCollection {
     pub course: Course,
@@ -64,6 +70,22 @@ fn diagnostic(source: &str, code: &'static str, message: impl Into<String>) -> D
         message: message.into(),
     }
 }
+/// Awaits `fut` in 200 ms slices so a stop request abandons it (dropping the
+/// future removes its partial file) instead of waiting for the transfer.
+async fn interruptible<T>(
+    sink: &dyn Sink,
+    fut: impl Future<Output = Result<T, LiveError>>,
+) -> Result<T, LiveError> {
+    let mut fut = std::pin::pin!(fut);
+    loop {
+        if let Ok(done) = tokio::time::timeout(Duration::from_millis(200), &mut fut).await {
+            return done;
+        }
+        if sink.cancelled() {
+            return Err(LiveError::cancelled());
+        }
+    }
+}
 pub async fn collect_course(
     session: &mut MoodleSession,
     browser: &mut BrowserSession,
@@ -71,11 +93,20 @@ pub async fn collect_course(
     code: Option<&str>,
     limits: &Limits,
     stage: &mut OwnedStage,
+    sink: &mut dyn Sink,
 ) -> Result<LiveCollection, LiveError> {
-    collect_with(session, target, code, limits, stage, |urls| {
+    collect_with(session, target, code, limits, stage, sink, |urls| {
         browser.cookies_for(urls).map(Some)
     })
     .await
+}
+/// Course pages crawled and parsed; files are only referenced, never fetched.
+pub(crate) struct PageCrawl {
+    pub course: Course,
+    pub references: Vec<FileReference>,
+    pub pages: usize,
+    pub truncated: bool,
+    pub access_expired: bool,
 }
 pub(crate) async fn collect_with(
     session: &mut MoodleSession,
@@ -83,126 +114,26 @@ pub(crate) async fn collect_with(
     code: Option<&str>,
     limits: &Limits,
     stage: &mut OwnedStage,
+    sink: &mut dyn Sink,
     mut refresh: impl FnMut(&[Url]) -> Result<Option<Arc<Jar>>, LiveError>,
 ) -> Result<LiveCollection, LiveError> {
-    if let Some(jar) = refresh(&[target.url.clone()])? {
-        session.replace_cookies(jar)?;
-    }
-    let root = session.page(&target.url).await?;
-    verify_course_document(&root, target)?;
-    let mut course = moodle::read_course_html(&root.html, &root.source_url, code).map_err(|e| {
-        LiveError::new(
-            "course",
-            if e.contains("supply --code") {
-                "missing-course-code"
-            } else if e.contains("conflicts") {
-                "course-code-conflict"
-            } else {
-                "invalid-course-content"
-            },
-        )
-    })?;
-    let mut queue: VecDeque<_> = page_links(&course, &root.html, &root.source_url)
-        .into_iter()
-        .map(|url| (url, 1))
-        .collect();
-    let mut visited = BTreeSet::from([moodle::url_key(&root.source_url)]);
-    let mut accepted = 1;
-    let mut truncated = false;
-    let mut access_expired = false;
-    while let Some((url, depth)) = queue.pop_front() {
-        let key = moodle::url_key(&url);
-        if !visited.insert(key.clone()) {
-            continue;
-        }
-        if depth > limits.depth {
-            course.diagnostics.push(diagnostic(
-                &key,
-                "depth-limit",
-                "linked page left online by requested depth",
-            ));
-            continue;
-        }
-        if accepted >= 100 {
-            truncated = true;
-            course
-                .diagnostics
-                .push(diagnostic(&key, "page-budget", "100-page budget reached"));
-            break;
-        }
-        let mut parsed = Url::parse(&url).map_err(|_| LiveError::new("page", "invalid-url"))?;
-        parsed.set_fragment(None);
-        match refresh(&[target.url.clone(), parsed.clone()]) {
-            Ok(Some(jar)) => session.replace_cookies(jar)?,
-            Ok(None) => (),
-            Err(e) => {
-                access_expired = true;
-                course
-                    .diagnostics
-                    .push(diagnostic(&key, "session-expired", e.to_string()));
-                break;
-            }
-        }
-        let page = match session.page(&parsed).await {
-            Ok(p) => p,
-            Err(e) => {
-                course
-                    .diagnostics
-                    .push(diagnostic(&key, "page-failed", e.to_string()));
-                if expiry(e) {
-                    access_expired = true;
-                    break;
-                }
-                continue;
-            }
-        };
-        if moodle::url_key(&page.source_url) != key {
-            course.diagnostics.push(diagnostic(
-                &key,
-                "page-identity-mismatch",
-                "redirect did not preserve selected page identity",
-            ));
-            continue;
-        }
-        let applied = if parsed.path() == "/course/section.php" {
-            moodle::apply_section_html(&mut course, &url, &page.html)
-        } else {
-            moodle::apply_activity_html(&mut course, &url, &page.html)
-        };
-        if applied.is_err() {
-            course.diagnostics.push(diagnostic(
-                &key,
-                "page-context-rejected",
-                "response does not match selected course/module context",
-            ));
-            continue;
-        }
-        accepted += 1;
-        for next in page_links(&course, &page.html, &page.source_url) {
-            queue.push_back((next, depth + 1));
-        }
-    }
-    moodle::reconcile_direct_files(&mut course);
-    let references: Vec<_> = course
-        .direct_files
-        .values()
-        .flatten()
-        .chain(
-            course
-                .sections
-                .iter()
-                .flat_map(|s| &s.activities)
-                .flat_map(|a| &a.files),
-        )
-        .cloned()
-        .collect();
+    let PageCrawl {
+        mut course,
+        references,
+        truncated,
+        mut access_expired,
+        ..
+    } = crawl_pages(session, target, code, limits, sink, &mut refresh).await?;
+    let total = references.len();
     let mut materials = vec![];
-    let mut seen = BTreeSet::new();
     let mut protected_files = 0;
+    sink.event(phase_event("files"));
+    sink.event(count_event("files", 0, Some(total)));
     for reference in references {
-        if !seen.insert(reference.source.id.clone()) {
-            continue;
+        if sink.cancelled() {
+            return Err(LiveError::cancelled());
         }
+        let skipped = access_expired;
         let mut url =
             Url::parse(&reference.source.url).map_err(|_| LiveError::new("file", "invalid-url"))?;
         url.set_fragment(None);
@@ -215,6 +146,7 @@ pub(crate) async fn collect_with(
                     Ok(None) => (),
                     Err(e) => {
                         access_expired = true;
+                        report_file(sink, materials.len() + 1, total, &reference, &Err(e), false);
                         materials.push(MaterialResult {
                             reference,
                             staged: Err(e),
@@ -223,8 +155,19 @@ pub(crate) async fn collect_with(
                     }
                 }
             }
-            session.download(&reference, stage, limits).await
+            interruptible(&*sink, session.download(&reference, stage, limits)).await
         };
+        if matches!(&result, Err(e) if e.code == "cancelled") {
+            return Err(LiveError::cancelled());
+        }
+        report_file(
+            sink,
+            materials.len() + 1,
+            total,
+            &reference,
+            &result,
+            skipped,
+        );
         match &result {
             Ok(file) => {
                 if file.protected_moodle() {
@@ -261,6 +204,173 @@ pub(crate) async fn collect_with(
         truncated,
         access_expired,
     })
+}
+/// The page half of `collect_with`: course page, linked pages up to `limits.depth`,
+/// and the de-duplicated file references they name.
+pub(crate) async fn crawl_pages(
+    session: &mut MoodleSession,
+    target: &CourseTarget,
+    code: Option<&str>,
+    limits: &Limits,
+    sink: &mut dyn Sink,
+    refresh: &mut impl FnMut(&[Url]) -> Result<Option<Arc<Jar>>, LiveError>,
+) -> Result<PageCrawl, LiveError> {
+    sink.event(phase_event("course"));
+    if let Some(jar) = refresh(&[target.url.clone()])? {
+        session.replace_cookies(jar)?;
+    }
+    let root = interruptible(&*sink, session.page(&target.url)).await?;
+    verify_course_document(&root, target)?;
+    let mut course = moodle::read_course_html(&root.html, &root.source_url, code).map_err(|e| {
+        LiveError::new(
+            "course",
+            if e.contains("supply --code") {
+                "missing-course-code"
+            } else if e.contains("conflicts") {
+                "course-code-conflict"
+            } else {
+                "invalid-course-content"
+            },
+        )
+    })?;
+    let mut queue: VecDeque<_> = page_links(&course, &root.html, &root.source_url)
+        .into_iter()
+        .map(|url| (url, 1))
+        .collect();
+    let mut visited = BTreeSet::from([moodle::url_key(&root.source_url)]);
+    let mut accepted = 1;
+    let mut truncated = false;
+    let mut access_expired = false;
+    sink.event(phase_event("pages"));
+    sink.event(count_event("pages", accepted, None));
+    while let Some((url, depth)) = queue.pop_front() {
+        if sink.cancelled() {
+            return Err(LiveError::cancelled());
+        }
+        let key = moodle::url_key(&url);
+        if !visited.insert(key.clone()) {
+            continue;
+        }
+        if depth > limits.depth {
+            course.diagnostics.push(diagnostic(
+                &key,
+                "depth-limit",
+                "linked page left online by requested depth",
+            ));
+            continue;
+        }
+        if accepted >= 100 {
+            truncated = true;
+            course
+                .diagnostics
+                .push(diagnostic(&key, "page-budget", "100-page budget reached"));
+            break;
+        }
+        let mut parsed = Url::parse(&url).map_err(|_| LiveError::new("page", "invalid-url"))?;
+        parsed.set_fragment(None);
+        match refresh(&[target.url.clone(), parsed.clone()]) {
+            Ok(Some(jar)) => session.replace_cookies(jar)?,
+            Ok(None) => (),
+            Err(e) => {
+                access_expired = true;
+                course
+                    .diagnostics
+                    .push(diagnostic(&key, "session-expired", e.to_string()));
+                break;
+            }
+        }
+        let page = match interruptible(&*sink, session.page(&parsed)).await {
+            Ok(p) => p,
+            Err(e) if e.code == "cancelled" => return Err(e),
+            Err(e) => {
+                course
+                    .diagnostics
+                    .push(diagnostic(&key, "page-failed", e.to_string()));
+                if expiry(e) {
+                    access_expired = true;
+                    break;
+                }
+                continue;
+            }
+        };
+        if moodle::url_key(&page.source_url) != key {
+            course.diagnostics.push(diagnostic(
+                &key,
+                "page-identity-mismatch",
+                "redirect did not preserve selected page identity",
+            ));
+            continue;
+        }
+        let applied = if parsed.path() == "/course/section.php" {
+            moodle::apply_section_html(&mut course, &url, &page.html)
+        } else {
+            moodle::apply_activity_html(&mut course, &url, &page.html)
+        };
+        if applied.is_err() {
+            course.diagnostics.push(diagnostic(
+                &key,
+                "page-context-rejected",
+                "response does not match selected course/module context",
+            ));
+            continue;
+        }
+        accepted += 1;
+        sink.event(count_event("pages", accepted, None));
+        for next in page_links(&course, &page.html, &page.source_url) {
+            queue.push_back((next, depth + 1));
+        }
+    }
+    moodle::reconcile_direct_files(&mut course);
+    let references: Vec<_> = course
+        .direct_files
+        .values()
+        .flatten()
+        .chain(
+            course
+                .sections
+                .iter()
+                .flat_map(|s| &s.activities)
+                .flat_map(|a| &a.files),
+        )
+        .cloned()
+        .collect();
+    let mut seen = BTreeSet::new();
+    let references: Vec<_> = references
+        .into_iter()
+        .filter(|r| seen.insert(r.source.id.clone()))
+        .collect();
+    Ok(PageCrawl {
+        course,
+        references,
+        pages: accepted,
+        truncated,
+        access_expired,
+    })
+}
+/// One `file` event plus the matching `count`; `skipped` marks files never attempted.
+fn report_file(
+    sink: &mut dyn Sink,
+    done: usize,
+    total: usize,
+    reference: &FileReference,
+    result: &Result<http::StagedFile, LiveError>,
+    skipped: bool,
+) {
+    let (outcome, failure) = match result {
+        Ok(_) => ("downloaded", None),
+        Err(e) if skipped => ("skipped", Some(e)),
+        Err(e) => ("failed", Some(e)),
+    };
+    let message = failure.map(ToString::to_string);
+    sink.event(file_event(
+        done,
+        total,
+        &reference.source.id,
+        &reference.label,
+        outcome,
+        failure.zip(message.as_deref()).map(|(e, m)| (e.code, m)),
+    ));
+    sink.event(count_event("files", done, Some(total)));
 }
 pub(crate) fn preflight_destination(
     destination: &Path,
@@ -306,18 +416,26 @@ pub(crate) fn preflight_destination(
     }
     Ok(())
 }
-fn safe_display(text: &str) -> String {
-    text.chars().filter(|c| !c.is_control()).collect()
-}
 pub(crate) fn finish_collection(
     collection: &LiveCollection,
     destination: &Path,
+    sink: &mut dyn Sink,
 ) -> Result<ImportReport, String> {
+    // The last chance to stop: a started publish is never interrupted.
+    if sink.cancelled() {
+        return Err(LiveError::cancelled().to_string());
+    }
+    sink.event(phase_event("publish"));
     let report = super::saved::publish_course(
         &collection.course,
         destination,
         MaterialInput::Live(&collection.materials),
     )?;
+    sink.event(count_event(
+        "publish",
+        report.work_items,
+        Some(report.work_items),
+    ));
     let (doc, _) = manifest::load(&report.manifest)?;
     let mut published = BTreeSet::new();
     for material in &collection.materials {
@@ -360,20 +478,19 @@ pub(crate) fn finish_collection(
                 )
             })
             .count();
-    println!(
-        "live: protected_published={} failures={} truncated={} expired={}",
-        published.len(),
-        failures,
-        collection.truncated,
-        collection.access_expired
-    );
+    sink.notice(
+        "live-summary",
+        &format!(
+            "live: protected_published={} failures={} truncated={} expired={}",
+            published.len(),
+            failures,
+            collection.truncated,
+            collection.access_expired
+        ),
+    )
+    .map_err(|e| format!("live: output-failed: {e}"))?;
     for d in &report.diagnostics {
-        eprintln!(
-            "{} [{}]: {}",
-            safe_display(&d.source_id),
-            d.code,
-            safe_display(&d.message)
-        );
+        sink.echo_diagnostic(d);
     }
     if published.is_empty() || failures > 0 || collection.truncated || collection.access_expired {
         return Err(format!(
@@ -391,6 +508,7 @@ pub fn run_explicit(
     browser_path: Option<&Path>,
     limits: &Limits,
     code: Option<&str>,
+    sink: &mut dyn Sink,
 ) -> Result<ImportReport, String> {
     let target = super::http::course_target(url).map_err(|e| e.to_string())?;
     preflight_destination(destination, &target, code)?;
@@ -399,12 +517,18 @@ pub fn run_explicit(
         .build()
         .map_err(|_| "live: runtime-failed")?;
     let mut stage = OwnedStage::new(&std::env::temp_dir()).map_err(|e| e.to_string())?;
-    let mut browser = match BrowserSession::login(&super::browser::BrowserOptions {
-        executable: browser_path.map(Path::to_owned),
-        start_url: target.url.clone(),
-    }) {
+    sweep_dead_sessions(&std::env::temp_dir(), stage.root());
+    sink.event(phase_event("login"));
+    let mut browser = match BrowserSession::login_with(
+        &super::browser::BrowserOptions {
+            executable: browser_path.map(Path::to_owned),
+            start_url: target.url.clone(),
+        },
+        sink,
+    ) {
         Ok(b) => b,
         Err(e) => {
+            sink.event(phase_event("cleanup"));
             let cleanup = stage.cleanup();
             return Err(if let Err(cleanup) = cleanup {
                 format!("{e}; {cleanup}; recover {}", stage.root().display())
@@ -426,10 +550,12 @@ pub fn run_explicit(
                 code,
                 limits,
                 &mut stage,
+                sink,
             ))
             .map_err(|e| e.to_string())?;
-        finish_collection(&collection, destination)
+        finish_collection(&collection, destination, sink)
     })();
+    sink.event(phase_event("cleanup"));
     cleanup_result(result, &mut browser, &mut stage)
 }
 pub(crate) fn cleanup_result(
@@ -439,6 +565,7 @@ pub(crate) fn cleanup_result(
 ) -> Result<ImportReport, String> {
     let stage_cleanup = stage.cleanup();
     let browser_cleanup = browser.cleanup();
+    browser.failures_reported();
     let mut failures = vec![];
     if let Err(error) = stage_cleanup {
         failures.push(format!("{error}; recover {}", stage.root().display()));
@@ -464,6 +591,7 @@ pub(crate) fn cleanup_result(
 pub(crate) fn run_selection(
     browser_path: Option<&Path>,
     limits: &Limits,
+    sink: &mut dyn Sink,
     choose: impl FnOnce(
         &[moodle::MoodleTerm],
     ) -> Result<(String, Option<String>, std::path::PathBuf), String>,
@@ -474,12 +602,18 @@ pub(crate) fn run_selection(
         .build()
         .map_err(|_| "live: runtime-failed")?;
     let mut stage = OwnedStage::new(&std::env::temp_dir()).map_err(|e| e.to_string())?;
-    let mut browser = match BrowserSession::login(&super::browser::BrowserOptions {
-        executable: browser_path.map(Path::to_owned),
-        start_url: front.clone(),
-    }) {
+    sweep_dead_sessions(&std::env::temp_dir(), stage.root());
+    sink.event(phase_event("login"));
+    let mut browser = match BrowserSession::login_with(
+        &super::browser::BrowserOptions {
+            executable: browser_path.map(Path::to_owned),
+            start_url: front.clone(),
+        },
+        sink,
+    ) {
         Ok(b) => b,
         Err(e) => {
+            sink.event(phase_event("cleanup"));
             let cleanup = stage.cleanup();
             return Err(if let Err(cleanup) = cleanup {
                 format!("{e}; {cleanup}; recover {}", stage.root().display())
@@ -508,16 +642,19 @@ pub(crate) fn run_selection(
                 code.as_deref(),
                 limits,
                 &mut stage,
+                sink,
             ))
             .map_err(|e| e.to_string())?;
-        finish_collection(&collection, &destination)
+        finish_collection(&collection, &destination, sink)
     })();
+    sink.event(phase_event("cleanup"));
     cleanup_result(result, &mut browser, &mut stage)
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::http::tests::{Server, reply, runtime, session};
+    use super::super::sink::RecordingSink;
     use super::*;
     #[test]
     fn should_collect_depth_zero_files_and_keep_failure_then_continue() {
@@ -546,6 +683,7 @@ mod tests {
                 None,
                 &Limits::new(0, 1).unwrap(),
                 &mut stage,
+                &mut RecordingSink::default(),
                 |_| Ok(None),
             ))
             .unwrap();
@@ -584,6 +722,7 @@ mod tests {
                 None,
                 &Limits::new(1, 1).unwrap(),
                 &mut stage,
+                &mut RecordingSink::default(),
                 |_| Ok(None),
             ))
             .unwrap();
@@ -626,6 +765,7 @@ mod tests {
                 None,
                 &Limits::new(1, 1).unwrap(),
                 &mut stage,
+                &mut RecordingSink::default(),
                 |_| Ok(None),
             ))
             .unwrap();
@@ -667,10 +807,140 @@ mod tests {
                 None,
                 &Limits::new(0, 1).unwrap(),
                 &mut stage,
+                &mut RecordingSink::default(),
                 |_| Ok(None),
             ))
             .unwrap();
         assert!(c.access_expired);
         assert!(c.materials.iter().all(|m| m.staged.is_err()));
+    }
+    /// Two files: the first is rejected as invalid, the second downloads.
+    fn two_file_server() -> Server {
+        let mut html = include_str!("../../tests/fixtures/moodle/ial-course.html").to_owned();
+        html=html.replace("https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf","https://external.example/not-a-page.html");
+        Server::with_factory(move |addr| {
+            let html = html.replace("https://moodle.vut.cz", &format!("http://{addr}"));
+            vec![
+                reply(200, "Content-Type: text/html\r\n", html.as_bytes(), true),
+                reply(200, "Content-Type: application/pdf\r\n", b"invalid", true),
+                reply(200, "Content-Type: application/pdf\r\n", b"%PDF-1.4", true),
+                reply(403, "", b"denied", true),
+            ]
+        })
+    }
+    fn course_target(server: &Server) -> CourseTarget {
+        CourseTarget {
+            url: server.url("/course/view.php?id=302503"),
+            course_id: "302503".into(),
+        }
+    }
+    #[test]
+    fn should_emit_phase_count_and_file_events_in_order() {
+        let server = two_file_server();
+        let mut session = session(&server, None);
+        let mut stage = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let mut sink = RecordingSink::default();
+        runtime()
+            .block_on(collect_with(
+                &mut session,
+                &course_target(&server),
+                None,
+                &Limits::new(0, 1).unwrap(),
+                &mut stage,
+                &mut sink,
+                |_| Ok(None),
+            ))
+            .unwrap();
+        let kinds: Vec<_> = sink
+            .events
+            .iter()
+            .map(|e| match e["event"].as_str().unwrap() {
+                "phase" => format!("phase:{}", e["phase"].as_str().unwrap()),
+                kind => format!("{kind}:{}", e["phase"].as_str().unwrap()),
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "phase:course",
+                "phase:pages",
+                "count:pages",
+                "phase:files",
+                "count:files",
+                "file:files",
+                "count:files",
+                "file:files",
+                "count:files",
+            ]
+        );
+        let files: Vec<_> = sink
+            .events
+            .iter()
+            .filter(|e| e["event"] == "file")
+            .collect();
+        assert_eq!(files[0]["outcome"], "failed");
+        assert_eq!(files[0]["code"], "invalid-pdf");
+        assert!(files[0]["message"].is_string());
+        assert_eq!(files[1]["outcome"], "downloaded");
+        assert!(files[1].get("code").is_none());
+        assert_eq!(
+            (files[1]["done"].as_u64(), files[1]["total"].as_u64()),
+            (Some(2), Some(2))
+        );
+        assert!(sink.events.iter().all(|e| e["v"] == 1));
+        stage.cleanup().unwrap();
+    }
+    #[test]
+    fn should_return_cancelled_and_remove_stage_when_stopped_between_files() {
+        let server = two_file_server();
+        let mut session = session(&server, None);
+        let mut stage = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let mut sink = RecordingSink {
+            cancel_after_files: Some(1),
+            ..Default::default()
+        };
+        let error = runtime()
+            .block_on(collect_with(
+                &mut session,
+                &course_target(&server),
+                None,
+                &Limits::new(0, 1).unwrap(),
+                &mut stage,
+                &mut sink,
+                |_| Ok(None),
+            ))
+            .err()
+            .unwrap();
+        assert_eq!((error.stage, error.code), ("import", "cancelled"));
+        assert_eq!(error.to_string(), "import: cancelled");
+        assert_eq!(
+            sink.events.iter().filter(|e| e["event"] == "file").count(),
+            1
+        );
+        let root = stage.root().to_owned();
+        stage.cleanup().unwrap();
+        assert!(!root.exists());
+    }
+    #[test]
+    fn should_sweep_only_dead_pid_session_dirs_and_keep_live_ones() {
+        let parent = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let own = OwnedStage::new(parent.root()).unwrap();
+        let mine = std::process::id();
+        let dead = parent.root().join("fpt-session-4000000000-1-1");
+        let live = parent.root().join(format!("fpt-session-{mine}-1-1"));
+        let chrome = parent.root().join("fpt-session-4000000000-2-2");
+        let other = parent.root().join("not-fpt-session-4000000000-3");
+        for dir in [&dead, &live, &chrome, &other] {
+            std::fs::create_dir(dir).unwrap();
+        }
+        std::fs::write(dead.join("download-0.part"), b"x").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(format!("host-{mine}"), chrome.join("SingletonLock")).unwrap();
+        let removed = sweep_dead_sessions(parent.root(), own.root());
+        assert_eq!(removed, 1);
+        assert!(!dead.exists());
+        assert!(live.exists() && other.exists() && own.root().exists());
+        #[cfg(unix)]
+        assert!(chrome.exists());
     }
 }

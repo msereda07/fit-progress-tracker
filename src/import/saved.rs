@@ -1,4 +1,5 @@
 use super::refresh::{self, ContentComparison, MaterialProvenance, NoteInput, SemanticKind};
+use super::sink::{Console, Sink, count_event, file_event, phase_event};
 use super::*;
 use super::{markdown as md, moodle};
 use crate::storage::{discovery, import as store, manifest, workspace};
@@ -72,6 +73,22 @@ fn set_work_path(doc: &mut DocumentMut, id: Option<&str>, path: Option<&str>) {
 struct Note<'a> {
     input: store::ArtifactInput,
     activity: Option<&'a Activity>,
+}
+/// Location of an artifact's first published version. Root and hubs link each other here so a
+/// new version of one never rewrites the other (they would otherwise re-version forever).
+fn first_path(doc: &DocumentMut, id: &str) -> Option<String> {
+    let v = store::artifact(doc, id)?
+        .get("versions")?
+        .as_array_of_tables()?
+        .iter()
+        .next()?;
+    store::get(v, "path").map(str::to_owned)
+}
+struct Hub<'a> {
+    section: &'a Section,
+    input: store::ArtifactInput,
+    /// Collision-free location the root note links to; sits in the hub's final directory.
+    predicted: String,
 }
 enum BytesSource<'a> {
     File(std::path::PathBuf),
@@ -196,11 +213,17 @@ fn equal_stages(a: &http::StagedFile, b: &http::StagedFile) -> Result<bool, Stri
         }
     }
 }
-fn render(note: &Note<'_>, course: &Course, path: &str, map: &LinkMap) -> Result<Vec<u8>, String> {
+fn render(
+    note: &Note<'_>,
+    course: &Course,
+    path: &str,
+    map: &LinkMap,
+    hubs: &BTreeMap<String, String>,
+) -> Result<Vec<u8>, String> {
     let s = if let Some(a) = note.activity {
         md::render_activity(a, path, map)?
     } else {
-        md::render_course(course, path, map)?
+        md::render_course_with_hubs(course, path, map, hubs)?
     };
     Ok(s.into_bytes())
 }
@@ -209,13 +232,35 @@ pub fn import_saved(
     destination: &Path,
     code_override: Option<&str>,
 ) -> Result<ImportReport, String> {
+    import_saved_with_sink(html, destination, code_override, &mut Console)
+}
+
+pub fn import_saved_with_sink(
+    html: &Path,
+    destination: &Path,
+    code_override: Option<&str>,
+    sink: &mut dyn Sink,
+) -> Result<ImportReport, String> {
+    sink.event(phase_event("pages"));
+    if sink.cancelled() {
+        return Err("import: cancelled".into());
+    }
     let course = moodle::read_saved_course(html, code_override)?;
-    publish_course(&course, destination, MaterialInput::Saved)
+    publish_course_with_sink(&course, destination, MaterialInput::Saved, sink)
 }
 pub fn publish_course(
     course: &Course,
     destination: &Path,
     materials: MaterialInput<'_>,
+) -> Result<ImportReport, String> {
+    publish_course_with_sink(course, destination, materials, &mut Console)
+}
+
+fn publish_course_with_sink(
+    course: &Course,
+    destination: &Path,
+    materials: MaterialInput<'_>,
+    sink: &mut dyn Sink,
 ) -> Result<ImportReport, String> {
     let input_dir = if matches!(materials, MaterialInput::Saved) {
         Some(
@@ -306,6 +351,7 @@ pub fn publish_course(
     };
     let mut diagnostics = course.diagnostics.clone();
     let mut binary_inputs = vec![];
+    let mut unavailable = Vec::new();
     let mut notes = BTreeMap::new();
     let mut retained_links = LinkMap::new();
     for a in course.sections.iter().flat_map(|s| &s.activities) {
@@ -319,6 +365,7 @@ pub fn publish_course(
             }
         }
     }
+    let mut hub_sections = Vec::new();
     for s in &course.sections {
         let preferred = s
             .capture_dir
@@ -334,6 +381,7 @@ pub fn publish_course(
             .and_then(|t| store::get(t, "path"))
             .unwrap()
             .to_owned();
+        hub_sections.push((s, section_path.clone()));
         for context in s.activities.iter().map(Some).chain(std::iter::once(None)) {
             if let Some(a) = context {
                 if let Some(old) = manifest::entries(&historical, "items")?
@@ -580,6 +628,15 @@ pub fn publish_course(
                         },
                         message: format!("{}: {}", owner_title, f.label),
                     });
+                    unavailable.push((
+                        f.source.id.clone(),
+                        f.label.clone(),
+                        if ambiguous {
+                            "ambiguous-local-file"
+                        } else {
+                            "unavailable-file"
+                        },
+                    ));
                     if let Some(path) = destination_links.get(&key) {
                         for alias in &i.source_urls {
                             retained_links.insert(moodle::url_key(alias), path.clone());
@@ -690,6 +747,11 @@ pub fn publish_course(
             edges.retain(|target| !keys.contains(target));
         }
     }
+    if sink.cancelled() {
+        return Err("import: cancelled".into());
+    }
+    // Publication is indivisible with respect to cancellation.
+    sink.event(phase_event("publish"));
     workspace::ensure_dir(&destination)?;
     for s in manifest::entries(&doc, "sections")? {
         if let Some(path) = store::get(s, "path") {
@@ -697,8 +759,32 @@ pub fn publish_course(
         }
     }
     let mut links = retained_links;
+    let mut local_change = false;
+    let total = binary_inputs.len() + unavailable.len();
+    let mut done = 0;
+    sink.event(count_event("files", 0, Some(total)));
+    for (source_id, title, code) in unavailable {
+        done += 1;
+        sink.event(file_event(
+            done,
+            total,
+            &source_id,
+            &title,
+            "failed",
+            Some((code, "No uniquely matched saved file")),
+        ));
+    }
     for mut pending in binary_inputs {
+        done += 1;
         if let Err(code) = load(&mut pending) {
+            sink.event(file_event(
+                done,
+                total,
+                &pending.input.id,
+                &pending.input.preferred_path,
+                "failed",
+                Some(("material-read-failed", &code)),
+            ));
             store::record_failure(&mut doc, &pending.input, "failed", &code)?;
             diagnostics.push(Diagnostic {
                 source_id: pending.input.owner_source_id.clone(),
@@ -732,6 +818,27 @@ pub fn publish_course(
         )?;
         let result =
             store::publish_assessed_artifact(&destination, &mut doc, &i, None, &assessment)?;
+        let outcome = match result.outcome {
+            store::PublicationOutcome::Unchanged => "unchanged",
+            store::PublicationOutcome::Added
+            | store::PublicationOutcome::ContentUpdated
+            | store::PublicationOutcome::Recovered
+            | store::PublicationOutcome::OrganisationPublished => "downloaded",
+            store::PublicationOutcome::Failed => "failed",
+            store::PublicationOutcome::Conflict
+            | store::PublicationOutcome::ComparisonUnverified
+            | store::PublicationOutcome::RetainedIncomplete => "skipped",
+        };
+        sink.event(file_event(
+            done,
+            total,
+            &i.id,
+            &i.preferred_path,
+            outcome,
+            None,
+        ));
+        sink.event(count_event("files", done, Some(total)));
+        local_change |= store::publishes_local_change(result.outcome);
         diagnostics.extend(result.diagnostics);
         if result.path.is_some() {
             set_work_path(&mut doc, i.work_item_id.as_deref(), result.path.as_deref());
@@ -743,6 +850,43 @@ pub fn publish_course(
             }
         }
     }
+    // Hubs are generated notes without work items; their owner IDs must stay under the course.
+    let mut hubs = Vec::new();
+    let mut hub_paths = BTreeMap::new();
+    let mut taken = BTreeSet::new();
+    for (section, section_path) in &hub_sections {
+        let owner = format!(
+            "{}:cm:hub-{}",
+            course.source.id,
+            section.source.id.rsplit(':').next().unwrap()
+        );
+        let id = artifact_id(&doc, &owner, &section.source.url, &mut reserved);
+        let preferred = format!("{section_path}/{}.md", name(&section.title, "section"));
+        let predicted = match first_path(&doc, &id) {
+            Some(path) => path,
+            None => {
+                store::select_artifact_path(&destination, &doc, &id, &preferred, false, &taken)?
+            }
+        };
+        taken.insert(predicted.clone());
+        hub_paths.insert(section.source.id.clone(), predicted.clone());
+        hubs.push(Hub {
+            section,
+            predicted,
+            input: store::ArtifactInput {
+                id,
+                owner_source_id: owner,
+                work_item_id: None,
+                source_url: section.source.url.clone(),
+                source_urls: vec![],
+                preferred_path: preferred,
+                upstream: vec![],
+                rendered: vec![],
+                reuse_local: None,
+            },
+        });
+    }
+    let root_artifact = notes[&root_key].input.id.clone();
     let mut completed = BTreeSet::new();
     let mut root_note = None;
     while !notes.is_empty() {
@@ -771,12 +915,18 @@ pub fn publish_course(
                 map.remove(k);
             }
         }
-        note.input.upstream = render(&note, &course, &note.input.preferred_path, &LinkMap::new())?;
+        note.input.upstream = render(
+            &note,
+            &course,
+            &note.input.preferred_path,
+            &LinkMap::new(),
+            &BTreeMap::new(),
+        )?;
         let current = store::artifact(&doc, &note.input.id)
             .and_then(|t| store::get(t, "path"))
             .unwrap_or(&note.input.preferred_path)
             .to_owned();
-        note.input.rendered = render(&note, &course, &current, &map)?;
+        note.input.rendered = render(&note, &course, &current, &map, &hub_paths)?;
         let kind = if note.activity.is_some() {
             SemanticKind::Activity
         } else {
@@ -834,7 +984,7 @@ pub fn publish_course(
             &BTreeSet::new(),
         )?;
         note.input.preferred_path = selected;
-        note.input.rendered = render(&note, &course, &note.input.preferred_path, &map)?;
+        note.input.rendered = render(&note, &course, &note.input.preferred_path, &map, &hub_paths)?;
         let result = store::publish_assessed_artifact(
             &destination,
             &mut doc,
@@ -842,6 +992,7 @@ pub fn publish_course(
             Some(&observation),
             &assessment,
         )?;
+        local_change |= store::publishes_local_change(result.outcome);
         diagnostics.extend(result.diagnostics);
         if result.path.is_some() {
             set_work_path(
@@ -861,6 +1012,54 @@ pub fn publish_course(
             }
         }
         completed.insert(key);
+    }
+    let root_path = first_path(&doc, &root_artifact)
+        .or_else(|| root_note.clone())
+        .unwrap_or_else(|| format!("{}.md", course.code));
+    for mut hub in hubs {
+        let bytes =
+            md::render_section_hub(course, hub.section, &hub.predicted, &root_path, &links)?
+                .into_bytes();
+        hub.input.upstream = bytes.clone();
+        hub.input.rendered = bytes;
+        let assessment = store::assess_artifact(
+            &destination,
+            &historical,
+            &hub.input,
+            SemanticKind::Binary,
+            None,
+            MaterialProvenance::ObservedBytes,
+            &ContentAuthority::Complete,
+        )?;
+        hub.input.preferred_path = store::select_artifact_path(
+            &destination,
+            &doc,
+            &hub.input.id,
+            &hub.input.preferred_path,
+            assessment.upstream == ContentComparison::Changed
+                || (assessment.upstream == ContentComparison::Same && assessment.rendered_changed),
+            &BTreeSet::new(),
+        )?;
+        let result = store::publish_assessed_artifact(
+            &destination,
+            &mut doc,
+            &hub.input,
+            None,
+            &assessment,
+        )?;
+        local_change |= store::publishes_local_change(result.outcome);
+        diagnostics.extend(result.diagnostics);
+    }
+    let known_items: BTreeSet<&str> = manifest::entries(&historical, "items")?
+        .iter()
+        .filter_map(|t| store::get(t, "id"))
+        .collect();
+    local_change |= manifest::entries(&doc, "items")?
+        .iter()
+        .filter_map(|t| store::get(t, "id"))
+        .any(|id| !known_items.contains(id));
+    if local_change {
+        store::record_local_update(&mut doc)?;
     }
     store::validate_metadata(&destination, &doc)?;
     manifest::refresh_progress(&mut doc)?;

@@ -329,6 +329,15 @@ fn heading(
     ))
 }
 pub fn render_course(course: &Course, note_path: &str, links: &LinkMap) -> Result<String, String> {
+    render_course_with_hubs(course, note_path, links, &BTreeMap::new())
+}
+/// `hubs` maps a section source ID to the subject-relative path of its section-hub note.
+pub fn render_course_with_hubs(
+    course: &Course,
+    note_path: &str,
+    links: &LinkMap,
+    hubs: &BTreeMap<String, String>,
+) -> Result<String, String> {
     let title = htmd::convert(&escape(&course.title)).map_err(|e| e.to_string())?;
     let mut out = format!("# {title}\n\n");
     for s in &course.sections {
@@ -337,6 +346,13 @@ pub fn render_course(course: &Course, note_path: &str, links: &LinkMap) -> Resul
             s.source.id.rsplit(':').next().unwrap(),
             htmd::convert(&escape(&s.title)).map_err(|e| e.to_string())?
         ));
+        if let Some(hub) = hubs.get(&s.source.id) {
+            out.push_str(&format!(
+                "Section hub: [{}]({})\n\n",
+                htmd::convert(&escape(&s.title)).map_err(|e| e.to_string())?,
+                relative_link(note_path, hub, None)?
+            ));
+        }
         out.push_str(&fragment(&s.summary_html, &s.source.url, note_path, links)?);
         out.push_str("\n\n");
         for a in &s.activities {
@@ -376,6 +392,95 @@ pub fn render_activity(
         links,
     )?);
     Ok(format!("{}\n", out.trim_end()))
+}
+fn hub_files(
+    out: &mut String,
+    files: &[FileReference],
+    indent: &str,
+    hub_path: &str,
+    links: &LinkMap,
+    seen: &mut BTreeSet<String>,
+) -> Result<bool, String> {
+    let mut any = false;
+    for f in files {
+        let Some(path) = links.get(&url_key(&f.source.url)) else {
+            continue;
+        };
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        let label = Path::new(path)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| f.label.clone());
+        out.push_str(&format!(
+            "{indent}- [{}]({})\n",
+            htmd::convert(&escape(&label)).map_err(|e| e.to_string())?,
+            relative_link(hub_path, path, None)?
+        ));
+        any = true;
+    }
+    Ok(any)
+}
+/// Section-hub note: course backlink, the section's materials in source order, and a user area.
+/// Only already-published notes and attachments found in `links` are linked.
+pub fn render_section_hub(
+    course: &Course,
+    section: &Section,
+    hub_path: &str,
+    root_path: &str,
+    links: &LinkMap,
+) -> Result<String, String> {
+    let text = |s: &str| htmd::convert(&escape(s)).map_err(|e| e.to_string());
+    let mut out = format!(
+        "# {}\n\nCourse: [{}]({})\n\n## Linked materials\n\n",
+        text(&section.title)?,
+        text(&course.title)?,
+        relative_link(hub_path, root_path, None)?
+    );
+    let mut seen = BTreeSet::new();
+    let mut listed = hub_files(
+        &mut out,
+        course
+            .direct_files
+            .get(&section.source.id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]),
+        "",
+        hub_path,
+        links,
+        &mut seen,
+    )?;
+    for a in &section.activities {
+        if a.kind == ActivityKind::Label {
+            continue;
+        }
+        let note = if a.kind == ActivityKind::Resource {
+            None
+        } else {
+            links.get(&url_key(&a.source.url))
+        };
+        let mut files = String::new();
+        let has_files = hub_files(&mut files, &a.files, "  ", hub_path, links, &mut seen)?;
+        if note.is_none() && !has_files {
+            continue;
+        }
+        match note {
+            Some(path) => out.push_str(&format!(
+                "- [{}]({})\n",
+                text(&a.title)?,
+                relative_link(hub_path, path, None)?
+            )),
+            None => out.push_str(&format!("- {}\n", text(&a.title)?)),
+        }
+        out.push_str(&files);
+        listed = true;
+    }
+    if !listed {
+        out.push_str("No materials were imported for this section.\n");
+    }
+    out.push_str("\n## Moje poznámky\n");
+    Ok(out)
 }
 pub(crate) fn note_aliases(course: &Course) -> BTreeMap<String, String> {
     let root = url_key(&course.source.url);

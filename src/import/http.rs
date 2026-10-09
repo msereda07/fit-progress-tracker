@@ -28,6 +28,10 @@ impl LiveError {
     pub(crate) fn new(stage: &'static str, code: &'static str) -> Self {
         Self { stage, code }
     }
+    /// The caller asked to stop; `Display` is `import: cancelled`.
+    pub(crate) fn cancelled() -> Self {
+        Self::new("import", "cancelled")
+    }
 }
 impl fmt::Display for LiveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -220,6 +224,58 @@ impl OwnedStage {
             file,
             keep: false,
         })
+    }
+}
+/// Removes `fpt-session-<pid>-*` directories under `parent` that belong to the user
+/// owning `own` and to a dead process. A directory whose Chrome `SingletonLock`
+/// names a live process is kept. Best effort: returns how many were removed.
+pub(crate) fn sweep_dead_sessions(parent: &Path, own: &Path) -> usize {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(uid) = fs::metadata(own).map(|m| m.uid()) else {
+            return 0;
+        };
+        let alive = |pid: u32| {
+            let proc = Path::new("/proc");
+            // Without /proc liveness is unknown, so nothing is treated as dead.
+            !proc.join("self").exists() || proc.join(pid.to_string()).exists()
+        };
+        let Ok(entries) = fs::read_dir(parent) else {
+            return 0;
+        };
+        let mut removed = 0;
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(pid) = name
+                .to_str()
+                .and_then(|n| n.strip_prefix("fpt-session-"))
+                .and_then(|n| n.split('-').next())
+                .and_then(|p| p.parse::<u32>().ok())
+            else {
+                continue;
+            };
+            let path = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if !meta.is_dir() || meta.uid() != uid || alive(pid) {
+                continue;
+            }
+            let chrome_alive = fs::read_link(path.join("SingletonLock"))
+                .ok()
+                .and_then(|l| l.to_str()?.rsplit('-').next()?.parse::<u32>().ok())
+                .is_some_and(alive);
+            if !chrome_alive && fs::remove_dir_all(&path).is_ok() {
+                removed += 1;
+            }
+        }
+        removed
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (parent, own);
+        0
     }
 }
 impl Drop for OwnedStage {

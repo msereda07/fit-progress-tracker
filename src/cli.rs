@@ -1,14 +1,21 @@
+use crate::import::sink::{Console, Sink, count_event, phase_event};
 use crate::storage::{discovery, manifest, workspace};
 use serde_json::{Value as Json, json};
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const HELP: &str = r#"Commands:
   import-moodle --html PATH --destination SUBJECT_DIR [--code CODE]
   import-moodle --url HTTPS_COURSE_URL --destination SUBJECT_DIR [--browser PATH] [--depth N] [--max-file-mib N] [--code CODE]
   import-moodle --live select [--semester YEAR/TERM] [--browser PATH] [--depth N] [--max-file-mib N] [--code CODE]
+  --json --session-stdin session-check [--url HTTPS_COURSE_URL] [--file MOODLE_FILE_URL]
+  --json --session-stdin moodle-courses [--semester YEAR/TERM]
+  --json --session-stdin check-moodle --url HTTPS_COURSE_URL [--destination SUBJECT_DIR] [--code CODE] [--depth N]
+  --json --session-stdin import-moodle --url HTTPS_COURSE_URL --destination SUBJECT_DIR [--code CODE] [--depth N] [--max-file-mib N]
   create-subject --semester YEAR/TERM --code CODE --title TITLE
   list-semesters
   list-subjects --semester YEAR/TERM
@@ -20,6 +27,9 @@ const HELP: &str = r#"Commands:
   list-items --semester YEAR/TERM --subject CODE
   rate --semester YEAR/TERM --subject CODE [--section ID] --item ID|TITLE/PATH|1.2 --rating 1..10
   done --semester YEAR/TERM --subject CODE [--section ID] --item ID|TITLE/PATH|1.2 [--set true|false]
+  project-notes --semester YEAR/TERM --subject CODE  (write fpt_* frontmatter into .md notes)
+  adopt --semester YEAR/TERM --folder RELATIVE_DIR [--code CODE --title TITLE]  (dry-run plan)
+  adopt --semester YEAR/TERM --folder RELATIVE_DIR --apply --base-sha256 HASH|none [--code CODE --title TITLE]
   semester YEAR/TERM  (interactive shell)
   exit                (interactive shell)
   help, --help
@@ -28,6 +38,11 @@ Options:
   --root PATH  Workspace directory (default: current directory)
   --json       Print one JSON result object; one-shot commands only (not the shell,
                help or --live select). Place before the command.
+  --events     With --json: print NDJSON progress events (phase, count, file) before the
+               final result object and read stdin: a `cancel` line or EOF stops the run.
+  --session-stdin  With --json: read Moodle cookies as one JSON line from stdin
+               ({"v":1,"origin":"https://moodle.vut.cz","cookies":[...]}); with --events,
+               cancel lines follow it. Never pass cookies as arguments or environment.
   --semester   Defaults to the last selected semester when omitted
   --section    Required for numbered paths; disambiguates titles between sections
 
@@ -143,22 +158,30 @@ fn subject_manifests(dir: &Path) -> Result<Vec<PathBuf>, String> {
         if !entry.file_type().map_err(|e| e.to_string())?.is_dir() {
             continue;
         }
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        let Some((code, _)) = name.split_once('-') else {
-            continue;
-        };
-        if workspace::code(code).is_err() {
-            continue;
-        }
         workspace::safe_path(&entry.path())?;
+        let mut candidates = Vec::new();
         for file in fs::read_dir(entry.path()).map_err(|e| e.to_string())? {
             let file = file.map_err(|e| e.to_string())?;
-            if file.file_name() == format!("{code}.toml").as_str() {
-                workspace::safe_path(&file.path())?;
-                found.push(file.path());
+            let path = file.path();
+            let is_subject = path.extension().is_some_and(|ext| ext == "toml")
+                && path
+                    .file_stem()
+                    .is_some_and(|stem| workspace::code(&stem.to_string_lossy()).is_ok());
+            if is_subject {
+                workspace::safe_path(&path)?;
+                candidates.push(path);
             }
         }
+        candidates.sort();
+        if candidates.len() > 1 {
+            return Err(format!(
+                "multiple subject manifests in {}: {} and {}",
+                entry.path().display(),
+                candidates[0].display(),
+                candidates[1].display()
+            ));
+        }
+        found.extend(candidates);
     }
     found.sort();
     Ok(found)
@@ -172,7 +195,20 @@ fn load_subject(path: &Path) -> Result<(toml_edit::DocumentMut, Vec<u8>), String
         .file_name()
         .unwrap()
         .to_string_lossy();
-    let (code, _) = folder.split_once('-').unwrap(); // filtered by subject_manifests
+    let code = path
+        .file_stem()
+        .ok_or_else(|| format!("{}: invalid manifest name", path.display()))?
+        .to_string_lossy();
+    if let Some((prefix, _)) = folder.split_once('-')
+        && workspace::code(prefix).is_ok()
+        && prefix != code
+    {
+        return Err(format!(
+            "{}: folder code {prefix} must match manifest {code}",
+            path.display()
+        ));
+    }
+    let code = code.as_ref();
     if doc.get("code").and_then(|v| v.as_str()) != Some(code) {
         return Err(format!("{}: code must match {code}", path.display()));
     }
@@ -215,6 +251,11 @@ struct Out {
     json: bool,
     result: Json,
     warnings: Vec<Json>,
+    /// `--json --events`: progress events go to stdout ahead of the envelope.
+    events: bool,
+    stop: Arc<AtomicBool>,
+    /// `--session-stdin`: the first stdin line is the Moodle cookie payload.
+    session_stdin: bool,
 }
 
 impl Out {
@@ -223,13 +264,36 @@ impl Out {
             json,
             result: Json::Null,
             warnings: Vec::new(),
+            events: false,
+            stop: Arc::new(AtomicBool::new(false)),
+            session_stdin: false,
         }
+    }
+
+    /// Reads the payload line, then hands the rest of stdin to the cancel watcher.
+    fn session_payload(
+        &mut self,
+        command: &str,
+    ) -> Result<crate::import::session::SessionPayload, String> {
+        if !self.session_stdin {
+            return Err(format!("--session-stdin is required for {command}"));
+        }
+        let payload = crate::import::session::read_payload(&mut io::stdin().lock())?;
+        if self.events {
+            watch_stdin(self.stop.clone());
+        }
+        Ok(payload)
     }
 
     fn line(&self, text: impl std::fmt::Display) {
         if !self.json {
             println!("{text}");
         }
+    }
+
+    fn push_warning(&mut self, code: &str, message: &str) {
+        self.warnings
+            .push(json!({"source_id": "", "code": code, "message": message}));
     }
 
     fn diagnostics(&mut self, diagnostics: &[crate::import::Diagnostic], echo_text: bool) {
@@ -245,6 +309,60 @@ impl Out {
             }
         }
     }
+}
+
+/// Live-import lines: terminal text as before, or envelope warnings in JSON mode.
+impl Sink for Out {
+    fn notice(&mut self, code: &'static str, message: &str) -> io::Result<()> {
+        if self.json {
+            self.push_warning(code, message);
+            Ok(())
+        } else {
+            Console.notice(code, message)
+        }
+    }
+
+    fn warning(&mut self, code: &'static str, message: &str) {
+        if self.json {
+            self.push_warning(code, message);
+        } else {
+            Console.warning(code, message);
+        }
+    }
+
+    /// `report_import` already records report diagnostics as warnings in JSON mode.
+    fn echo_diagnostic(&mut self, diagnostic: &crate::import::Diagnostic) {
+        if !self.json {
+            Console.echo_diagnostic(diagnostic);
+        }
+    }
+
+    fn event(&mut self, event: Json) {
+        if self.events {
+            let mut stdout = io::stdout().lock();
+            let _ = writeln!(stdout, "{event}").and_then(|()| stdout.flush());
+        }
+    }
+
+    fn cancelled(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
+}
+
+/// Sets `stop` on a `cancel` line or EOF. Only started for `--json --events`.
+fn watch_stdin(stop: Arc<AtomicBool>) {
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        loop {
+            line.clear();
+            match io::stdin().lock().read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) if line.trim() == "cancel" => break,
+                Ok(_) => {}
+            }
+        }
+        stop.store(true, Ordering::SeqCst);
+    });
 }
 
 fn json_command(args: &[String]) -> Result<(), String> {
@@ -264,10 +382,21 @@ fn json_command(args: &[String]) -> Result<(), String> {
 
 /// Machine-readable class of a CLI error message; unknown messages are `failed`.
 fn error_code(message: &str) -> &'static str {
-    if message.contains("changed since read; retry") {
+    if message.contains("import: cancelled") || message.contains("adopt: cancelled") {
+        "cancelled"
+    } else if message.contains("changed since read; retry") {
         "conflict"
     } else if message.contains("partial live import retained") {
         "partial"
+    } else if [
+        "session: expired",
+        "session: login-or-error-page",
+        "cookies: missing-moodle-cookies",
+    ]
+    .iter()
+    .any(|m| message.contains(m))
+    {
+        "auth_expired"
     } else if message.starts_with("--")
         || message.starts_with("missing --")
         || message.starts_with("unknown command:")
@@ -294,6 +423,10 @@ fn subject_json(path: &Path, doc: &toml_edit::DocumentMut) -> Result<Json, Strin
         "title": doc.get("title").and_then(toml_edit::Item::as_str),
         "manifest": abs(path)?,
         "folder": abs(path.parent().ok_or("manifest has no parent")?)?,
+        "last_local_update": doc
+            .get("sync")
+            .and_then(|s| s.get("last_local_update"))
+            .and_then(toml_edit::Item::as_str),
     }))
 }
 
@@ -400,6 +533,15 @@ fn item_json(
         "kind": if root { text("kind") } else { None },
         "title": manifest::field(entry, "title")?,
         "path": text("path"),
+        "companions": if root {
+            entry
+                .get("companions")
+                .and_then(toml_edit::Item::as_array)
+                .map(|a| a.iter().filter_map(toml_edit::Value::as_str).collect())
+                .unwrap_or_else(Vec::<&str>::new)
+        } else {
+            Vec::new()
+        },
         "status": status,
         "rating": manifest::rating(entry)?,
         "done": entry.get("done").and_then(toml_edit::Item::as_bool).unwrap_or(false),
@@ -444,6 +586,8 @@ pub fn run(args: impl IntoIterator<Item = String>) -> ExitCode {
     let mut args = args.into_iter().collect::<Vec<_>>();
     let mut root = None;
     let mut json = false;
+    let mut events = false;
+    let mut session_stdin = false;
     let parsed = loop {
         match args.first().map(String::as_str) {
             Some("--root") if root.is_none() => {
@@ -457,10 +601,46 @@ pub fn run(args: impl IntoIterator<Item = String>) -> ExitCode {
                 json = true;
                 args.remove(0);
             }
+            Some("--events") if !events => {
+                events = true;
+                args.remove(0);
+            }
+            Some("--session-stdin") if !session_stdin => {
+                session_stdin = true;
+                args.remove(0);
+            }
             _ => break Ok(()),
         }
     };
+    let parsed = parsed.and_then(|()| {
+        if events && !json {
+            return Err("--events requires --json".to_owned());
+        }
+        if session_stdin && !json {
+            return Err("--session-stdin requires --json".to_owned());
+        }
+        if session_stdin
+            && !matches!(
+                args.first().map(String::as_str),
+                Some("session-check" | "moodle-courses" | "check-moodle" | "import-moodle")
+            )
+        {
+            return Err(
+                "--session-stdin supports only session-check, moodle-courses, check-moodle and import-moodle --url"
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    });
     let mut out = Out::new(json);
+    out.session_stdin = session_stdin;
+    if events && parsed.is_ok() {
+        out.events = true;
+        // Session commands start the watcher after reading their payload line.
+        if !session_stdin {
+            watch_stdin(out.stop.clone());
+        }
+    }
     let outcome = parsed.and_then(|()| {
         let root = match root {
             Some(root) => root,
@@ -587,9 +767,14 @@ fn dispatch(
         return Ok(());
     }
     let mut resolved = args.to_vec();
+    if command == "adopt" {
+        resolved = expand_switches(&resolved);
+    }
     let options = flags(&resolved[1..])?;
-    if (!matches!(command, "list-semesters" | "import-moodle")
-        || (command == "import-moodle" && options.get("--live") == Some(&"select")))
+    if (!matches!(
+        command,
+        "list-semesters" | "import-moodle" | "session-check" | "check-moodle"
+    ) || (command == "import-moodle" && options.get("--live") == Some(&"select")))
         && !options.contains_key("--semester")
     {
         // Explicit flags bypass malformed saved preference; defaults use only validated state.
@@ -606,6 +791,23 @@ fn dispatch(
     execute(root, command, &options, out)
 }
 
+/// `--apply` is a bare switch; rewrite it to `--apply true` so `flags` keeps option pairs.
+fn expand_switches(args: &[String]) -> Vec<String> {
+    let mut expanded = vec![args[0].clone()];
+    let mut i = 1;
+    while i < args.len() {
+        expanded.push(args[i].clone());
+        if args[i] == "--apply" && args.get(i + 1).is_none_or(|next| next.starts_with("--")) {
+            expanded.push("true".into());
+            i += 1;
+        } else {
+            expanded.extend(args.get(i + 1).cloned());
+            i += 2;
+        }
+    }
+    expanded
+}
+
 fn execute(
     root: &Path,
     command: &str,
@@ -613,6 +815,111 @@ fn execute(
     out: &mut Out,
 ) -> Result<(), String> {
     match command {
+        "import-moodle" if out.session_stdin => {
+            if ["--html", "--live", "--browser"]
+                .iter()
+                .any(|k| options.contains_key(k))
+                || !options.contains_key("--url")
+            {
+                return Err(
+                    "--session-stdin requires import-moodle --url without --browser".into(),
+                );
+            }
+            allowed(
+                options,
+                &[
+                    "--url",
+                    "--destination",
+                    "--depth",
+                    "--max-file-mib",
+                    "--code",
+                ],
+            )?;
+            let limits = live_limits(options)?;
+            let destination = Path::new(
+                options
+                    .get("--destination")
+                    .ok_or("missing --destination")?,
+            );
+            let payload = out.session_payload(command)?;
+            let report = crate::import::session::import_course(
+                &payload,
+                options["--url"],
+                destination,
+                options.get("--code").copied(),
+                &limits,
+                out,
+            )?;
+            report_import(out, &report, "live")?;
+        }
+        "session-check" => {
+            allowed(options, &["--url", "--file"])?;
+            let limits = live_limits(options)?;
+            let payload = out.session_payload(command)?;
+            out.result = crate::import::session::session_check(
+                &payload,
+                options.get("--url").copied(),
+                options.get("--file").copied(),
+                &limits,
+            )?;
+        }
+        "moodle-courses" => {
+            allowed(options, &["--semester"])?;
+            let dir = options
+                .get("--semester")
+                .map(|s| semester(root, s))
+                .transpose()?;
+            let payload = out.session_payload(command)?;
+            let terms = crate::import::session::list_courses(&payload)?;
+            let mut result = Vec::new();
+            for term in &terms {
+                let mut courses = Vec::new();
+                for course in &term.courses {
+                    let (mut destination, mut manifest) = (None, None);
+                    if let (Some(dir), Some(code)) = (&dir, &course.code) {
+                        match selection_destination(dir, code, &course.title) {
+                            Ok(path) => {
+                                let toml = path.join(format!("{code}.toml"));
+                                if toml.is_file() {
+                                    manifest = Some(abs(&toml)?);
+                                }
+                                destination = Some(abs(&path)?);
+                            }
+                            Err(e) => out.push_warning(
+                                "destination-unresolved",
+                                &format!("{}: {e}", course.url),
+                            ),
+                        }
+                    }
+                    courses.push(json!({
+                        "url": course.url,
+                        "course_id": crate::import::moodle::endpoint_id(&course.url, "/course/view.php"),
+                        "title": course.title,
+                        "code": course.code,
+                        "destination": destination,
+                        "manifest": manifest,
+                    }));
+                }
+                result.push(json!({"title": term.title, "courses": courses}));
+            }
+            out.result = json!({"semester": options.get("--semester"), "terms": result});
+        }
+        "check-moodle" => {
+            allowed(options, &["--url", "--destination", "--code", "--depth"])?;
+            let url = options.get("--url").ok_or("missing --url")?;
+            let limits = live_limits(options)?;
+            let payload = out.session_payload(command)?;
+            let check = crate::import::session::check_course(
+                &payload,
+                url,
+                options.get("--destination").map(Path::new),
+                options.get("--code").copied(),
+                &limits,
+                out,
+            )?;
+            out.diagnostics(&check.diagnostics, false);
+            out.result = check.result;
+        }
         "import-moodle" => {
             if options.contains_key("--live") {
                 allowed(
@@ -640,6 +947,7 @@ fn execute(
                 let report = crate::import::live::run_selection(
                     options.get("--browser").map(Path::new),
                     &limits,
+                    out,
                     |terms| {
                         for (i, term) in terms.iter().enumerate() {
                             println!("{}. {}", i + 1, term.title);
@@ -700,12 +1008,13 @@ fn execute(
                     options.get("--browser").map(Path::new),
                     &limits,
                     options.get("--code").copied(),
+                    out,
                 )?;
                 report_import(out, &report, "live")?;
                 return Ok(());
             }
             allowed(options, &["--html", "--destination", "--code"])?;
-            let report = crate::import::import_saved(
+            let report = crate::import::saved::import_saved_with_sink(
                 Path::new(options.get("--html").ok_or("missing --html")?),
                 Path::new(
                     options
@@ -713,7 +1022,13 @@ fn execute(
                         .ok_or("missing --destination")?,
                 ),
                 options.get("--code").copied(),
+                out,
             )?;
+            out.event(count_event(
+                "publish",
+                report.work_items,
+                Some(report.work_items),
+            ));
             for change in &report.organisation {
                 out.line(format!(
                     "organisation: {} ({})",
@@ -1090,6 +1405,70 @@ fn execute(
                 _ => unreachable!(),
             }
         }
+        "adopt" => {
+            allowed(
+                options,
+                &[
+                    "--semester",
+                    "--folder",
+                    "--apply",
+                    "--base-sha256",
+                    "--code",
+                    "--title",
+                ],
+            )?;
+            let request = crate::storage::adopt::Request {
+                semester: options.get("--semester").ok_or("missing --semester")?,
+                folder: options.get("--folder").ok_or("missing --folder")?,
+                apply: options.get("--apply") == Some(&"true"),
+                base_sha256: options.get("--base-sha256").copied(),
+                code: options.get("--code").copied(),
+                title: options.get("--title").copied(),
+            };
+            let result = crate::storage::adopt::run(root, &request, out)?;
+            let count = |key: &str| result[key].as_array().map_or(0, Vec::len);
+            out.line(format!(
+                "{}: {} sections, {} items, {} skipped",
+                result["mode"].as_str().unwrap_or(""),
+                count("sections"),
+                count("items"),
+                count("skipped")
+            ));
+            out.result = result;
+        }
+        "project-notes" => {
+            allowed(options, &["--semester", "--subject"])?;
+            let path = selected_manifest(root, options)?;
+            let (doc, _) = load_subject(&path)?;
+            let report = crate::storage::projection::project(path.parent().unwrap(), &doc)?;
+            for written in &report.written {
+                out.line(format!("written {written}"));
+            }
+            let diagnostics = report
+                .skipped
+                .iter()
+                .map(|(path, reason)| crate::import::Diagnostic {
+                    source_id: path.clone(),
+                    code: "projection-skipped",
+                    message: format!("{path}: {reason}"),
+                })
+                .collect::<Vec<_>>();
+            out.diagnostics(&diagnostics, true);
+            out.line(format!(
+                "{} written, {} unchanged, {} skipped",
+                report.written.len(),
+                report.unchanged,
+                report.skipped.len()
+            ));
+            out.result = json!({
+                "written": report.written,
+                "unchanged": report.unchanged,
+                "skipped": report.skipped.iter().map(|(path, reason)| json!({
+                    "path": path,
+                    "reason": reason,
+                })).collect::<Vec<_>>(),
+            });
+        }
         _ => return Err(format!("unknown command: {command}\n{HELP}")),
     }
     Ok(())
@@ -1207,6 +1586,13 @@ mod tests {
                 "partial",
             ),
             ("missing --semester", "usage"),
+            ("--events requires --json", "usage"),
+            ("--session-stdin: cookies: invalid-cookie", "usage"),
+            ("cookies: missing-moodle-cookies", "auth_expired"),
+            ("session: expired", "auth_expired"),
+            ("session: login-or-error-page", "auth_expired"),
+            ("import: cancelled", "cancelled"),
+            ("import: cancelled; stage: cleanup", "cancelled"),
             ("--rating must be an integer from 1 to 10", "usage"),
             ("invalid or repeated option", "usage"),
             ("unknown command: x", "usage"),
@@ -1309,11 +1695,12 @@ mod tests {
                 None,
                 &Limits::new(0, 1).unwrap(),
                 &mut stages,
+                &mut Out::new(false),
                 |_| Ok(None),
             ))
             .unwrap();
         let destination = dir.root().join("2026-2027/winter/IAL-Algoritmy");
-        let report = finish_collection(&collected, &destination).unwrap();
+        let report = finish_collection(&collected, &destination, &mut Out::new(false)).unwrap();
         let (doc, _) = manifest::load(&report.manifest).unwrap();
         let id = doc["items"]
             .as_array_of_tables()
@@ -1334,7 +1721,17 @@ mod tests {
         let mut options = options;
         options.remove("--rating");
         execute(dir.root(), "done", &options, &mut Out::new(false)).unwrap();
-        finish_collection(&collected, &destination).unwrap();
+        let mut json_out = Out::new(true);
+        finish_collection(&collected, &destination, &mut json_out).unwrap();
+        assert_eq!(json_out.warnings.len(), 1, "{:?}", json_out.warnings);
+        assert_eq!(json_out.warnings[0]["source_id"], "");
+        assert_eq!(json_out.warnings[0]["code"], "live-summary");
+        assert!(
+            json_out.warnings[0]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("live: protected_published=")
+        );
         let (doc, _) = manifest::load(&report.manifest).unwrap();
         let item = doc["items"]
             .as_array_of_tables()

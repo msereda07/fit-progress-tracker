@@ -5,6 +5,8 @@ pub mod markdown;
 pub mod moodle;
 pub mod refresh;
 pub mod saved;
+pub mod session;
+pub mod sink;
 pub use saved::import_saved;
 
 use std::collections::BTreeMap;
