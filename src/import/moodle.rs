@@ -110,6 +110,20 @@ fn read_html(path: &Path) -> Result<Html, String> {
     let text = std::str::from_utf8(&bytes).map_err(|_| "saved HTML must be UTF-8")?;
     Ok(Html::parse_document(text))
 }
+/// Moodle 4.5 subsections nest a delegated section inside a `modtype_subsection`
+/// activity. A section owns only the activities directly under it; the wrapper is
+/// not study material, and its nested section is read as a section of its own.
+fn direct_activity(activity: ElementRef<'_>, section: ElementRef<'_>) -> bool {
+    !activity
+        .value()
+        .classes()
+        .any(|c| c == "modtype_subsection")
+        && activity
+            .ancestors()
+            .filter_map(ElementRef::wrap)
+            .find(|e| e.value().attr("data-for") == Some("section"))
+            .is_some_and(|e| e.id() == section.id())
+}
 fn numeric(el: ElementRef<'_>, attr: &str) -> Result<String, String> {
     let n = el.value().attr(attr).ok_or("missing Moodle source ID")?;
     if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
@@ -493,6 +507,9 @@ fn read_course_doc(doc: &Html, base: &str, code_override: Option<&str>) -> Resul
             activities: vec![],
         };
         for a in s.select(&selector("li.activity[data-id]")) {
+            if !direct_activity(a, s) {
+                continue;
+            }
             let aid = numeric(a, "data-id")?;
             if !activity_ids.insert(aid.clone()) {
                 continue;
@@ -702,6 +719,9 @@ pub fn apply_section_html(course: &mut Course, source_url: &str, html: &str) -> 
         section.summary_html = summary.inner_html();
     }
     for node in el.select(&selector("li.activity[data-id]")) {
+        if !direct_activity(node, el) {
+            continue;
+        }
         let aid = numeric(node, "data-id")?;
         if let Some(a) = section
             .activities

@@ -56,6 +56,55 @@ fn should_extract_summary_media_and_reconcile_observed_module_ownership() {
     assert!(refs.iter().all(|f| f.owner_id == c.source.id));
     assert!(refs.iter().all(|f| !f.source.url.contains("01_")));
 }
+/// Wraps the "Samostudium" folder in a Moodle 4.5 subsection (delegated section).
+fn with_subsection(html: &str) -> String {
+    let wrapped = html
+        .replace(
+            "<li class=\"activity modtype_folder\" data-id=\"712822\">",
+            "<li class=\"activity subsection modtype_subsection\" data-id=\"700001\"><div data-activityname=\"Soubory\"><div class=\"activity-altcontent\"><ul><li class=\"section delegated-section\" data-for=\"section\" data-id=\"150001\" data-sectionname=\"Soubory\"><ul><li class=\"activity modtype_folder\" data-id=\"712822\">",
+        )
+        .replace(
+            "doplňující materiály.</p></div></div></li>",
+            "doplňující materiály.</p></div></div></li></ul></li></ul></div></div></li>",
+        );
+    assert_ne!(
+        wrapped, html,
+        "fixture no longer contains the Samostudium folder"
+    );
+    wrapped
+}
+#[test]
+fn should_read_subsection_activities_into_their_own_section() {
+    let html = with_subsection(include_str!("fixtures/moodle/ial-course.html"));
+    let mut c = read_course_html(&html, URL, None).unwrap();
+    let ids = |c: &fit_progress_tracker::import::Course, title: &str| -> Vec<String> {
+        c.sections
+            .iter()
+            .find(|s| s.title == title)
+            .unwrap_or_else(|| panic!("missing section {title}"))
+            .activities
+            .iter()
+            .map(|a| a.source.id.rsplit(':').next().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(ids(&c, "Přednášky"), ["712821"]);
+    assert_eq!(ids(&c, "Soubory"), ["712822"]);
+    assert!(
+        c.sections
+            .iter()
+            .flat_map(|s| &s.activities)
+            .all(|a| !a.source.id.ends_with(":cm:700001"))
+    );
+    // The parent section's own page also nests the subsection; its children are not unknown modules.
+    let section = "<html><body class='course-302503'><div class='course-content'><div data-for='section' data-id='141188'><ul><li class='activity modtype_folder' data-id='712821'><div class='activityname'><a href='https://moodle.vut.cz/mod/folder/view.php?id=712821'>P</a></div></li><li class='activity modtype_subsection' data-id='700001'><div data-for='section' data-id='150001'><ul><li class='activity modtype_folder' data-id='712822'><div class='activityname'><a href='https://moodle.vut.cz/mod/folder/view.php?id=712822'>S</a></div></li></ul></div></li></ul></div></div></body></html>";
+    apply_section_html(
+        &mut c,
+        "https://moodle.vut.cz/course/section.php?id=141188",
+        section,
+    )
+    .unwrap();
+    assert_eq!(ids(&c, "Přednášky"), ["712821"]);
+}
 #[test]
 fn should_merge_only_known_selected_course_section() {
     let mut c =
