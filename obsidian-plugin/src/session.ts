@@ -2,12 +2,13 @@ import { Modal } from "obsidian";
 import type { App } from "obsidian";
 import { BackendError } from "./backend";
 import type { Backend } from "./backend";
-import { allowedLoginUrl, MOODLE_ORIGIN, sessionPayload } from "./session-model";
-import type { ElectronCookie, SessionPayload } from "./session-model";
+import { allowedLoginUrl, MOODLE_ORIGIN, persistentCookie, sessionPayload } from "./session-model";
+import type { CookieDetails, ElectronCookie, SessionPayload } from "./session-model";
 
 interface ElectronSession {
 	readonly cookies: {
 		get(filter: { url?: string }): Promise<ElectronCookie[]>;
+		set(details: CookieDetails): Promise<void>;
 		flushStore(): Promise<void>;
 	};
 	clearStorageData(): Promise<void>;
@@ -130,6 +131,7 @@ export class MoodleConnection {
 						if (payload.cookies.length === 0) return;
 						const result = await this.backend().sessionCheck(payload);
 						if (closed || !result.authenticated) return;
+						if (remember) await this.persistSessionCookies(session);
 						await session.cookies.flushStore();
 						connected = true;
 						this.update("connected", remember ? "Connected - session saved on this device" : "Connected for this app session");
@@ -155,6 +157,15 @@ export class MoodleConnection {
 			this.modal?.close();
 			this.modal = null;
 			this.failed(error);
+		}
+	}
+
+	/** Moodle's login cookies are session-only; keep them across restarts while remember is on. */
+	private async persistSessionCookies(session: ElectronSession): Promise<void> {
+		const now = Date.now() / 1000;
+		for (const cookie of await session.cookies.get({ url: `${MOODLE_ORIGIN}/` })) {
+			const details = persistentCookie(cookie, now);
+			if (details) await session.cookies.set(details);
 		}
 	}
 

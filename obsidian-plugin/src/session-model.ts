@@ -10,6 +10,42 @@ export interface ElectronCookie {
 	readonly session: boolean;
 	readonly expirationDate?: number;
 	readonly sameSite?: string;
+	readonly hostOnly?: boolean;
+}
+
+/** Upper bound for a remembered Moodle session; Moodle may expire it sooner server-side. */
+export const REMEMBER_SECONDS = 7 * 24 * 60 * 60;
+
+export interface CookieDetails {
+	readonly url: string;
+	readonly name: string;
+	readonly value: string;
+	readonly path: string;
+	readonly secure: boolean;
+	readonly httpOnly: boolean;
+	readonly expirationDate: number;
+	readonly domain?: string;
+	readonly sameSite?: string;
+}
+
+/**
+ * "Remember this device": a session-only moodle.vut.cz cookie re-saved with an expiry so it
+ * survives an Obsidian restart. Other hosts and already-persistent cookies are left alone.
+ */
+export function persistentCookie(cookie: ElectronCookie, nowSeconds: number): CookieDetails | null {
+	const moodle = cookie.domain === "moodle.vut.cz" || cookie.domain === ".moodle.vut.cz";
+	if (!moodle || !cookie.session) return null;
+	return {
+		url: `${MOODLE_ORIGIN}${cookie.path}`,
+		name: cookie.name,
+		value: cookie.value,
+		path: cookie.path,
+		secure: cookie.secure,
+		httpOnly: cookie.httpOnly,
+		expirationDate: Math.floor(nowSeconds) + REMEMBER_SECONDS,
+		...(cookie.hostOnly ? {} : { domain: cookie.domain }),
+		...(cookie.sameSite ? { sameSite: cookie.sameSite } : {}),
+	};
 }
 
 export interface SessionPayload {
