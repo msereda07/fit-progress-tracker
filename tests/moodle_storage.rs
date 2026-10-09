@@ -64,6 +64,34 @@ fn phase04_root(d: &toml_edit::DocumentMut) -> &toml_edit::Table {
     store::artifact(d, d["moodle"]["root_artifact_id"].as_str().unwrap()).unwrap()
 }
 #[test]
+fn should_ignore_supported_moodle_presentation_attributes_in_note_comparison() {
+    use fit_progress_tracker::import::refresh::*;
+    let c = phase04_course("");
+    let mut activity = c.sections[0].activities[0].clone();
+    activity.kind = fit_progress_tracker::import::ActivityKind::Page;
+    let observe = |html: &str| {
+        let mut activity = activity.clone();
+        activity.detail_html = Some(html.into());
+        observe_note(NoteInput::Activity(&activity), true)
+    };
+    let plain = "<p><a href='https://example.org/manual'>Manual</a></p><pre><code>run</code></pre><table><tr><th>Header</th></tr></table>";
+    let decorated = "<p dir='ltr'><a href='https://example.org/manual' target='_blank' rel='nofollow'>Manual</a></p><pre dir='ltr'><code>run</code></pre><table border='1'><tr><th align='center'>Header</th></tr></table>";
+    let (Projection::Known(plain), Projection::Known(decorated)) =
+        (observe(plain), observe(decorated))
+    else {
+        panic!("supported formatting must have a complete observation");
+    };
+    assert_eq!(compare_known(&plain, &decorated), ContentComparison::Same);
+    assert!(matches!(
+        observe("<p><a href='https://example.org/manual' onclick='run()'>Manual</a></p>"),
+        Projection::Unknown(UnknownReason::UnsupportedSyntax)
+    ));
+    assert!(matches!(
+        observe("<p dir='rtl'>Manual</p>"),
+        Projection::Unknown(UnknownReason::UnsupportedSyntax)
+    ));
+}
+#[test]
 fn should_phase04_source_observation_parity() {
     use ContentComparison::{Changed, Same, Unknown};
     use UnknownReason::*;

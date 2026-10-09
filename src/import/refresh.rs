@@ -484,7 +484,21 @@ fn visit(
     {
         return Ok(());
     }
-    for (a, _) in el.value().attrs() {
+    if name == "img"
+        && el
+            .attr("src")
+            .is_some_and(|src| src.contains("theme/image.php"))
+    {
+        return Ok(());
+    }
+    for (a, value) in el.value().attrs() {
+        if (name == "a" && matches!(a, "target" | "rel"))
+            || (a == "dir" && value == "ltr")
+            || (name == "table" && a == "border")
+            || (matches!(name, "th" | "td") && a == "align")
+        {
+            continue;
+        }
         if !matches!(
             a,
             "id" | "name"
