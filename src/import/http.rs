@@ -606,7 +606,33 @@ impl MoodleSession {
             Url::parse(&file.source.url).map_err(|_| LiveError::new("file", "invalid-url"))?;
         start.set_fragment(None);
         let deadline = Instant::now() + self.deadlines.total;
-        let (mut response, final_url) = self.fetch(&start, true, false, deadline).await?;
+        let (mut response, mut final_url) = self.fetch(&start, true, false, deadline).await?;
+        if response.status().is_success()
+            && self.moodle_url(&final_url)
+            && final_url.path() == "/mod/resource/view.php"
+            && matches!(
+                mime(&response).as_str(),
+                "text/html" | "application/xhtml+xml"
+            )
+        {
+            let mut html = Vec::new();
+            while let Some(chunk) = self.chunk(&mut response, deadline).await? {
+                if html.len() as u64 + chunk.len() as u64 > PAGE_BYTES {
+                    return Err(LiveError::new("file", "page-limit"));
+                }
+                html.extend_from_slice(&chunk);
+            }
+            let html =
+                String::from_utf8(html).map_err(|_| LiveError::new("file", "unexpected-html"))?;
+            let url = moodle::resource_download_url(&html, &final_url).map_err(|error| {
+                if error == "login-or-error-page" {
+                    LiveError::new("session", "login-or-error-page")
+                } else {
+                    LiveError::new("file", "unexpected-html")
+                }
+            })?;
+            (response, final_url) = self.fetch(&url, true, false, deadline).await?;
+        }
         if matches!(response.status().as_u16(), 401 | 403) {
             return Err(LiveError::new(
                 if self.moodle_url(&final_url) {
@@ -1198,6 +1224,58 @@ pub(crate) mod tests {
             assert_eq!(error.code, expected);
             assert!(!error.to_string().contains("secret"));
             assert_eq!(server.requests.lock().unwrap().len(), 1);
+        }
+    }
+    #[test]
+    fn should_download_pdf_from_validated_resource_viewer() {
+        let viewer = b"<html><body id='page-mod-resource-view' class='cmid-12'><div id='region-main'><div class='resourceworkaround'><a href='/pluginfile.php/99/mod_resource/content/1/assignment.pdf' onclick=\"this.target='_blank'\">Assignment</a></div></div></body></html>";
+        let server = Server::new(vec![
+            reply(200, "Content-Type: text/html\r\n", viewer, true),
+            reply(
+                200,
+                "Content-Type: application/pdf\r\n",
+                b"%PDF-1.4\nok",
+                true,
+            ),
+            reply(403, "", b"denied", true),
+        ]);
+        let s = session(&server, None);
+        let mut stage = stage();
+        let downloaded = runtime()
+            .block_on(s.download(
+                &file(server.url("/mod/resource/view.php?id=12")),
+                &mut stage,
+                &Limits::new(1, 1).unwrap(),
+            ))
+            .unwrap();
+        assert!(downloaded.final_url().ends_with("/assignment.pdf"));
+        assert!(downloaded.protected_moodle());
+        assert!(fs::read(downloaded.path()).unwrap().starts_with(b"%PDF-"));
+        let requests = server.requests.lock().unwrap();
+        assert_eq!(requests.len(), 3);
+        assert!(requests[1].contains("cookie: session=fixture-only"));
+    }
+    #[test]
+    fn should_reject_unbound_or_foreign_resource_viewer_links() {
+        let url = Url::parse("https://moodle.vut.cz/mod/resource/view.php?id=12").unwrap();
+        let viewer = "<html><body id='page-mod-resource-view' class='cmid-12'><div id='region-main'><div class='resourceworkaround'><a href='/pluginfile.php/99/assignment.pdf'>Assignment</a></div></div></body></html>";
+        assert!(moodle::resource_download_url(viewer, &url).is_ok());
+        for html in [
+            viewer.replace("cmid-12", "cmid-13"),
+            viewer.replace(
+                "/pluginfile.php/99/assignment.pdf",
+                "https://files.example/a.pdf",
+            ),
+            viewer.replace(
+                "/pluginfile.php/99/assignment.pdf",
+                "/mod/assign/view.php?id=99",
+            ),
+            viewer.replace(
+                "</a>",
+                "</a><a href='/pluginfile.php/100/other.pdf'>Other</a>",
+            ),
+        ] {
+            assert!(moodle::resource_download_url(&html, &url).is_err());
         }
     }
     #[test]

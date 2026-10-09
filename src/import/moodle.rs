@@ -30,6 +30,38 @@ fn invalid(doc: &Html) -> bool {
     .next()
     .is_some()
 }
+pub(crate) fn resource_download_url(html: &str, source_url: &Url) -> Result<Url, String> {
+    let doc = Html::parse_document(html);
+    if invalid(&doc) {
+        return Err("login-or-error-page".into());
+    }
+    let module =
+        endpoint_id(source_url.as_str(), "/mod/resource/view.php").ok_or("unexpected-html")?;
+    if marker(&doc, "cmid-").as_deref() != Some(&module)
+        || doc
+            .select(&selector("body"))
+            .next()
+            .and_then(|body| body.attr("id"))
+            != Some("page-mod-resource-view")
+    {
+        return Err("unexpected-html".into());
+    }
+    let links: BTreeSet<_> = doc
+        .select(&selector("#region-main .resourceworkaround a[href]"))
+        .filter_map(|link| clean_url(source_url.as_str(), link.attr("href")?))
+        .collect();
+    if links.len() != 1 {
+        return Err("unexpected-html".into());
+    }
+    let url =
+        Url::parse(links.iter().next().ok_or("unexpected-html")?).map_err(|_| "unexpected-html")?;
+    if url.origin() != source_url.origin()
+        || url.path() != "/pluginfile.php" && !url.path().starts_with("/pluginfile.php/")
+    {
+        return Err("unexpected-html".into());
+    }
+    Ok(url)
+}
 pub(crate) fn clean_url(base: &str, href: &str) -> Option<String> {
     if href.chars().any(char::is_control) {
         return None;
