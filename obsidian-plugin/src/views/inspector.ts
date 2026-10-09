@@ -22,6 +22,7 @@ export type { Selection } from "./inspector-model";
 
 export interface InspectorDeps {
 	backend(): Backend;
+	openGraph?(semester: string, subject: string): Promise<void> | void;
 	/** Open a subject-relative file (study note or PDF). Default: open it in the vault if it lives there. */
 	openFile?(subjectFolder: string, path: string): Promise<void> | void;
 	/** Open an external URL. Default: window.open. */
@@ -176,9 +177,20 @@ export class InspectorView extends ItemView {
 		const section = root.createDiv({ cls: "fit-inspector-section fit-inspector-summary" });
 		section.createDiv({ text: summary.semesterLabel, cls: "fit-inspector-small fit-inspector-muted" });
 
-		const heading = section.createDiv({ cls: "fit-inspector-heading" });
-		heading.createDiv({ text: summary.code, cls: "fit-inspector-code" });
-		heading.createDiv({ text: summary.title, cls: "fit-inspector-subject-title" });
+		const heading = this.deps.openGraph
+			? section.createEl("button", {
+				cls: "fit-inspector-heading fit-inspector-subject-link",
+				attr: { type: "button", "aria-label": `Open ${summary.code} study graph` },
+			})
+			: section.createDiv({ cls: "fit-inspector-heading" });
+		heading.createSpan({ text: summary.code, cls: "fit-inspector-code" });
+		heading.createSpan({ text: summary.title, cls: "fit-inspector-subject-title" });
+		const selection = this.selection;
+		if (selection && this.deps.openGraph) {
+			heading.addEventListener("click", () => {
+				void this.deps.openGraph?.(selection.semester, selection.subject);
+			});
+		}
 
 		const progressRow = section.createDiv({ cls: "fit-inspector-row" });
 		progressRow.createSpan({ text: "Rated progress" });

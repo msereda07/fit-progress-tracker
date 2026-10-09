@@ -54,6 +54,7 @@ export interface GraphDeps {
 	context(): GraphContext | null | Promise<GraphContext | null>;
 	/** Called on a single click of an item node. */
 	onSelect(selection: GraphSelection): void;
+	onSubjectChange?(): void;
 	/** Open a note given its absolute path. Defaults to opening the matching vault file. */
 	openNote?(absolutePath: string): void | Promise<void>;
 }
@@ -102,6 +103,7 @@ export class GraphView extends ItemView {
 	private loading = 0;
 
 	private subtitleEl!: HTMLElement;
+	private subjectDropdown!: DropdownComponent;
 	private canvasEl!: HTMLElement;
 	private svgEl: SVGSVGElement | null = null;
 	private worldEl: SVGGElement | null = null;
@@ -157,6 +159,7 @@ export class GraphView extends ItemView {
 		this.fitPending = true;
 		this.selectedId = null;
 		await this.refresh();
+		this.app.workspace.requestSaveLayout();
 	}
 
 	/** Highlight an item selected elsewhere (e.g. in the inspector) without calling onSelect. */
@@ -177,13 +180,23 @@ export class GraphView extends ItemView {
 				this.showMessage("Choose a subject to see its study map.");
 				return;
 			}
-			const data = await this.deps.backend().listItems(context.semester, context.subject);
+			const backend = this.deps.backend();
+			const [subjects, data] = await Promise.all([
+				backend.listSubjects(context.semester),
+				backend.listItems(context.semester, context.subject),
+			]);
 			if (token !== this.loading) return;
-			if (this.active && (this.active.semester !== context.semester || this.active.subject !== context.subject)) {
+			if (!this.active || this.active.semester !== context.semester || this.active.subject !== context.subject) {
 				this.fitPending = true;
 				this.selectedId = null;
+				this.deps.onSubjectChange?.();
 			}
 			this.active = context;
+			this.subjectDropdown.selectEl.empty();
+			for (const subject of subjects) {
+				this.subjectDropdown.addOption(subject.code, `${subject.code} - ${subject.title}`);
+			}
+			this.subjectDropdown.setValue(context.subject).setDisabled(subjects.length === 0);
 			this.data = data;
 			this.layout = buildGraphLayout(data);
 			if (this.selectedId && !this.layout.nodes.some((n) => n.id === this.selectedId)) this.selectedId = null;
@@ -204,7 +217,14 @@ export class GraphView extends ItemView {
 		const heading = header.createDiv({ cls: "fit-graph-heading" });
 		heading.createEl("h2", { text: "Your study map", cls: "fit-graph-title" });
 		this.subtitleEl = heading.createDiv({ cls: "fit-graph-subtitle" });
-		const filterHost = header.createDiv({ cls: "fit-graph-filter" });
+		const selectors = header.createDiv({ cls: "fit-graph-selectors" });
+		const subjectHost = selectors.createEl("label", { cls: "fit-graph-subject" });
+		subjectHost.createSpan({ text: "Subject" });
+		this.subjectDropdown = new DropdownComponent(subjectHost).setDisabled(true).onChange((subject) => {
+			if (this.active) return this.setSubject({ semester: this.active.semester, subject });
+		});
+		this.subjectDropdown.selectEl.setAttr("aria-label", "Study graph subject");
+		const filterHost = selectors.createDiv({ cls: "fit-graph-filter" });
 		new DropdownComponent(filterHost)
 			.addOptions(FILTER_LABELS)
 			.setValue(this.filter)

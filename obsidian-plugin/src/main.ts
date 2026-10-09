@@ -34,7 +34,10 @@ export default class FitTrackerPlugin extends Plugin {
 			await this.saveSettings();
 		});
 		this.register(() => moodle.dispose());
-		const inspector = registerInspector(this, { backend: () => this.backend() });
+		const inspector = registerInspector(this, {
+			backend: () => this.backend(),
+			openGraph: (semester, subject) => openGraph(this, { semester, subject }),
+		});
 		registerGraph(this, {
 			backend: () => this.backend(),
 			context: async () => {
@@ -46,6 +49,9 @@ export default class FitTrackerPlugin extends Plugin {
 			},
 			onSelect: (selection) => {
 				void inspector.select(selection);
+			},
+			onSubjectChange: () => {
+				void inspector.select(null);
 			},
 		});
 		const start = registerStart(this, {

@@ -2,6 +2,7 @@ import { ItemView, WorkspaceLeaf } from "obsidian";
 import { BackendError } from "./backend";
 import type { Subject } from "./contract";
 import type FitTrackerPlugin from "./main";
+import { openGraph } from "./views/graph";
 
 export const VIEW_TYPE_SUBJECTS = "fit-tracker-subjects";
 
@@ -67,7 +68,7 @@ export class SubjectsView extends ItemView {
 			heading.setText(`FIT subjects - ${semester}`);
 			const subjects = await backend.listSubjects(semester);
 			if (token !== this.loading) return;
-			this.renderSubjects(body, subjects);
+			this.renderSubjects(body, subjects, semester);
 		} catch (error) {
 			if (token !== this.loading) return;
 			body.empty();
@@ -75,7 +76,7 @@ export class SubjectsView extends ItemView {
 		}
 	}
 
-	private renderSubjects(container: HTMLElement, subjects: Subject[]): void {
+	private renderSubjects(container: HTMLElement, subjects: Subject[], semester: string): void {
 		if (subjects.length === 0) {
 			container.createDiv({ text: "No subjects in this semester.", cls: "fit-tracker-muted" });
 			return;
@@ -84,7 +85,11 @@ export class SubjectsView extends ItemView {
 		for (const subject of subjects) {
 			const { progress } = subject;
 			const row = list.createEl("li", { cls: "fit-tracker-subject" });
-			const top = row.createDiv({ cls: "fit-tracker-subject-top" });
+			const top = row.createEl("button", {
+				cls: "fit-tracker-subject-top fit-tracker-subject-link",
+				attr: { type: "button", "aria-label": `Open ${subject.code} study graph` },
+			});
+			top.addEventListener("click", () => openGraph(this.plugin, { semester, subject: subject.code }));
 			top.createSpan({ text: subject.code, cls: "fit-tracker-code" });
 			top.createSpan({ text: subject.title, cls: "fit-tracker-subject-title" });
 			top.createSpan({
