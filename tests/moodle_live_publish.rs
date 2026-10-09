@@ -70,8 +70,12 @@ fn should_publish_failed_live_sources_without_guessing_existing_file_names() {
             .any(
                 |t| t["source_url"].as_str() == Some("https://files.example/manual.pdf")
                     && t["status"].as_str() == Some("failed")
+                    && t["diagnostic"].as_str() == Some("file: fixture-failed")
             )
     );
+    assert!(report.diagnostics.iter().any(|diagnostic| {
+        diagnostic.code == "fixture-failed" && diagnostic.message.ends_with("file: fixture-failed")
+    }));
 }
 #[test]
 fn should_reject_materials_not_observed_in_selected_course_before_writes() {

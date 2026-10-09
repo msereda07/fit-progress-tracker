@@ -598,7 +598,14 @@ impl MoodleSession {
         let deadline = Instant::now() + self.deadlines.total;
         let (mut response, final_url) = self.fetch(&start, true, false, deadline).await?;
         if matches!(response.status().as_u16(), 401 | 403) {
-            return Err(LiveError::new("session", "denied"));
+            return Err(LiveError::new(
+                if self.moodle_url(&final_url) {
+                    "session"
+                } else {
+                    "file"
+                },
+                "denied",
+            ));
         }
         if !response.status().is_success() {
             return Err(LiveError::new("file", "http-status"));
@@ -1125,6 +1132,32 @@ pub(crate) mod tests {
         let request = &public.requests.lock().unwrap()[0];
         for header in ["cookie:", "authorization:", "referer:"] {
             assert!(!request.contains(header));
+        }
+    }
+    #[test]
+    fn should_not_report_external_access_denial_as_moodle_session_failure() {
+        for status in [401, 403] {
+            let public = Server::new(vec![reply(status, "", b"denied", true)]);
+            let origin = Server::new(vec![reply(
+                302,
+                &format!("Location: {}\r\n", public.url("/private.pdf")),
+                b"",
+                true,
+            )]);
+            let s = session(&origin, Some(&public));
+            let mut stage = stage();
+            let error = runtime()
+                .block_on(s.download(
+                    &file(origin.url("/private.pdf")),
+                    &mut stage,
+                    &Limits::new(1, 1).unwrap(),
+                ))
+                .err()
+                .unwrap();
+            assert_eq!((error.stage, error.code), ("file", "denied"));
+            let requests = public.requests.lock().unwrap();
+            assert!(!requests[0].contains("cookie:"));
+            assert!(!requests[0].contains("authorization:"));
         }
     }
     #[test]

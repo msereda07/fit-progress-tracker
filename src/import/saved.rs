@@ -596,6 +596,11 @@ fn publish_course_with_sink(
                     reuse_local: stages.first().map(|f| f.path().to_owned()).or(source_path),
                 };
                 if data.is_none() {
+                    let transfer_error = refs.iter().find_map(|reference| {
+                        live.get(&reference.source.id)
+                            .and_then(|material| material.staged.as_ref().err())
+                    });
+                    let transfer_diagnostic = transfer_error.map(ToString::to_string);
                     let ambiguous = refs.iter().any(|f| {
                         input_diagnostics
                             .iter()
@@ -612,7 +617,9 @@ fn publish_course_with_sink(
                             "unavailable"
                         },
                         if input_dir.is_none() {
-                            "live file transfer unavailable"
+                            transfer_diagnostic
+                                .as_deref()
+                                .unwrap_or("live file transfer unavailable")
                         } else {
                             "no uniquely matched saved file"
                         },
@@ -620,13 +627,16 @@ fn publish_course_with_sink(
                     diagnostics.push(Diagnostic {
                         source_id: f.source.id.clone(),
                         code: if input_dir.is_none() {
-                            "download-failed"
+                            transfer_error.map_or("download-failed", |error| error.code)
                         } else if ambiguous {
                             "ambiguous-local-file"
                         } else {
                             "unavailable-file"
                         },
-                        message: format!("{}: {}", owner_title, f.label),
+                        message: match transfer_diagnostic {
+                            Some(error) => format!("{}: {}: {error}", owner_title, f.label),
+                            None => format!("{}: {}", owner_title, f.label),
+                        },
                     });
                     unavailable.push((
                         f.source.id.clone(),
