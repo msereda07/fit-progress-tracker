@@ -80,6 +80,9 @@ pub enum StudyTag {
     UnorderedList,
     OrderedList(u32),
     ListItem,
+    DefinitionList,
+    DefinitionTerm,
+    DefinitionDescription,
     Table,
     Row,
     Cell { rowspan: u32, colspan: u32 },
@@ -534,12 +537,12 @@ fn visit(
         }
         emit(out, StudyToken::Anchor { id: id.into() })?;
     }
-    if matches!(name, "pre" | "code") {
+    if matches!(name, "pre" | "code" | "tt") {
         let language = language(el)?;
         for child in el.descendent_elements().skip(1) {
             if !matches!(
                 child.value().name(),
-                "code" | "span" | "em" | "strong" | "b" | "i"
+                "code" | "tt" | "span" | "em" | "strong" | "b" | "i"
             ) || child
                 .value()
                 .attrs()
@@ -638,6 +641,9 @@ fn visit(
         "ul" => Some(StudyTag::UnorderedList),
         "ol" => Some(StudyTag::OrderedList(number("start")?)),
         "li" => Some(StudyTag::ListItem),
+        "dl" => Some(StudyTag::DefinitionList),
+        "dt" => Some(StudyTag::DefinitionTerm),
+        "dd" => Some(StudyTag::DefinitionDescription),
         "table" => Some(StudyTag::Table),
         "tr" => Some(StudyTag::Row),
         "td" => Some(StudyTag::Cell {
@@ -1315,6 +1321,9 @@ fn encode_tag(tag: &StudyTag, t: &mut InlineTable) {
             "ordered-list"
         }
         StudyTag::ListItem => "list-item",
+        StudyTag::DefinitionList => "definition-list",
+        StudyTag::DefinitionTerm => "definition-term",
+        StudyTag::DefinitionDescription => "definition-description",
         StudyTag::Table => "table",
         StudyTag::Row => "row",
         StudyTag::Cell { rowspan, colspan } | StudyTag::HeaderCell { rowspan, colspan } => {
@@ -1529,6 +1538,9 @@ fn decode_tag(t: &InlineTable) -> Result<StudyTag> {
         "unordered-list" => StudyTag::UnorderedList,
         "ordered-list" => StudyTag::OrderedList(integer(t, "start")?),
         "list-item" => StudyTag::ListItem,
+        "definition-list" => StudyTag::DefinitionList,
+        "definition-term" => StudyTag::DefinitionTerm,
+        "definition-description" => StudyTag::DefinitionDescription,
         "table" => StudyTag::Table,
         "row" => StudyTag::Row,
         "cell" => StudyTag::Cell {

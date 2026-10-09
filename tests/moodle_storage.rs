@@ -92,6 +92,47 @@ fn should_ignore_supported_moodle_presentation_attributes_in_note_comparison() {
     ));
 }
 #[test]
+fn should_preserve_definition_lists_and_teletype_in_semantic_baselines() {
+    use fit_progress_tracker::import::refresh::*;
+    let c = phase04_course("");
+    let mut activity = c.sections[0].activities[0].clone();
+    activity.kind = fit_progress_tracker::import::ActivityKind::Page;
+    let observe = |html: &str| {
+        let mut activity = activity.clone();
+        activity.detail_html = Some(html.into());
+        match observe_note(NoteInput::Activity(&activity), true) {
+            Projection::Known(observation) => observation,
+            other => panic!("expected complete note observation: {other:?}"),
+        }
+    };
+    let html = "<dl><dt>Command?</dt><dd>Use <tt>cargo test</tt>.</dd></dl>";
+    let observation = observe(html);
+    let bytes = encode_observation(&observation, "artifact-A", "version:1").unwrap();
+    let restored = decode_observation(
+        &bytes,
+        "artifact-A",
+        &observation.owner_source_id,
+        observation.kind,
+        "version:1",
+    )
+    .unwrap();
+    assert_eq!(restored, observation);
+    assert_eq!(
+        compare_known(&observation, &observe(&html.replace("tt>", "code>"))),
+        ContentComparison::Same
+    );
+    for changed in [
+        html.replace("Command?", "Which command?"),
+        html.replace("cargo test", "cargo build"),
+        html.replace("<dt>Command?</dt>", "<dd>Command?</dd>"),
+    ] {
+        assert_eq!(
+            compare_known(&observation, &observe(&changed)),
+            ContentComparison::Changed
+        );
+    }
+}
+#[test]
 fn should_phase04_source_observation_parity() {
     use ContentComparison::{Changed, Same, Unknown};
     use UnknownReason::*;
