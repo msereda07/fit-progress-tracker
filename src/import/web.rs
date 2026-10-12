@@ -15,7 +15,7 @@ use super::{
 use crate::storage::{discovery, import as store, manifest, workspace};
 use reqwest::{Url, cookie::Jar};
 use scraper::Html;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1027,23 +1027,62 @@ pub fn unresolved_links(manifest_path: &Path) -> Result<Vec<NoteLinks>, String> 
 }
 
 pub(crate) enum Fetched {
-    Page(Page),
+    /// A page plus the same-site files it links, downloaded like a Moodle activity's files.
+    Page(Page, Vec<(Url, Result<StagedFile, LiveError>)>),
     File(StagedFile),
     Failed(LiveError),
 }
 
-async fn fetch_page(session: &MoodleSession, url: &Url) -> Result<Page, LiveError> {
+const PAGE_FILES: usize = 30;
+
+async fn fetch_page(session: &MoodleSession, url: &Url) -> Result<(Page, Vec<String>), LiveError> {
     let page = if session.is_moodle(url) {
         session.page(url).await?
     } else {
         session.public_page(url).await?
     };
-    Ok(read_page(url.as_str(), &page.source_url, &page.html).0)
+    Ok(read_page(url.as_str(), &page.source_url, &page.html))
 }
 
-/// A page becomes a note, anything else a file; the URL decides what to try first and
-/// the response type corrects a wrong guess. Only cancellation is an `Err`.
-async fn fetch_link(
+fn file_reference(url: &Url) -> FileReference {
+    FileReference {
+        source: Source {
+            id: format!("link::file:{url}"),
+            url: url.to_string(),
+        },
+        owner_id: "link".into(),
+        label: md::file_name(url.as_str()).unwrap_or_else(|| "file".into()),
+    }
+}
+
+async fn page_with_files(
+    session: &MoodleSession,
+    page: Page,
+    links: Vec<String>,
+    stage: &mut OwnedStage,
+    limits: &Limits,
+) -> Result<Fetched, LiveError> {
+    let base = Url::parse(&page.base).map_err(|_| LiveError::new("page", "invalid-url"))?;
+    let mut seen = BTreeSet::new();
+    let mut files = vec![];
+    for link in links {
+        let Ok(mut url) = Url::parse(&link) else {
+            continue;
+        };
+        url.set_fragment(None);
+        if url.origin() != base.origin() || is_page(&url) || !seen.insert(moodle::url_key(url.as_str())) {
+            continue;
+        }
+        if files.len() >= PAGE_FILES {
+            break;
+        }
+        let result = session.download(&file_reference(&url), stage, limits).await;
+        files.push((url, result));
+    }
+    Ok(Fetched::Page(page, files))
+}
+
+async fn fetch_target(
     session: &MoodleSession,
     url: &Url,
     stage: &mut OwnedStage,
@@ -1053,27 +1092,50 @@ async fn fetch_link(
     let page_first = is_page(url) && !resource;
     if page_first {
         match fetch_page(session, url).await {
-            Ok(page) => return Ok(Fetched::Page(page)),
+            Ok((page, links)) => return page_with_files(session, page, links, stage, limits).await,
             Err(e) if e.code == "expected-html" => (),
             Err(e) => return Ok(Fetched::Failed(e)),
         }
     }
-    let reference = FileReference {
-        source: Source {
-            id: format!("link::file:{url}"),
-            url: url.to_string(),
-        },
-        owner_id: "link".into(),
-        label: md::file_name(url.as_str()).unwrap_or_else(|| "file".into()),
-    };
-    Ok(match session.download(&reference, stage, limits).await {
-        Ok(file) => Fetched::File(file),
+    match session.download(&file_reference(url), stage, limits).await {
+        Ok(file) => Ok(Fetched::File(file)),
         Err(e) if e.code == "unexpected-html" && !page_first => match fetch_page(session, url).await {
-            Ok(page) => Fetched::Page(page),
-            Err(e) => Fetched::Failed(e),
+            Ok((page, links)) => page_with_files(session, page, links, stage, limits).await,
+            Err(e) => Ok(Fetched::Failed(e)),
         },
-        Err(e) => Fetched::Failed(e),
-    })
+        Err(e) => Ok(Fetched::Failed(e)),
+    }
+}
+
+/// A page becomes a note, anything else a file; the URL decides what to try first and
+/// the response type corrects a wrong guess. Moodle URL activities are followed to the
+/// site they point at. Only cancellation is an `Err`.
+async fn fetch_link(
+    session: &MoodleSession,
+    url: &Url,
+    stage: &mut OwnedStage,
+    limits: &Limits,
+) -> Result<Fetched, LiveError> {
+    let mut target = url.clone();
+    if session.is_moodle(url) && url.path() == "/mod/url/view.php" {
+        match session.moodle_target(url).await {
+            Ok(Some(t)) => target = t,
+            Ok(None) => (),
+            Err(e) => return Ok(Fetched::Failed(e)),
+        }
+    }
+    let mut fetched = fetch_target(session, &target, stage, limits).await?;
+    if matches!(&fetched, Fetched::Failed(e) if e.code == "foreign-page-origin")
+        && session.is_moodle(&target)
+    {
+        if let Ok(Some(t)) = session.moodle_target(&target).await {
+            fetched = fetch_target(session, &t, stage, limits).await?;
+        }
+    }
+    if let Fetched::Page(page, _) = &mut fetched {
+        page.url = url.to_string();
+    }
+    Ok(fetched)
 }
 
 fn fetch_links(
@@ -1112,35 +1174,250 @@ fn fetch_links(
     Ok(out)
 }
 
-/// `<host>/<path>` below the section; the query stays in the name so Moodle
-/// `view.php?id=N` pages do not collide.
-fn link_path(url: &Url, page: bool) -> String {
-    let target = WebTarget {
-        url: url.clone(),
-        scope: "/".into(),
-    };
-    let host = name(url.host_str().unwrap_or("site"), "site");
-    let query = url.query().map(|q| format!("-{}", name(q, "query")));
-    let relative = if page {
-        let path = page_path(&target, url.as_str());
-        let stem = path.strip_suffix(".md").unwrap_or(&path);
-        format!("{stem}{}.md", query.unwrap_or_default())
+fn join(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        name.to_owned()
     } else {
-        let parts = mirrored(&target, url.as_str());
-        let mut joined = if parts.is_empty() {
-            "file".to_owned()
+        format!("{folder}/{name}")
+    }
+}
+
+fn unique_dir(destination: &Path, base: &str, taken: &BTreeSet<String>) -> Result<String, String> {
+    for n in 1..10000 {
+        let candidate = if n == 1 {
+            base.to_owned()
         } else {
-            parts.join("/")
+            format!("{base}-{n}")
         };
-        if let Some(q) = query {
-            joined = match joined.rsplit_once('.') {
-                Some((stem, ext)) if !ext.contains('/') => format!("{stem}{q}.{ext}"),
-                _ => format!("{joined}{q}"),
-            };
+        if !taken.contains(&candidate) && !discovery::relative_file(destination, &candidate)?.exists() {
+            return Ok(candidate);
         }
-        joined
-    };
-    format!("{host}/{relative}")
+    }
+    Err("too many folder name collisions".into())
+}
+
+fn set_item(doc: &mut DocumentMut, id: &str, key: &str, value: &str) {
+    if let Some(t) = doc
+        .get_mut("items")
+        .and_then(Item::as_array_of_tables_mut)
+        .and_then(|a| a.iter_mut().find(|t| store::get(t, "id") == Some(id)))
+    {
+        store::set(t, key, value);
+    }
+}
+
+struct Placement {
+    folder: String,
+    section: Option<String>,
+}
+
+/// Recorded links keep their stored `extra_folder`; new ones go next to the first note
+/// linking them, in the section whose folder holds that note.
+fn placements(manifest_path: &Path, doc: &DocumentMut) -> Result<BTreeMap<String, Placement>, String> {
+    let mut out = BTreeMap::new();
+    for t in manifest::entries(doc, "items")? {
+        if let (Some(url), Some(folder)) = (store::get(t, "source_url"), store::get(t, "extra_folder")) {
+            out.insert(
+                moodle::url_key(url),
+                Placement {
+                    folder: folder.into(),
+                    section: store::get(t, "section").map(str::to_owned),
+                },
+            );
+        }
+    }
+    let sections: Vec<(String, String)> = manifest::entries(doc, "sections")?
+        .iter()
+        .filter_map(|t| Some((store::get(t, "id")?.to_owned(), store::get(t, "path")?.to_owned())))
+        .collect();
+    for note in unresolved_links(manifest_path)? {
+        let folder = note.path.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
+        let section = sections
+            .iter()
+            .filter(|(_, p)| folder == *p || folder.starts_with(&format!("{p}/")))
+            .max_by_key(|(_, p)| p.len())
+            .map(|(id, _)| id.clone());
+        for link in note.links {
+            out.entry(moodle::url_key(&link.url)).or_insert_with(|| Placement {
+                folder: folder.clone(),
+                section: section.clone(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+struct LinkWriter {
+    destination: PathBuf,
+    historical: DocumentMut,
+    doc: DocumentMut,
+    extra: String,
+    extra_section: Option<(String, String)>,
+    reserved: BTreeSet<String>,
+    links: LinkMap,
+    diagnostics: Vec<Diagnostic>,
+    local_change: bool,
+    imported: usize,
+    failures: usize,
+}
+
+impl LinkWriter {
+    /// `(id, path)` of "Additional sources", created on first use.
+    fn extra_section(&mut self) -> Result<(String, String), String> {
+        if let Some(found) = &self.extra_section {
+            return Ok(found.clone());
+        }
+        let section = Section {
+            source: Source {
+                id: self.extra.clone(),
+                url: String::new(),
+            },
+            title: EXTRA_SECTION.into(),
+            summary_html: String::new(),
+            capture_dir: None,
+            activities: vec![],
+        };
+        let sid = store::upsert_section(&mut self.doc, &section, EXTRA_SECTION)?;
+        let path = manifest::entries(&self.doc, "sections")?
+            .iter()
+            .find(|t| store::get(t, "id") == Some(&sid))
+            .and_then(|t| store::get(t, "path"))
+            .ok_or("additional sources section has no path")?
+            .to_owned();
+        workspace::ensure_dir(&discovery::relative_file(&self.destination, &path)?)?;
+        self.extra_section = Some((sid.clone(), path.clone()));
+        Ok((sid, path))
+    }
+
+    /// `(folder, section id)`; links outside any section folder go to "Additional sources".
+    fn place(&mut self, place: Option<&Placement>) -> Result<(String, String), String> {
+        match place {
+            Some(Placement { folder, section: Some(s) }) if !folder.is_empty() => {
+                Ok((folder.clone(), s.clone()))
+            }
+            Some(Placement { folder, section: None }) if !folder.is_empty() => {
+                Ok((folder.clone(), self.extra_section()?.0))
+            }
+            _ => {
+                let (sid, path) = self.extra_section()?;
+                Ok((path, sid))
+            }
+        }
+    }
+
+    fn work(
+        &mut self,
+        source: &Source,
+        sid: &str,
+        title: &str,
+        kind: &str,
+        folder: &str,
+        parent: Option<&str>,
+    ) -> Result<String, String> {
+        let id = store::upsert_work(&mut self.doc, source, sid, title, kind, None)?;
+        set_item(&mut self.doc, &id, "extra_folder", folder);
+        if let Some(parent) = parent {
+            set_item(&mut self.doc, &id, "extra_parent", parent);
+        }
+        Ok(id)
+    }
+
+    fn file(
+        &mut self,
+        url: &Url,
+        staged: &StagedFile,
+        sid: &str,
+        folder: &str,
+        parent: Option<&str>,
+    ) -> Result<(), String> {
+        let source = Source {
+            id: format!("{}::file:{url}", self.extra),
+            url: url.to_string(),
+        };
+        let bytes = match store::read_regular(staged.path(), Some(staged.max_bytes())) {
+            Ok(b) if b.len() as u64 == staged.bytes() => b,
+            Ok(_) | Err(_) => {
+                self.failures += 1;
+                self.diagnostics.push(diagnostic(
+                    &source.id,
+                    "material-read-failed",
+                    format!("{url}: staged file unreadable"),
+                ));
+                return Ok(());
+            }
+        };
+        let named = Url::parse(staged.final_url()).unwrap_or_else(|_| url.clone());
+        let label = md::file_name(named.as_str()).unwrap_or_else(|| "file".into());
+        let work = self.work(&source, sid, &label, "file", folder, parent)?;
+        let mut input = store::ArtifactInput {
+            id: artifact_id(&self.doc, &self.extra, url.as_str(), &mut self.reserved),
+            owner_source_id: self.extra.clone(),
+            work_item_id: Some(work.clone()),
+            source_url: url.to_string(),
+            source_urls: vec![],
+            preferred_path: join(folder, &name(&label, "file")),
+            upstream: bytes.clone(),
+            rendered: bytes,
+            reuse_local: Some(staged.path().to_owned()),
+        };
+        let result = publish_artifact(&self.destination, &self.historical, &mut self.doc, &mut input, false)?;
+        self.local_change |= store::publishes_local_change(result.outcome);
+        if result.outcome == store::PublicationOutcome::Failed {
+            self.failures += 1;
+        }
+        self.diagnostics.extend(result.diagnostics);
+        if let Some(path) = result.path {
+            set_work_path(&mut self.doc, Some(&work), Some(&path));
+            self.links.insert(moodle::url_key(url.as_str()), path);
+            self.imported += 1;
+        }
+        Ok(())
+    }
+
+    fn failed(&mut self, url: &Url, e: &LiveError, sid: &str, folder: &str) -> Result<(), String> {
+        self.failures += 1;
+        let page = is_page(url);
+        let (source_id, owner) = if page {
+            let id = format!("{}::page:{url}", self.extra);
+            (id.clone(), id)
+        } else {
+            (format!("{}::file:{url}", self.extra), self.extra.clone())
+        };
+        let code = if matches!(e.code, "login-page" | "login-required") {
+            "login-required"
+        } else {
+            "download-failed"
+        };
+        self.diagnostics.push(diagnostic(&source_id, code, format!("{url}: {e}")));
+        let label = md::file_name(url.as_str()).unwrap_or_else(|| url.to_string());
+        let source = Source {
+            id: source_id,
+            url: url.to_string(),
+        };
+        let kind = if page { "note" } else { "file" };
+        let work = self.work(&source, sid, &label, kind, folder, None)?;
+        // A copy from an earlier successful fetch stays the current version.
+        if local_path(&self.destination, &self.doc, &owner, url.as_str()).is_none() {
+            let preferred = if page {
+                format!("{}/index.md", join(folder, &name(&label, "page")))
+            } else {
+                join(folder, &name(&label, "file"))
+            };
+            let input = store::ArtifactInput {
+                id: artifact_id(&self.doc, &owner, url.as_str(), &mut self.reserved),
+                owner_source_id: owner,
+                work_item_id: Some(work),
+                source_url: url.to_string(),
+                source_urls: vec![],
+                preferred_path: preferred,
+                upstream: vec![],
+                rendered: vec![],
+                reuse_local: None,
+            };
+            store::record_failure(&mut self.doc, &input, "failed", &e.to_string())?;
+        }
+        Ok(())
+    }
 }
 
 struct LinkPublication {
@@ -1157,147 +1434,95 @@ fn publish_links(
     workspace::safe_path(destination)?;
     let destination = std::path::absolute(destination).map_err(|e| e.to_string())?;
     let manifest_path = find_manifest(&destination)?.ok_or("destination has no subject manifest")?;
-    let (mut doc, original) = manifest::load(&manifest_path)?;
+    let (doc, original) = manifest::load(&manifest_path)?;
     let code = doc
         .get("code")
         .and_then(Item::as_str)
         .ok_or("manifest has no code")?
         .to_owned();
-    let extra = format!("extra:{code}");
-    let historical = doc.clone();
-    let mut reserved = reserved_ids(&doc);
-    let section = Section {
-        source: Source {
-            id: extra.clone(),
-            url: String::new(),
-        },
-        title: EXTRA_SECTION.into(),
-        summary_html: String::new(),
-        capture_dir: None,
-        activities: vec![],
+    let places = placements(&manifest_path, &doc)?;
+    let links = artifact_links(&destination, &doc, None);
+    let picked_before = artifact_links(&destination, &doc, Some("extra:"));
+    // Files the course import already stored are not duplicated as page files.
+    let foreign: BTreeSet<String> = links
+        .keys()
+        .filter(|k| !picked_before.contains_key(*k))
+        .cloned()
+        .collect();
+    let mut w = LinkWriter {
+        reserved: reserved_ids(&doc),
+        historical: doc.clone(),
+        doc,
+        extra: format!("extra:{code}"),
+        extra_section: None,
+        destination,
+        links,
+        diagnostics: vec![],
+        local_change: false,
+        imported: 0,
+        failures: 0,
     };
-    let sid = store::upsert_section(&mut doc, &section, EXTRA_SECTION)?;
-    let section_path = manifest::entries(&doc, "sections")?
+    let picked: BTreeSet<String> = fetched
         .iter()
-        .find(|t| store::get(t, "id") == Some(&sid))
-        .and_then(|t| store::get(t, "path"))
-        .ok_or("additional sources section has no path")?
-        .to_owned();
-    workspace::ensure_dir(&discovery::relative_file(&destination, &section_path)?)?;
-    let mut links = artifact_links(&destination, &doc, None);
-    let mut diagnostics = vec![];
-    let mut local_change = false;
-    let (mut imported, mut failures) = (0, 0);
+        .map(|(u, _)| moodle::url_key(u.as_str()))
+        .collect();
     let mut pages = vec![];
     sink.event(phase_event("publish"));
     for (url, fetched) in fetched {
+        let (folder, sid) = w.place(places.get(&moodle::url_key(url.as_str())))?;
         match fetched {
-            Fetched::Page(page) => pages.push(page),
-            Fetched::File(staged) => {
-                let source = Source {
-                    id: format!("{extra}::file:{url}"),
-                    url: url.to_string(),
-                };
-                let bytes = match store::read_regular(staged.path(), Some(staged.max_bytes())) {
-                    Ok(b) if b.len() as u64 == staged.bytes() => b,
-                    Ok(_) | Err(_) => {
-                        failures += 1;
-                        diagnostics.push(diagnostic(
-                            &source.id,
-                            "material-read-failed",
-                            format!("{url}: staged file unreadable"),
-                        ));
-                        continue;
-                    }
-                };
-                let named = Url::parse(staged.final_url()).unwrap_or_else(|_| url.clone());
-                let label = md::file_name(named.as_str()).unwrap_or_else(|| "file".into());
-                let work = store::upsert_work(&mut doc, &source, &sid, &label, "file", None)?;
-                let mut input = store::ArtifactInput {
-                    id: artifact_id(&doc, &extra, url.as_str(), &mut reserved),
-                    owner_source_id: extra.clone(),
-                    work_item_id: Some(work.clone()),
-                    source_url: url.to_string(),
-                    source_urls: vec![],
-                    preferred_path: format!("{section_path}/{}", link_path(&named, false)),
-                    upstream: bytes.clone(),
-                    rendered: bytes,
-                    reuse_local: Some(staged.path().to_owned()),
-                };
-                let result = publish_artifact(&destination, &historical, &mut doc, &mut input, false)?;
-                local_change |= store::publishes_local_change(result.outcome);
-                if result.outcome == store::PublicationOutcome::Failed {
-                    failures += 1;
-                }
-                diagnostics.extend(result.diagnostics);
-                if let Some(path) = result.path {
-                    set_work_path(&mut doc, Some(&work), Some(&path));
-                    links.insert(moodle::url_key(url.as_str()), path);
-                    imported += 1;
-                }
-            }
-            Fetched::Failed(e) => {
-                failures += 1;
-                let page = is_page(url);
-                let (source_id, owner) = if page {
-                    let id = format!("{extra}::page:{url}");
-                    (id.clone(), id)
-                } else {
-                    (format!("{extra}::file:{url}"), extra.clone())
-                };
-                let code = if matches!(e.code, "login-page" | "login-required") {
-                    "login-required"
-                } else {
-                    "download-failed"
-                };
-                diagnostics.push(diagnostic(&source_id, code, format!("{url}: {e}")));
-                let label = md::file_name(url.as_str()).unwrap_or_else(|| url.to_string());
-                let source = Source {
-                    id: source_id,
-                    url: url.to_string(),
-                };
-                let kind = if page { "note" } else { "file" };
-                let work = store::upsert_work(&mut doc, &source, &sid, &label, kind, None)?;
-                // A copy from an earlier successful fetch stays the current version.
-                if local_path(&destination, &doc, &owner, url.as_str()).is_none() {
-                    let input = store::ArtifactInput {
-                        id: artifact_id(&doc, &owner, url.as_str(), &mut reserved),
-                        owner_source_id: owner,
-                        work_item_id: Some(work),
-                        source_url: url.to_string(),
-                        source_urls: vec![],
-                        preferred_path: format!("{section_path}/{}", link_path(url, page)),
-                        upstream: vec![],
-                        rendered: vec![],
-                        reuse_local: None,
-                    };
-                    store::record_failure(&mut doc, &input, "failed", &e.to_string())?;
-                }
-            }
+            Fetched::Page(page, files) => pages.push((page, files, folder, sid)),
+            Fetched::File(staged) => w.file(url, staged, &sid, &folder, None)?,
+            Fetched::Failed(e) => w.failed(url, e, &sid, &folder)?,
         }
     }
+    // A picked page becomes `<Title>/index.md` with its files beside it, like a Moodle activity.
     let mut taken = BTreeSet::new();
     let mut notes = vec![];
-    for page in pages {
-        let owner = format!("{extra}::page:{}", page.url);
+    for (page, files, folder, sid) in pages {
+        let owner = format!("{}::page:{}", w.extra, page.url);
         let source = Source {
             id: owner.clone(),
             url: page.url.clone(),
         };
-        let work = store::upsert_work(&mut doc, &source, &sid, &page.title, "note", None)?;
-        let id = artifact_id(&doc, &owner, &page.url, &mut reserved);
-        let url = Url::parse(&page.url).map_err(|e| e.to_string())?;
-        let preferred = format!("{section_path}/{}", link_path(&url, true));
-        let predicted = match local_path(&destination, &doc, &owner, &page.url) {
+        let work = w.work(&source, &sid, &page.title, "note", &folder, None)?;
+        let id = artifact_id(&w.doc, &owner, &page.url, &mut w.reserved);
+        let predicted = match local_path(&w.destination, &w.doc, &owner, &page.url) {
             Some(path) => path,
-            None => store::select_artifact_path(&destination, &doc, &id, &preferred, false, &taken)?,
+            None => {
+                let dir = unique_dir(&w.destination, &join(&folder, &name(&page.title, "page")), &taken)?;
+                taken.insert(dir.clone());
+                format!("{dir}/index.md")
+            }
         };
-        taken.insert(predicted.clone());
-        links.insert(moodle::url_key(&page.url), predicted.clone());
-        links.insert(moodle::url_key(&page.base), predicted.clone());
-        notes.push((page, owner, work, id, predicted));
+        w.links.insert(moodle::url_key(&page.url), predicted.clone());
+        w.links.insert(moodle::url_key(&page.base), predicted.clone());
+        notes.push((page, files, sid, owner, work, id, predicted));
     }
-    for (page, owner, work, id, predicted) in notes {
+    for (page, files, sid, _, _, _, predicted) in &notes {
+        let dir = predicted.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
+        for (url, result) in files.iter() {
+            let key = moodle::url_key(url.as_str());
+            if picked.contains(&key) || foreign.contains(&key) {
+                continue;
+            }
+            match result {
+                Ok(staged) => w.file(url, staged, sid, &dir, Some(&page.url))?,
+                Err(e) => {
+                    let login = matches!(e.code, "login-page" | "login-required");
+                    if !login {
+                        w.failures += 1;
+                    }
+                    w.diagnostics.push(diagnostic(
+                        &format!("{}::file:{url}", w.extra),
+                        if login { "login-required" } else { "download-failed" },
+                        format!("{url}: {e}"),
+                    ));
+                }
+            }
+        }
+    }
+    for (page, _, _, owner, work, id, predicted) in notes {
         let mut input = store::ArtifactInput {
             id,
             owner_source_id: owner,
@@ -1305,28 +1530,28 @@ fn publish_links(
             source_url: page.url.clone(),
             source_urls: vec![],
             upstream: render_page(page, &predicted, &LinkMap::new())?,
-            rendered: render_page(page, &predicted, &links)?,
+            rendered: render_page(page, &predicted, &w.links)?,
             preferred_path: predicted,
             reuse_local: None,
         };
-        let result = publish_artifact(&destination, &historical, &mut doc, &mut input, true)?;
-        local_change |= store::publishes_local_change(result.outcome);
+        let result = publish_artifact(&w.destination, &w.historical, &mut w.doc, &mut input, true)?;
+        w.local_change |= store::publishes_local_change(result.outcome);
         if result.outcome == store::PublicationOutcome::Failed {
-            failures += 1;
+            w.failures += 1;
         }
-        diagnostics.extend(result.diagnostics);
+        w.diagnostics.extend(result.diagnostics);
         if let Some(path) = result.path {
-            set_work_path(&mut doc, Some(&work), Some(&path));
-            imported += 1;
+            set_work_path(&mut w.doc, Some(&work), Some(&path));
+            w.imported += 1;
         }
     }
     let work_items = write_subject(
-        &destination,
+        &w.destination,
         &manifest_path,
-        &historical,
-        &mut doc,
+        &w.historical,
+        &mut w.doc,
         Some(original),
-        local_change,
+        w.local_change,
     )?;
     sink.event(count_event("publish", work_items, Some(work_items)));
     Ok(LinkPublication {
@@ -1334,11 +1559,11 @@ fn publish_links(
             manifest: manifest_path,
             root_note: None,
             work_items,
-            diagnostics,
+            diagnostics: w.diagnostics,
             organisation: vec![],
         },
-        imported,
-        failures,
+        imported: w.imported,
+        failures: w.failures,
     })
 }
 
@@ -1402,18 +1627,11 @@ fn recorded_extras(destination: &Path) -> Result<Vec<Url>, String> {
         return Ok(vec![]);
     };
     let (doc, _) = manifest::load(&path)?;
-    let Some(sid) = manifest::entries(&doc, "sections")?
-        .iter()
-        .find(|t| store::get(t, "source_id").is_some_and(|s| s.starts_with("extra:")))
-        .and_then(|t| store::get(t, "id"))
-        .map(str::to_owned)
-    else {
-        return Ok(vec![]);
-    };
+    // Page files (`extra_parent`) are refreshed through their page.
     Ok(manifest::entries(&doc, "items")?
         .iter()
-        .filter(|t| store::get(t, "section") == Some(sid.as_str()))
         .filter(|t| store::get(t, "source_id").is_some_and(|s| s.starts_with("extra:")))
+        .filter(|t| t.get("extra_parent").is_none())
         .filter_map(|t| Url::parse(store::get(t, "source_url")?).ok())
         .collect())
 }
@@ -1538,7 +1756,8 @@ mod tests {
     fn deeper(variant: &str) -> String {
         format!(
             "<html><head><title>Course site</title></head><body>\
-             <div id='content'><h2>Deeper</h2><p>{variant}</p></div></body></html>"
+             <div id='content'><h2>Deeper</h2><p>{variant} \
+             <a href='../files/extra.pdf'>Extra</a></p></div></body></html>"
         )
     }
 
@@ -1556,11 +1775,28 @@ mod tests {
     }
 
     #[test]
-    fn should_name_picked_links_by_host_path_and_query() {
-        let page = Url::parse("https://moodle.vut.cz/mod/page/view.php?id=12").unwrap();
-        assert_eq!(link_path(&page, true), "moodle.vut.cz/mod/page/view-id=12.md");
-        let file = Url::parse("https://www.fit.vut.cz/a/b.pdf").unwrap();
-        assert_eq!(link_path(&file, false), "www.fit.vut.cz/a/b.pdf");
+    fn should_follow_a_moodle_url_activity_to_its_external_page() {
+        let public = Server::new(
+            (0..2)
+                .map(|_| reply(200, HTML, b"<html><head><title>External</title></head><body><main><p>hi</p></main></body></html>", true))
+                .collect(),
+        );
+        let target = public.url("/ext/page.html");
+        let moodle_server = Server::new(vec![reply(303, &format!("Location: {target}\r\n"), b"", true)]);
+        let session = session(&moodle_server, Some(&public));
+        let picked = moodle_server.url("/mod/url/view.php?id=5");
+        let mut stage = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let fetched = runtime()
+            .block_on(fetch_link(&session, &picked, &mut stage, &Limits::new(1, 1).unwrap()))
+            .unwrap();
+        let Fetched::Page(page, files) = fetched else {
+            panic!("expected the external page");
+        };
+        assert_eq!(page.url, picked.as_str());
+        assert_eq!(page.base, target.as_str());
+        assert_eq!(page.title, "External");
+        assert!(files.is_empty());
+        stage.cleanup().unwrap();
     }
 
     fn pick(
@@ -1589,12 +1825,15 @@ mod tests {
     fn should_list_import_and_refresh_picked_links() {
         let server = Server::with_factory(|addr| {
             let mut replies = site(addr, "first", b"%PDF-1.4\nx");
+            let pdf = |body: &'static [u8]| reply(200, "Content-Type: application/pdf\r\n", body, true);
             replies.push(reply(200, HTML, deeper("one").as_bytes(), true));
-            replies.push(reply(200, "Content-Type: application/pdf\r\n", b"%PDF-1.4\nnotes", true));
+            replies.push(pdf(b"%PDF-1.4\nextra"));
+            replies.push(pdf(b"%PDF-1.4\nnotes"));
             replies.extend(site(addr, "first", b"%PDF-1.4\nx"));
-            // Refresh fetches recorded links in manifest order: file item, then page.
-            replies.push(reply(200, "Content-Type: application/pdf\r\n", b"%PDF-1.4\nnotes", true));
+            // Refresh fetches picked links in manifest order (file, then page); page files follow their page.
+            replies.push(pdf(b"%PDF-1.4\nnotes"));
             replies.push(reply(200, HTML, deeper("two").as_bytes(), true));
+            replies.push(pdf(b"%PDF-1.4\nextra"));
             replies
         });
         let out = OwnedStage::new(&std::env::temp_dir()).unwrap();
@@ -1617,29 +1856,36 @@ mod tests {
 
         pick(&server, &subject, &[deeper_url.clone(), notes_url.clone()]);
         let (doc, _) = manifest::load(&first.manifest).unwrap();
-        let section = manifest::entries(&doc, "sections")
-            .unwrap()
-            .iter()
-            .find(|t| store::get(t, "id") == Some("extra-section-1"))
-            .unwrap()
-            .clone();
-        assert_eq!(store::get(&section, "title"), Some("Additional sources"));
+        // Picked links sit next to the note that links them, in that note's section.
+        assert!(
+            !manifest::entries(&doc, "sections")
+                .unwrap()
+                .iter()
+                .any(|t| store::get(t, "title") == Some("Additional sources"))
+        );
         let extras: Vec<_> = manifest::entries(&doc, "items")
             .unwrap()
             .iter()
-            .filter(|t| store::get(t, "section") == Some("extra-section-1"))
-            .map(|t| (store::get(t, "id").unwrap().to_owned(), store::get(t, "path").unwrap().to_owned()))
+            .filter(|t| store::get(t, "id").is_some_and(|id| id.starts_with("extra-")))
+            .map(|t| {
+                (
+                    store::get(t, "id").unwrap().to_owned(),
+                    store::get(t, "section").unwrap().to_owned(),
+                    store::get(t, "path").unwrap().to_owned(),
+                )
+            })
             .collect();
+        let row = |id: &str, path: &str| (id.to_owned(), "web-section-1".to_owned(), path.to_owned());
         assert_eq!(
             extras,
             [
-                ("extra-file-1".to_owned(), "Additional sources/127.0.0.1/elsewhere/notes.pdf".to_owned()),
-                ("extra-page-1".to_owned(), "Additional sources/127.0.0.1/study/course/IAL/public/deeper.md".to_owned()),
+                row("extra-file-1", "web/Course site/public/notes.pdf"),
+                row("extra-page-1", "web/Course site/public/Deeper/index.md"),
+                row("extra-file-2", "web/Course site/public/Deeper/extra.pdf"),
             ]
         );
-        assert!(
-            fs::read_to_string(subject.join(&extras[1].1)).unwrap().contains("one")
-        );
+        let deeper_note = fs::read_to_string(subject.join(&extras[1].2)).unwrap();
+        assert!(deeper_note.contains("one") && deeper_note.contains("](extra.pdf)"), "{deeper_note}");
         let after = unresolved_links(&first.manifest).unwrap();
         assert!(after.iter().flat_map(|n| &n.links).all(|l| l.url != deeper_url.as_str() && l.url != notes_url.as_str()));
 
@@ -1662,7 +1908,7 @@ mod tests {
         );
         let other_path = item_path("web-page-2");
         let other_note = fs::read_to_string(subject.join(other_path)).unwrap();
-        assert!(other_note.contains("elsewhere/notes.pdf)"), "{other_note}");
+        assert!(other_note.contains("](notes.pdf)"), "{other_note}");
         assert!(!other_note.contains(notes_url.as_str()), "{other_note}");
     }
 

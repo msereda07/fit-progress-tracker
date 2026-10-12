@@ -599,7 +599,39 @@ impl MoodleSession {
     pub fn is_moodle(&self, url: &Url) -> bool {
         self.moodle_url(url)
     }
-    /// A page outside Moodle, fetched without cookies; redirects must stay on its origin.
+    /// Where a Moodle link leads off Moodle: its redirect target, or the link Moodle shows
+    /// for a URL activity it does not redirect. `None` when it stays on Moodle.
+    pub async fn moodle_target(&self, url: &Url) -> Result<Option<Url>, LiveError> {
+        let deadline = Instant::now() + self.deadlines.total;
+        let (mut response, final_url) = self.fetch(url, true, false, deadline).await?;
+        if !self.moodle_url(&final_url) {
+            return Ok(Some(final_url));
+        }
+        if !response.status().is_success()
+            || !matches!(mime(&response).as_str(), "text/html" | "application/xhtml+xml")
+        {
+            return Ok(None);
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = self.chunk(&mut response, deadline).await? {
+            if bytes.len() as u64 + chunk.len() as u64 > PAGE_BYTES {
+                return Err(LiveError::new("page", "page-limit"));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        let html = String::from_utf8_lossy(&bytes);
+        if login_html(&html) {
+            return Err(LiveError::new("session", "login-or-error-page"));
+        }
+        let doc = Html::parse_document(&html);
+        Ok(doc
+            .select(&moodle::selector(".urlworkaround a[href]"))
+            .filter_map(|a| moodle::clean_url(final_url.as_str(), a.value().attr("href")?))
+            .filter_map(|u| Url::parse(&u).ok())
+            .find(|u| !self.moodle_url(u)))
+    }
+    /// A page outside Moodle, fetched without cookies. Redirects may change origin
+    /// (http→https, www); crawls enforce their own scope on the final URL.
     pub async fn public_page(&self, url: &Url) -> Result<VerifiedPage, LiveError> {
         if self.moodle_url(url) {
             return Err(LiveError::new("http", "moodle-origin"));
@@ -612,9 +644,6 @@ impl MoodleSession {
                     "login-page" => LiveError::new("page", "login-required"),
                     _ => e,
                 })?;
-        if final_url.origin() != url.origin() {
-            return Err(LiveError::new("http", "foreign-page-origin"));
-        }
         if matches!(response.status().as_u16(), 401 | 403) {
             return Err(LiveError::new("page", "denied"));
         }

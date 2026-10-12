@@ -64,9 +64,10 @@ same-site pages up to --depth, saves them as Markdown under web/ and downloads
 linked course files; off-site links and files behind a login stay links. It
 adds to an existing subject manifest (Moodle-imported or not) or creates one
 with --code. Re-running it refreshes without overwriting local edits or progress.
-import-links fetches picked links (a page becomes one note, a file is downloaded)
-into the subject's "Additional sources" section; later import-moodle and import-web
-runs of that subject re-fetch them. With --json --session-stdin, Moodle links use
+import-links fetches picked links into the folder and section of the note that
+links them: a page becomes <Title>/index.md with its same-site files beside it, a
+file is downloaded there. Links from the course root note go to "Additional
+sources". Later import-moodle and import-web runs re-fetch them. With --json --session-stdin, Moodle links use
 the piped Moodle session; other links are always fetched anonymously."#;
 
 fn shell_words(line: &str) -> Result<Vec<String>, String> {

@@ -1339,7 +1339,12 @@ pub fn validate_metadata(subject: &Path, doc: &DocumentMut) -> Result<(), String
         .filter_map(|t| get(t, "source_id"))
         .filter(|s| s.starts_with("web:") || s.starts_with("extra:"))
         .collect();
-    if course.is_none() && web.is_empty() {
+    // Picked links are owned by `extra:<CODE>` even when they sit in a course section.
+    let picked = doc
+        .get("code")
+        .and_then(Item::as_str)
+        .map(|c| format!("extra:{c}"));
+    if course.is_none() && web.is_empty() && picked.is_none() {
         return Err("artifacts require an imported course or web source identity".into());
     }
     let mut ids = BTreeSet::new();
@@ -1360,7 +1365,10 @@ pub fn validate_metadata(subject: &Path, doc: &DocumentMut) -> Result<(), String
             course.is_some_and(|c| owner == c || owner.starts_with(&format!("{c}:cm:")));
         let web_owned = web
             .iter()
-            .any(|w| owner == *w || owner.starts_with(&format!("{w}::")));
+            .any(|w| owner == *w || owner.starts_with(&format!("{w}::")))
+            || picked
+                .as_deref()
+                .is_some_and(|p| owner == p || owner.starts_with(&format!("{p}::")));
         if !moodle_owned && !web_owned {
             return Err("foreign artifact owner".into());
         }
