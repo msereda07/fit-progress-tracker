@@ -252,6 +252,17 @@ pub(crate) fn import_with(
             "Moodle session expired during the import; reconnect, then import again",
         );
     }
+    if let Err(e) = super::web::refresh_extras(
+        runtime,
+        session,
+        destination,
+        limits,
+        stage,
+        sink,
+        !collection.access_expired,
+    ) {
+        sink.warning("extra-refresh-failed", &format!("additional sources: {e}"));
+    }
     live::finish_collection(&collection, destination, sink)
 }
 

@@ -596,6 +596,48 @@ impl MoodleSession {
             html,
         })
     }
+    pub fn is_moodle(&self, url: &Url) -> bool {
+        self.moodle_url(url)
+    }
+    /// A page outside Moodle, fetched without cookies; redirects must stay on its origin.
+    pub async fn public_page(&self, url: &Url) -> Result<VerifiedPage, LiveError> {
+        if self.moodle_url(url) {
+            return Err(LiveError::new("http", "moodle-origin"));
+        }
+        let deadline = Instant::now() + self.deadlines.total;
+        let (mut response, final_url) =
+            self.fetch(url, false, false, deadline)
+                .await
+                .map_err(|e| match e.code {
+                    "login-page" => LiveError::new("page", "login-required"),
+                    _ => e,
+                })?;
+        if final_url.origin() != url.origin() {
+            return Err(LiveError::new("http", "foreign-page-origin"));
+        }
+        if matches!(response.status().as_u16(), 401 | 403) {
+            return Err(LiveError::new("page", "denied"));
+        }
+        if !response.status().is_success() {
+            return Err(LiveError::new("page", "http-status"));
+        }
+        let mime = mime(&response);
+        if mime != "text/html" && mime != "application/xhtml+xml" {
+            return Err(LiveError::new("page", "expected-html"));
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = self.chunk(&mut response, deadline).await? {
+            if bytes.len() as u64 + chunk.len() as u64 > PAGE_BYTES {
+                return Err(LiveError::new("page", "page-limit"));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        let html = String::from_utf8(bytes).map_err(|_| LiveError::new("page", "invalid-utf8"))?;
+        Ok(VerifiedPage {
+            source_url: final_url.into(),
+            html,
+        })
+    }
     pub async fn download(
         &self,
         file: &FileReference,

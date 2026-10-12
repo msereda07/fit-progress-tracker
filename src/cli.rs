@@ -12,6 +12,10 @@ const HELP: &str = r#"Commands:
   import-moodle --html PATH --destination SUBJECT_DIR [--code CODE]
   import-moodle --url HTTPS_COURSE_URL --destination SUBJECT_DIR [--browser PATH] [--depth N] [--max-file-mib N] [--code CODE]
   import-moodle --live select [--semester YEAR/TERM] [--browser PATH] [--depth N] [--max-file-mib N] [--code CODE]
+  import-web --url PUBLIC_COURSE_URL --destination SUBJECT_DIR [--code CODE] [--title TITLE] [--depth N] [--max-file-mib N]
+  import-web --destination SUBJECT_DIR [--depth N] [--max-file-mib N]  (refresh recorded web sources)
+  links --semester YEAR/TERM --subject CODE  (links in imported notes not yet stored locally)
+  import-links --semester YEAR/TERM --subject CODE --urls "URL URL..." [--max-file-mib N]
   --json --session-stdin session-check [--url HTTPS_COURSE_URL] [--file MOODLE_FILE_URL]
   --json --session-stdin moodle-courses [--semester YEAR/TERM]
   --json --session-stdin check-moodle --url HTTPS_COURSE_URL [--destination SUBJECT_DIR] [--code CODE] [--depth N]
@@ -54,7 +58,16 @@ close that window to cancel. Depth defaults to 1; file limit defaults to 512 MiB
 Failed or incomplete live imports retain usable output and return non-success.
 Explicit destinations bypass semester preferences and can use any folder name.
 --live select chooses one Moodle course into the active local semester without
-changing preferences. Standard study commands still discover CODE-title folders."#;
+changing preferences. Standard study commands still discover CODE-title folders.
+import-web fetches public (non-Moodle) course pages without logging in. It crawls
+same-site pages up to --depth, saves them as Markdown under web/ and downloads
+linked course files; off-site links and files behind a login stay links. It
+adds to an existing subject manifest (Moodle-imported or not) or creates one
+with --code. Re-running it refreshes without overwriting local edits or progress.
+import-links fetches picked links (a page becomes one note, a file is downloaded)
+into the subject's "Additional sources" section; later import-moodle and import-web
+runs of that subject re-fetch them. With --json --session-stdin, Moodle links use
+the piped Moodle session; other links are always fetched anonymously."#;
 
 fn shell_words(line: &str) -> Result<Vec<String>, String> {
     let mut words = Vec::new();
@@ -386,7 +399,9 @@ fn error_code(message: &str) -> &'static str {
         "cancelled"
     } else if message.contains("changed since read; retry") {
         "conflict"
-    } else if message.contains("partial live import retained") {
+    } else if message.contains("partial live import retained")
+        || message.contains("partial web import retained")
+    {
         "partial"
     } else if [
         "session: expired",
@@ -622,11 +637,17 @@ pub fn run(args: impl IntoIterator<Item = String>) -> ExitCode {
         if session_stdin
             && !matches!(
                 args.first().map(String::as_str),
-                Some("session-check" | "moodle-courses" | "check-moodle" | "import-moodle")
+                Some(
+                    "session-check"
+                        | "moodle-courses"
+                        | "check-moodle"
+                        | "import-moodle"
+                        | "import-links"
+                )
             )
         {
             return Err(
-                "--session-stdin supports only session-check, moodle-courses, check-moodle and import-moodle --url"
+                "--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url and import-links"
                     .to_owned(),
             );
         }
@@ -773,7 +794,7 @@ fn dispatch(
     let options = flags(&resolved[1..])?;
     if (!matches!(
         command,
-        "list-semesters" | "import-moodle" | "session-check" | "check-moodle"
+        "list-semesters" | "import-moodle" | "import-web" | "session-check" | "check-moodle"
     ) || (command == "import-moodle" && options.get("--live") == Some(&"select")))
         && !options.contains_key("--semester")
     {
@@ -851,6 +872,92 @@ fn execute(
                 out,
             )?;
             report_import(out, &report, "live")?;
+        }
+        "import-web" => {
+            allowed(
+                options,
+                &[
+                    "--url",
+                    "--destination",
+                    "--code",
+                    "--title",
+                    "--depth",
+                    "--max-file-mib",
+                ],
+            )?;
+            let limits = live_limits(options)?;
+            let destination = Path::new(
+                options
+                    .get("--destination")
+                    .ok_or("missing --destination")?,
+            );
+            let urls: Vec<&str> = options.get("--url").copied().into_iter().collect();
+            let report = crate::import::web::run(
+                &urls,
+                destination,
+                options.get("--code").copied(),
+                options.get("--title").copied(),
+                &limits,
+                out,
+            )?;
+            report_import(out, &report, "web")?;
+        }
+        "links" => {
+            allowed(options, &["--semester", "--subject"])?;
+            let path = selected_manifest(root, options)?;
+            let notes = crate::import::web::unresolved_links(&path)?;
+            for note in &notes {
+                out.line(format!("{} ({})", note.title, note.path));
+                for link in &note.links {
+                    let status = link.status.as_deref().map(|s| format!(", {s}")).unwrap_or_default();
+                    out.line(format!("  [{}{status}] {} {}", link.kind, link.label, link.url));
+                }
+            }
+            out.result = json!({
+                "manifest": abs(&path)?,
+                "notes": notes.iter().map(|n| json!({
+                    "path": n.path,
+                    "title": n.title,
+                    "links": n.links.iter().map(|l| json!({
+                        "url": l.url,
+                        "label": l.label,
+                        "kind": l.kind,
+                        "origin": l.origin,
+                        "status": l.status,
+                        "diagnostic": l.diagnostic,
+                    })).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+            });
+        }
+        "import-links" => {
+            allowed(options, &["--semester", "--subject", "--urls", "--max-file-mib"])?;
+            let path = selected_manifest(root, options)?;
+            let urls: Vec<&str> = options
+                .get("--urls")
+                .ok_or("missing --urls")?
+                .split_whitespace()
+                .collect();
+            let limits = live_limits(options)?;
+            let jar = if out.session_stdin {
+                let payload = out.session_payload(command)?;
+                let mut roots = vec![reqwest::Url::parse("https://moodle.vut.cz/").unwrap()];
+                roots.extend(
+                    urls.iter()
+                        .filter_map(|u| reqwest::Url::parse(u).ok())
+                        .filter(|u| u.host_str() == Some("moodle.vut.cz")),
+                );
+                Some(payload.jar(&roots)?)
+            } else {
+                None
+            };
+            let report = crate::import::web::import_links(
+                &urls,
+                path.parent().ok_or("manifest has no parent")?,
+                jar,
+                &limits,
+                out,
+            )?;
+            report_import(out, &report, "links")?;
         }
         "session-check" => {
             allowed(options, &["--url", "--file"])?;

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 use toml_edit::{DocumentMut, Item, Table};
 
-fn name(title: &str, fallback: &str) -> String {
+pub(crate) fn name(title: &str, fallback: &str) -> String {
     let mut out = String::new();
     for ch in title.chars() {
         if ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
@@ -54,7 +54,7 @@ fn artifact_id(
     reserved.insert(id.clone());
     id
 }
-fn set_work_path(doc: &mut DocumentMut, id: Option<&str>, path: Option<&str>) {
+pub(crate) fn set_work_path(doc: &mut DocumentMut, id: Option<&str>, path: Option<&str>) {
     if let Some(id) = id {
         if let Some(t) = doc["items"]
             .as_array_of_tables_mut()
@@ -353,7 +353,8 @@ fn publish_course_with_sink(
     let mut binary_inputs = vec![];
     let mut unavailable = Vec::new();
     let mut notes = BTreeMap::new();
-    let mut retained_links = LinkMap::new();
+    // Links the user imported separately ("Import more") resolve to their local copies.
+    let mut retained_links = super::web::artifact_links(&destination, &doc, Some("extra:"));
     for a in course.sections.iter().flat_map(|s| &s.activities) {
         if a.detail_html.is_none() && a.kind != ActivityKind::Resource {
             if let Some(path) = store::artifact_for_url(&doc, &a.source.id, &a.source.url)

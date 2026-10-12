@@ -7,6 +7,7 @@ pub mod refresh;
 pub mod saved;
 pub mod session;
 pub mod sink;
+pub mod web;
 pub use saved::import_saved;
 
 use std::collections::BTreeMap;

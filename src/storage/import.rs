@@ -64,16 +64,31 @@ pub fn upsert_section(
         set(t, "source_url", &section.source.url);
         return Ok(manifest::field(t, "id")?.into());
     }
-    let mut id = format!(
-        "moodle-section-{}",
-        section.source.id.rsplit(':').next().unwrap_or("section")
-    );
+    let extra = section.source.id.starts_with("extra:");
+    let web = extra || section.source.id.starts_with("web:");
+    let mut id = if web {
+        let prefix = if extra { "extra-section" } else { "web-section" };
+        (1..)
+            .map(|n| format!("{prefix}-{n}"))
+            .find(|id| !entries.iter().any(|t| get(t, "id") == Some(id)))
+            .unwrap()
+    } else {
+        format!(
+            "moodle-section-{}",
+            section.source.id.rsplit(':').next().unwrap_or("section")
+        )
+    };
     while entries.iter().any(|t| get(t, "id") == Some(&id)) {
         id.push_str("-2");
     }
     let mut path = preferred_path.to_owned();
     if entries.iter().any(|t| get(t, "path") == Some(&path)) {
-        path = format!("{path}-{}", section.source.id.rsplit(':').next().unwrap());
+        let suffix = if web {
+            id.as_str()
+        } else {
+            section.source.id.rsplit(':').next().unwrap()
+        };
+        path = format!("{path}-{suffix}");
     }
     let mut t = Table::new();
     for (k, v) in [
@@ -142,7 +157,18 @@ pub fn upsert_work(
         }
         return Ok(manifest::field(t, "id")?.into());
     }
-    let id = if source.id.contains(":file:") {
+    let id = if source.id.starts_with("web:") || source.id.starts_with("extra:") {
+        let prefix = match (source.id.starts_with("extra:"), source.id.contains("::file:")) {
+            (true, true) => "extra-file",
+            (true, false) => "extra-page",
+            (false, true) => "web-file",
+            (false, false) => "web-page",
+        };
+        (1..)
+            .map(|n| format!("{prefix}-{n}"))
+            .find(|id| !entries.iter().any(|t| get(t, "id") == Some(id)))
+            .unwrap()
+    } else if source.id.contains(":file:") {
         (1..)
             .map(|n| format!("moodle-file-{n}"))
             .find(|id| !entries.iter().any(|t| get(t, "id") == Some(id)))
@@ -1305,8 +1331,17 @@ pub fn validate_metadata(subject: &Path, doc: &DocumentMut) -> Result<(), String
     let course = doc
         .get("moodle")
         .and_then(|t| t.get("source_id"))
-        .and_then(Item::as_str)
-        .ok_or("artifacts require Moodle course identity")?;
+        .and_then(Item::as_str);
+    // Public web sources and user-picked links own their artifacts through their
+    // `web:` / `extra:` section identity.
+    let web: Vec<&str> = manifest::entries(doc, "sections")?
+        .iter()
+        .filter_map(|t| get(t, "source_id"))
+        .filter(|s| s.starts_with("web:") || s.starts_with("extra:"))
+        .collect();
+    if course.is_none() && web.is_empty() {
+        return Err("artifacts require an imported course or web source identity".into());
+    }
     let mut ids = BTreeSet::new();
     let mut urls = BTreeMap::new();
     for t in arts
@@ -1321,7 +1356,12 @@ pub fn validate_metadata(subject: &Path, doc: &DocumentMut) -> Result<(), String
             return Err("invalid or duplicate artifact ID".into());
         }
         let owner = manifest::field(t, "owner_source_id")?;
-        if owner != course && !owner.starts_with(&format!("{course}:cm:")) {
+        let moodle_owned =
+            course.is_some_and(|c| owner == c || owner.starts_with(&format!("{c}:cm:")));
+        let web_owned = web
+            .iter()
+            .any(|w| owner == *w || owner.starts_with(&format!("{w}::")));
+        if !moodle_owned && !web_owned {
             return Err("foreign artifact owner".into());
         }
         let url = manifest::field(t, "source_url")?;

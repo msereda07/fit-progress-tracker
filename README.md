@@ -110,6 +110,13 @@ fit-progress-tracker --root "/absolute/path/to/My Vault" import-moodle \
 fit-progress-tracker --root "/absolute/path/to/My Vault" import-moodle \
   --live select --semester 2026-2027/winter
 
+# Add a public (non-Moodle) course site to the subject; re-run without --url to refresh.
+fit-progress-tracker import-web \
+  --url https://www.fit.vut.cz/study/course/IFJ/public/materials/ \
+  --destination "/absolute/path/to/My Vault/2026-2027/winter/IFJ-Compilers" --code IFJ --depth 1
+fit-progress-tracker import-web \
+  --destination "/absolute/path/to/My Vault/2026-2027/winter/IFJ-Compilers"
+
 # Read subjects as JSON for integrations.
 fit-progress-tracker --root "/absolute/path/to/My Vault" --json list-subjects \
   --semester 2026-2027/winter
@@ -119,6 +126,11 @@ Live CLI import requires Chrome or a compatible Chromium browser.
 Use `--browser /path/to/browser` to select the executable.
 The Obsidian plugin uses its embedded sign-in window instead.
 Explicit `--destination` paths are independent of `--root`. Use an absolute path to import into your vault.
+
+`import-web` fetches public pages anonymously. It crawls same-site pages up to `--depth`, writes them as Markdown under `web/`, and downloads linked course files.
+Off-site links and files behind the FIT login (such as `/private/` lecture PDFs) stay as links.
+It adds to an existing subject manifest, or creates one when you pass `--code`.
+Refresh keeps your local note edits, ratings and completion; when the upstream page changes, the new content goes into a versioned copy.
 
 Run `fit-progress-tracker --help` for item, rating, completion, subtask, and folder-adoption commands.
 Run without a command to enter the interactive shell.

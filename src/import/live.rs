@@ -72,7 +72,7 @@ fn diagnostic(source: &str, code: &'static str, message: impl Into<String>) -> D
 }
 /// Awaits `fut` in 200 ms slices so a stop request abandons it (dropping the
 /// future removes its partial file) instead of waiting for the transfer.
-async fn interruptible<T>(
+pub(crate) async fn interruptible<T>(
     sink: &dyn Sink,
     fut: impl Future<Output = Result<T, LiveError>>,
 ) -> Result<T, LiveError> {
@@ -553,10 +553,32 @@ pub fn run_explicit(
                 sink,
             ))
             .map_err(|e| e.to_string())?;
+        refresh_extras(&runtime, &session, destination, limits, &mut stage, sink, &collection);
         finish_collection(&collection, destination, sink)
     })();
     sink.event(phase_event("cleanup"));
     cleanup_result(result, &mut browser, &mut stage)
+}
+fn refresh_extras(
+    runtime: &tokio::runtime::Runtime,
+    session: &MoodleSession,
+    destination: &Path,
+    limits: &Limits,
+    stage: &mut OwnedStage,
+    sink: &mut dyn Sink,
+    collection: &LiveCollection,
+) {
+    if let Err(e) = super::web::refresh_extras(
+        runtime,
+        session,
+        destination,
+        limits,
+        stage,
+        sink,
+        !collection.access_expired,
+    ) {
+        sink.warning("extra-refresh-failed", &format!("additional sources: {e}"));
+    }
 }
 pub(crate) fn cleanup_result(
     result: Result<ImportReport, String>,
@@ -645,6 +667,7 @@ pub(crate) fn run_selection(
                 sink,
             ))
             .map_err(|e| e.to_string())?;
+        refresh_extras(&runtime, &session, &destination, limits, &mut stage, sink, &collection);
         finish_collection(&collection, &destination, sink)
     })();
     sink.event(phase_event("cleanup"));
