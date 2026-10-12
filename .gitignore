@@ -1,5 +1,6 @@
 /target
 /dumps
 *.md*
+!/README.md
 !.planning/phases/*/*-SUMMARY.md
 .env
