@@ -6,7 +6,7 @@ import type { App, Plugin, WorkspaceLeaf } from "obsidian";
 import { BackendError } from "../backend";
 import type { Backend, EventRun } from "../backend";
 import type { AdoptResult, CourseCheckResult, ImportEvent, MoodleCourse, MoodleTerm } from "../contract";
-import { changedCourseUrls, courseRows } from "./course-model";
+import { changedCourseUrls, courseRows, isTermOpen, toggleTerm, type OpenTerms } from "./course-model";
 import type { MoodleConnection } from "../session";
 import {
 	activitySubject,
@@ -111,6 +111,8 @@ export class StartView extends ItemView {
 	private checkChanges = false;
 	private checking = false;
 	private selected = new Set<string>();
+	/** Expanded Moodle terms; null = default (first open). Reset when the course list is dropped for a new semester/login. */
+	private openTerms: OpenTerms = null;
 
 	constructor(leaf: WorkspaceLeaf, deps: StartDeps) {
 		super(leaf);
@@ -491,6 +493,7 @@ export class StartView extends ItemView {
 		this.semester = value;
 		if (value && !this.semesters.includes(value)) this.semesters = semesterOptions(this.semesters, value);
 		this.courses = null;
+		this.openTerms = null;
 		this.checks.clear();
 		this.selected.clear();
 		if (this.deps.moodle.state === "connected") void this.loadCourses();
@@ -610,6 +613,7 @@ export class StartView extends ItemView {
 			.createEl("button", { text: "Disconnect", cls: "fit-start-link fit-start-small" })
 			.addEventListener("click", () => {
 				this.courses = null;
+				this.openTerms = null;
 				this.checks.clear();
 				this.selected.clear();
 				void moodle.disconnect();
@@ -655,8 +659,26 @@ export class StartView extends ItemView {
 		labels.createSpan({ text: "Unfetched changes", cls: "fit-start-course-col is-wide" });
 
 		const groups = courseRows(this.courses, this.lastUpdates, this.checks, this.checkChanges, this.selected, new Date());
-		for (const group of groups) {
-			if (groups.length > 1) card.createDiv({ text: group.title, cls: "fit-start-small fit-start-muted fit-start-term" });
+		const titles = groups.map((g) => g.title);
+		for (const [index, group] of groups.entries()) {
+			if (groups.length > 1) {
+				const open = isTermOpen(this.openTerms, group.title, index);
+				const header = card.createEl("button", {
+					cls: `fit-start-term fit-start-small fit-start-muted${open ? " is-open" : ""}`,
+					attr: { "aria-expanded": String(open) },
+				});
+				setIcon(header.createSpan({ cls: "fit-start-term-chevron" }), open ? "chevron-down" : "chevron-right");
+				header.createSpan({ text: group.title, cls: "fit-start-term-title" });
+				header.createSpan({
+					text: `${group.selectedCount}/${group.selectableCount} selected`,
+					cls: `fit-start-term-count${group.selectedCount > 0 ? " has-selection" : ""}`,
+				});
+				header.addEventListener("click", () => {
+					this.openTerms = toggleTerm(this.openTerms, titles, group.title);
+					this.render();
+				});
+				if (!open) continue;
+			}
 			if (group.rows.length === 0) card.createDiv({ text: "No enrolled courses", cls: "fit-start-muted" });
 			for (const row of group.rows) {
 				const el = card.createEl("label", { cls: `fit-start-course-row${row.selected ? " is-selected" : ""}` });

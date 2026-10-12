@@ -500,6 +500,29 @@
 
 .fit-start-term {
 	margin-top: var(--size-4-2);
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	width: 100%;
+	padding: var(--size-4-1) 0;
+	background: none;
+	border: 0;
+	box-shadow: none;
+	text-align: left;
+	cursor: pointer;
+}
+
+.fit-start-term-chevron {
+	display: inline-flex;
+}
+
+.fit-start-term-title {
+	flex: 1;
+}
+
+.fit-start-term-count.has-selection {
+	color: var(--fit-link);
+	font-weight: var(--font-medium);
 }
 
 .fit-login-modal {
