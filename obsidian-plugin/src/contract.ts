@@ -281,10 +281,36 @@ export interface AdoptResult {
 	added?: { sections: number; items: number };
 }
 
+/** One still-online link of an imported note (`links`). */
+export interface LinkEntry {
+	url: string;
+	label: string;
+	/** "page" becomes a note, "file" is downloaded; guessed from the URL */
+	kind: "page" | "file" | string;
+	/** "moodle" links need the Moodle session */
+	origin: "moodle" | "web" | string;
+	/** stored status when an earlier fetch of this URL failed */
+	status: string | null;
+	diagnostic: string | null;
+}
+
+export interface NoteLinks {
+	/** subject-relative note path */
+	path: string;
+	title: string;
+	links: LinkEntry[];
+}
+
+export interface LinksResult {
+	manifest: string;
+	notes: NoteLinks[];
+}
+
 export interface ImportResult {
 	manifest: string;
-	root_note: string;
+	/** null for `import-links` */
+	root_note: string | null;
 	work_items: number;
-	mode: "offline" | "live";
+	mode: "offline" | "live" | "web" | "links";
 	organisation: Organisation[];
 }

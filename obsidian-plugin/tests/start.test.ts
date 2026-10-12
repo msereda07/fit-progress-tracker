@@ -3,8 +3,12 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Backend } from "../src/backend";
-import type { AdoptResult, Attachment, ImportEvent, Item, ListItemsResult } from "../src/contract";
+import type { AdoptResult, Attachment, ImportEvent, Item, ListItemsResult, NoteLinks } from "../src/contract";
 import {
+	filterLinks,
+	importMoreLabel,
+	linkCount,
+	linksNeedSession,
 	activitySubject,
 	adoptRows,
 	adoptSummary,
@@ -270,6 +274,40 @@ function item(title: string, attachments: Attachment[]): Item {
 		subtasks: [],
 	};
 }
+
+describe("more: unresolved links", () => {
+	const notes: NoteLinks[] = [
+		{
+			path: "web/Course/index.md",
+			title: "Lectures",
+			links: [
+				{ url: "https://x.org/a.pdf", label: "Slides", kind: "file", origin: "web", status: null, diagnostic: null },
+				{ url: "https://moodle.vut.cz/mod/page/view.php?id=1", label: "Rules", kind: "page", origin: "moodle", status: null, diagnostic: null },
+			],
+		},
+		{
+			path: "web/Course/other.md",
+			title: "Other",
+			links: [{ url: "https://x.org/a.pdf", label: "Slides again", kind: "file", origin: "web", status: "failed", diagnostic: "file: http-status" }],
+		},
+	];
+
+	it("filters by note, label or URL and drops empty notes", () => {
+		expect(filterLinks(notes, "  ")).toBe(notes);
+		expect(filterLinks(notes, "rules").map((n) => n.links.map((l) => l.label))).toEqual([["Rules"]]);
+		expect(filterLinks(notes, "OTHER").map((n) => n.title)).toEqual(["Other"]);
+		expect(filterLinks(notes, "x.org").map((n) => n.links.length)).toEqual([1, 1]);
+		expect(filterLinks(notes, "nothing")).toEqual([]);
+	});
+
+	it("counts distinct links, asks for the Moodle session only for Moodle picks and labels the button", () => {
+		expect(linkCount(notes)).toBe(2);
+		expect(linksNeedSession(notes, new Set(["https://x.org/a.pdf"]))).toBe(false);
+		expect(linksNeedSession(notes, new Set(["https://moodle.vut.cz/mod/page/view.php?id=1"]))).toBe(true);
+		expect(importMoreLabel(0)).toBe("Import more");
+		expect(importMoreLabel(3)).toBe("Import more (3)");
+	});
+});
 
 describe("import outcome", () => {
 	const progress = { rated_items: 0, unrated_items: 0, completed_weight: 0, total_weight: 0, percent: null, bar: "" };

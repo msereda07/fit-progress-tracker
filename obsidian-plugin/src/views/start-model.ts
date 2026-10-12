@@ -2,7 +2,7 @@
 // model, import result model. Must not import "obsidian": it is unit-tested in Node.
 
 import { isAbsolute, join, relative, sep } from "path";
-import type { AdoptNeed, AdoptResult, Attachment, ImportEvent, Item, ListItemsResult } from "../contract";
+import type { AdoptNeed, AdoptResult, Attachment, ImportEvent, Item, ListItemsResult, NoteLinks } from "../contract";
 
 // ---- semesters and counts ----
 
@@ -82,7 +82,7 @@ export function failureLabel(code?: string | null, message?: string | null): str
 
 // ---- activity: events -> progress and outcome rows ----
 
-export type ActivitySource = "local-folder" | "saved-import" | "moodle-import";
+export type ActivitySource = "local-folder" | "saved-import" | "moodle-import" | "links-import";
 export type ActivityStatus = "running" | "cancelling" | "done" | "failed" | "cancelled";
 export type RowState = "done" | "failed" | "muted";
 
@@ -439,6 +439,36 @@ export function importOutcome(snapshot: ListItemsResult | null): ImportOutcome {
 		readyFiles: ready,
 		failures,
 	};
+}
+
+// ---- "More": unresolved links ----
+
+/** Notes whose title, link label or URL matches `query`; empty query keeps all. */
+export function filterLinks(notes: NoteLinks[], query: string): NoteLinks[] {
+	const q = query.trim().toLowerCase();
+	if (q === "") return notes;
+	return notes
+		.map((note) => {
+			if (note.title.toLowerCase().includes(q) || note.path.toLowerCase().includes(q)) return note;
+			return {
+				...note,
+				links: note.links.filter((l) => l.label.toLowerCase().includes(q) || l.url.toLowerCase().includes(q)),
+			};
+		})
+		.filter((note) => note.links.length > 0);
+}
+
+export function linkCount(notes: NoteLinks[]): number {
+	return new Set(notes.flatMap((n) => n.links.map((l) => l.url))).size;
+}
+
+/** True when a picked link is a Moodle link, which must be fetched with the Moodle session. */
+export function linksNeedSession(notes: NoteLinks[], selected: ReadonlySet<string>): boolean {
+	return notes.some((n) => n.links.some((l) => l.origin === "moodle" && selected.has(l.url)));
+}
+
+export function importMoreLabel(count: number): string {
+	return count === 0 ? "Import more" : `Import more (${count})`;
 }
 
 /** Subject code from a manifest path such as ".../IAL.toml". */

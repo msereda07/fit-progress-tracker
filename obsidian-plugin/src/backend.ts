@@ -25,6 +25,7 @@ import type {
 } from "./contract";
 import { CONTRACT_VERSION } from "./contract";
 import type { SessionPayload } from "./session-model";
+import type { LinksResult } from "./contract";
 
 /** CLI error codes plus bridge-side failures (process could not run, bad output, timeout). */
 export type BackendErrorCode = ErrorCode | "spawn" | "protocol" | "timeout";
@@ -308,6 +309,23 @@ export class Backend {
 		return this.runEvents<ImportResult>(
 			"import-moodle", ["--url", url, "--destination", destination, "--code", code], onEvent, { session },
 		);
+	}
+
+	/** Links in the subject's imported notes that are not stored locally yet. */
+	links(semester: string, code: string): Promise<LinksResult> {
+		return this.run<LinksResult>("links", ["--semester", semester, "--subject", code]);
+	}
+
+	/** `import-links`: fetch picked links into "Additional sources"; Moodle links need `session`. */
+	importLinks(
+		session: SessionPayload | null,
+		semester: string,
+		code: string,
+		urls: string[],
+		onEvent: (event: ImportEvent) => void,
+	): EventRun<ImportResult> {
+		const args = ["--semester", semester, "--subject", code, "--urls", urls.join(" ")];
+		return this.runEvents<ImportResult>("import-links", args, onEvent, session ? { session } : {});
 	}
 
 	/** Dry-run `adopt`; writes nothing. `code`/`title` preview a folder without a manifest. */

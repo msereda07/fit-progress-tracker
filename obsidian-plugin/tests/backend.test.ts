@@ -7,6 +7,21 @@ import { Backend, BackendError } from "../src/backend";
 const BIN = process.env.FPT_BIN ?? "/tmp/opencode/fpt-head/target/debug/fit-progress-tracker";
 const SEMESTER = "2026-2027/winter";
 
+describe("links against the real CLI", () => {
+	it("lists no unresolved links for a subject without imported notes", async () => {
+		const root = await mkdtemp(join(tmpdir(), "fit-tracker-links-"));
+		try {
+			const backend = new Backend({ binary: BIN, root, timeoutMs: 20_000 });
+			await backend.createSubject(SEMESTER, "ILN", "Links");
+			const result = await backend.links(SEMESTER, "ILN");
+			expect(result.notes).toEqual([]);
+			expect(result.manifest).toMatch(/ILN\.toml$/);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("Backend against the real CLI", () => {
 	let root: string;
 	let backend: Backend;

@@ -425,6 +425,80 @@
 	padding: var(--size-4-3) 0;
 }
 
+/* ---- result: "More" unresolved links ---- */
+
+.fit-start-more {
+	margin-top: var(--size-4-3);
+	border-top: 1px solid var(--background-modifier-border);
+	padding-top: var(--size-4-2);
+}
+
+.fit-start-more-summary {
+	display: flex;
+	align-items: baseline;
+	gap: var(--size-4-2);
+	cursor: pointer;
+	list-style-position: inside;
+}
+
+.fit-start-more-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	padding-top: var(--size-4-2);
+}
+
+.fit-start-more-filter {
+	width: 100%;
+}
+
+.fit-start-more-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+	max-height: 50vh;
+	overflow-y: auto;
+}
+
+.fit-start-more-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+}
+
+.fit-start-more-note {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.fit-start-more-link {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-4-2);
+	padding: var(--size-2-1) 0;
+	cursor: pointer;
+}
+
+.fit-start-more-text {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+}
+
+.fit-start-more-url {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fit-start-more-tags {
+	display: flex;
+	gap: var(--size-4-1);
+	flex-shrink: 0;
+}
+
 /* ---- modals ---- */
 
 .fit-start-modal .fit-start-rows {

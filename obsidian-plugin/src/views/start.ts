@@ -5,7 +5,8 @@ import { DropdownComponent, FuzzySuggestModal, ItemView, Modal, Notice, TFolder,
 import type { App, Plugin, WorkspaceLeaf } from "obsidian";
 import { BackendError } from "../backend";
 import type { Backend, EventRun } from "../backend";
-import type { AdoptResult, CourseCheckResult, ImportEvent, MoodleCourse, MoodleTerm } from "../contract";
+import type { AdoptResult, CourseCheckResult, ImportEvent, MoodleCourse, MoodleTerm, NoteLinks } from "../contract";
+import { filterLinks, importMoreLabel, linkCount, linksNeedSession } from "./start-model";
 import { changedCourseUrls, courseRows, isTermOpen, toggleTerm, type OpenTerms } from "./course-model";
 import type { MoodleConnection } from "../session";
 import {
@@ -89,6 +90,17 @@ interface ResultState {
 	subject: ImportedSubject;
 }
 
+/** "More" disclosure of the result card: unresolved links of the imported subject. */
+interface MoreState {
+	manifest: string;
+	open: boolean;
+	loading: boolean;
+	notes: NoteLinks[] | null;
+	error: string | null;
+	filter: string;
+	selected: Set<string>;
+}
+
 export class StartView extends ItemView {
 	private readonly deps: StartDeps;
 	private semesters: string[] = [];
@@ -99,6 +111,7 @@ export class StartView extends ItemView {
 	private run: EventRun<unknown> | null = null;
 	private plan: PlanState | null = null;
 	private result: ResultState | null = null;
+	private more: MoreState | null = null;
 	private error: ErrorModel | null = null;
 	private remember = true;
 	private live: HTMLElement | null = null;
@@ -760,7 +773,12 @@ export class StartView extends ItemView {
 		const left = head.createDiv({ cls: "fit-start-activity-title" });
 		left.createEl("h3", { text: "Import activity", cls: "fit-start-activity-heading" });
 		left.createSpan({
-			text: { "local-folder": "Local folder", "saved-import": "Saved page", "moodle-import": "Moodle" }[activity.source],
+			text: {
+				"local-folder": "Local folder",
+				"saved-import": "Saved page",
+				"moodle-import": "Moodle",
+				"links-import": "Links",
+			}[activity.source],
 			cls: "fit-start-pill",
 		});
 		if (isActive(activity)) {
@@ -937,6 +955,165 @@ export class StartView extends ItemView {
 			text: "Last local update changes only after successful publication.",
 			cls: "fit-start-small fit-start-muted",
 		});
+		this.renderMore(card, state.subject);
+	}
+
+	private moreFor(subject: ImportedSubject): MoreState {
+		if (!this.more || this.more.manifest !== subject.manifest) {
+			this.more = { manifest: subject.manifest, open: false, loading: false, notes: null, error: null, filter: "", selected: new Set() };
+		}
+		return this.more;
+	}
+
+	private renderMore(card: HTMLElement, subject: ImportedSubject): void {
+		const more = this.moreFor(subject);
+		const details = card.createEl("details", { cls: "fit-start-more" });
+		details.open = more.open;
+		const summary = details.createEl("summary", { cls: "fit-start-more-summary" });
+		summary.createSpan({ text: "More", cls: "fit-start-strong" });
+		summary.createSpan({
+			text: more.notes ? `${linkCount(more.notes)} unresolved links` : "Import linked pages and files",
+			cls: "fit-start-small fit-start-muted",
+		});
+		details.addEventListener("toggle", () => {
+			// Creating an open <details> also fires "toggle"; only a user change re-renders.
+			if (details.open === more.open) return;
+			more.open = details.open;
+			if (more.open && !more.notes && !more.loading) void this.loadLinks(subject);
+			else this.renderLive();
+		});
+		if (!more.open) return;
+
+		const body = details.createDiv({ cls: "fit-start-more-body" });
+		if (more.loading) {
+			body.createDiv({ text: "Looking for links\u2026", cls: "fit-start-small fit-start-muted" });
+			return;
+		}
+		if (more.error) body.createDiv({ text: more.error, cls: "fit-start-small fit-start-attention", attr: { role: "alert" } });
+		if (!more.notes) return;
+		if (more.notes.length === 0) {
+			body.createDiv({ text: "Every link in the imported notes is already stored locally.", cls: "fit-start-small fit-start-muted" });
+			return;
+		}
+
+		const filter = body.createEl("input", {
+			type: "search",
+			cls: "fit-start-more-filter",
+			attr: { placeholder: "Filter links", "aria-label": "Filter links" },
+		});
+		filter.value = more.filter;
+		const list = body.createDiv({ cls: "fit-start-more-list" });
+		const actions = body.createDiv({ cls: "fit-start-actions is-split" });
+		const count = actions.createSpan({ cls: "fit-start-small fit-start-muted" });
+		const button = actions.createEl("button", { cls: "mod-cta" });
+		const sync = (): void => {
+			button.setText(importMoreLabel(more.selected.size));
+			button.disabled = more.selected.size === 0 || isActive(this.activity);
+			count.setText(more.selected.size === 0 ? "Select links to import" : `${more.selected.size} selected`);
+		};
+		const notes = more.notes;
+		const paint = (): void => this.renderMoreList(list, notes, more, sync);
+		// The list repaints in place so typing keeps focus in the filter box.
+		filter.addEventListener("input", () => {
+			more.filter = filter.value;
+			paint();
+		});
+		button.addEventListener("click", () => void this.importMore(subject));
+		paint();
+		sync();
+	}
+
+	private renderMoreList(list: HTMLElement, notes: NoteLinks[], more: MoreState, sync: () => void): void {
+		list.empty();
+		const groups = filterLinks(notes, more.filter);
+		if (groups.length === 0) {
+			list.createDiv({ text: "No links match the filter.", cls: "fit-start-small fit-start-muted" });
+			return;
+		}
+		for (const note of groups) {
+			const group = list.createDiv({ cls: "fit-start-more-group" });
+			const head = group.createDiv({ cls: "fit-start-row" });
+			const title = head.createDiv({ cls: "fit-start-more-note" });
+			title.createSpan({ text: note.title, cls: "fit-start-strong" });
+			title.createSpan({ text: note.path, cls: "fit-start-small fit-start-muted" });
+			const all = note.links.every((l) => more.selected.has(l.url));
+			head.createEl("button", { text: all ? "Clear" : "Select all", cls: "fit-start-link is-small" }).addEventListener("click", () => {
+				for (const link of note.links) {
+					if (all) more.selected.delete(link.url);
+					else more.selected.add(link.url);
+				}
+				this.renderMoreList(list, notes, more, sync);
+				sync();
+			});
+			for (const link of note.links) {
+				const row = group.createEl("label", { cls: "fit-start-more-link", attr: { title: link.diagnostic ?? link.url } });
+				const box = row.createEl("input", { type: "checkbox" });
+				box.checked = more.selected.has(link.url);
+				box.disabled = isActive(this.activity);
+				box.addEventListener("change", () => {
+					if (box.checked) more.selected.add(link.url);
+					else more.selected.delete(link.url);
+					sync();
+				});
+				const text = row.createDiv({ cls: "fit-start-more-text" });
+				text.createSpan({ text: link.label, cls: "fit-start-more-label" });
+				text.createSpan({ text: link.url, cls: "fit-start-small fit-start-muted fit-start-more-url" });
+				const tags = row.createDiv({ cls: "fit-start-more-tags" });
+				tags.createSpan({ text: link.kind === "page" ? "Page" : "File", cls: "fit-start-pill" });
+				if (link.origin === "moodle") tags.createSpan({ text: "Moodle", cls: "fit-start-pill" });
+				if (link.status) tags.createSpan({ text: "Failed before", cls: "fit-start-small fit-start-attention" });
+			}
+		}
+	}
+
+	private async loadLinks(subject: ImportedSubject): Promise<void> {
+		const more = this.moreFor(subject);
+		more.loading = true;
+		more.error = null;
+		this.renderLive();
+		try {
+			const result = await this.deps.backend().links(subject.semester, subject.code);
+			more.notes = result.notes;
+			const present = new Set(result.notes.flatMap((n) => n.links.map((l) => l.url)));
+			for (const url of [...more.selected]) if (!present.has(url)) more.selected.delete(url);
+		} catch (error) {
+			more.error = describeError(error).message;
+		} finally {
+			more.loading = false;
+			if (this.more === more) this.renderLive();
+		}
+	}
+
+	/** Fetch the picked links; they are recorded as additional sources of the subject. */
+	private async importMore(subject: ImportedSubject): Promise<void> {
+		const more = this.moreFor(subject);
+		if (isActive(this.activity) || more.selected.size === 0) return;
+		const urls = [...more.selected];
+		const needsSession = linksNeedSession(more.notes ?? [], more.selected);
+		this.error = null;
+		this.activity = startActivity("links-import", subject.code);
+		this.render();
+		try {
+			const session = needsSession ? await this.deps.moodle.payload() : null;
+			const run = this.begin(
+				this.deps.backend().importLinks(session, subject.semester, subject.code, urls, (e) => this.onEvent(e)),
+			);
+			await run.done;
+		} catch (error) {
+			if (error instanceof BackendError && error.code === "auth_expired") this.deps.moodle.expired();
+			this.failActivity(error);
+			this.run = null;
+			return;
+		}
+		this.run = null;
+		const snapshot = await this.deps.backend().listItems(subject.semester, subject.code).catch(() => null);
+		this.result = { outcome: importOutcome(snapshot), subject };
+		this.activity = finishActivity(this.activity ?? startActivity("links-import"), "done");
+		more.selected.clear();
+		more.notes = null;
+		await this.notifyImported(subject);
+		await this.loadLinks(subject);
+		this.render();
 	}
 
 	private renderError(parent: HTMLElement, error: ErrorModel): void {
