@@ -1027,13 +1027,12 @@ pub fn unresolved_links(manifest_path: &Path) -> Result<Vec<NoteLinks>, String> 
 }
 
 pub(crate) enum Fetched {
-    /// A page plus the same-site files it links, downloaded like a Moodle activity's files.
+    /// A page plus every file it links, downloaded like a Moodle activity's files.
     Page(Page, Vec<(Url, Result<StagedFile, LiveError>)>),
     File(StagedFile),
     Failed(LiveError),
 }
 
-const PAGE_FILES: usize = 30;
 
 async fn fetch_page(session: &MoodleSession, url: &Url) -> Result<(Page, Vec<String>), LiveError> {
     let page = if session.is_moodle(url) {
@@ -1062,24 +1061,26 @@ async fn page_with_files(
     stage: &mut OwnedStage,
     limits: &Limits,
 ) -> Result<Fetched, LiveError> {
-    let base = Url::parse(&page.base).map_err(|_| LiveError::new("page", "invalid-url"))?;
-    let mut seen = BTreeSet::new();
     let mut files = vec![];
-    for link in links {
-        let Ok(mut url) = Url::parse(&link) else {
-            continue;
-        };
-        url.set_fragment(None);
-        if url.origin() != base.origin() || is_page(&url) || !seen.insert(moodle::url_key(url.as_str())) {
-            continue;
-        }
-        if files.len() >= PAGE_FILES {
-            break;
-        }
+    for url in file_links(&links) {
         let result = session.download(&file_reference(&url), stage, limits).await;
         files.push((url, result));
     }
     Ok(Fetched::Page(page, files))
+}
+
+/// Distinct links of a page that are files rather than pages, on any host.
+fn file_links(links: &[String]) -> Vec<Url> {
+    let mut seen = BTreeSet::new();
+    links
+        .iter()
+        .filter_map(|link| Url::parse(link).ok())
+        .map(|mut url| {
+            url.set_fragment(None);
+            url
+        })
+        .filter(|url| !is_page(url) && seen.insert(moodle::url_key(url.as_str())))
+        .collect()
 }
 
 async fn fetch_target(
@@ -1772,6 +1773,29 @@ mod tests {
             ["https://a.org/x", "https://a.org/p_(1)", "https://a.org/i.png", "https://a.org/z"]
         );
         assert_eq!(links[1].0, "a [b]");
+    }
+
+    #[test]
+    fn should_pick_every_distinct_file_link_of_a_page_on_any_host() {
+        let links: Vec<String> = [
+            "https://www.fit.vut.cz/a/slides.pdf",
+            "https://other.example/book.pdf#page=3",
+            "https://other.example/book.pdf",
+            "https://other.example/lab.zip",
+            "https://www.fit.vut.cz/a/next.php",
+            "https://other.example/dir/",
+        ]
+        .map(String::from)
+        .to_vec();
+        let files: Vec<_> = file_links(&links).iter().map(Url::to_string).collect();
+        assert_eq!(
+            files,
+            [
+                "https://www.fit.vut.cz/a/slides.pdf",
+                "https://other.example/book.pdf",
+                "https://other.example/lab.zip",
+            ]
+        );
     }
 
     #[test]
