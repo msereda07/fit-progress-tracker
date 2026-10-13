@@ -1,0 +1,111 @@
+import * as fs from "node:fs";
+import * as nodePath from "node:path";
+import type { TomlDocument } from "../toml/document";
+import { artifacts, entries } from "./manifest";
+import { ioError, isNotFound, safePath } from "./workspace";
+
+/** Resolves a subject-relative path; absolute, `.`-leading and `..` components are refused. */
+export function relativeFile(subject: string, relative: string): string {
+	const windows = nodePath.sep === "\\";
+	const parts = relative.split(windows ? /[\\/]/ : /\//);
+	const unsafe =
+		relative === "" ||
+		nodePath.isAbsolute(relative) ||
+		(windows && /^[A-Za-z]:/.test(relative)) ||
+		parts[0] === "." ||
+		parts.includes("..");
+	if (unsafe) throw new Error(`unsafe relative path: ${relative}`);
+	const full = nodePath.join(subject, relative);
+	safePath(full);
+	return full;
+}
+
+function scan(dir: string, subject: string, manifestName: string, tracked: ReadonlySet<string>, found: string[]): void {
+	let names: string[];
+	try {
+		names = fs.readdirSync(dir);
+	} catch (error) {
+		throw ioError(dir, error);
+	}
+	for (const name of names) {
+		const path = nodePath.join(dir, name);
+		let stat: fs.Stats;
+		try {
+			stat = fs.lstatSync(path);
+		} catch (error) {
+			throw ioError(path, error);
+		}
+		if (stat.isSymbolicLink()) continue;
+		if (stat.isDirectory()) {
+			scan(path, subject, manifestName, tracked, found);
+		} else if (stat.isFile()) {
+			const relative = nodePath.relative(subject, path).split(nodePath.sep).join("/");
+			if (
+				!tracked.has(relative) &&
+				!(dir === subject && name === manifestName) &&
+				!name.startsWith(".fit-") &&
+				name !== ".fit-progress-tracker.toml"
+			) {
+				found.push(relative);
+			}
+		}
+	}
+}
+
+/** Every subject-relative path the manifest accounts for: item paths, companions, artifact paths and baselines. */
+export function trackedPaths(doc: TomlDocument): Set<string> {
+	const tracked = new Set<string>();
+	for (const item of entries(doc, "items")) {
+		const path = item.str("path");
+		if (path !== undefined) tracked.add(path);
+		const companions = item.value("companions");
+		if (Array.isArray(companions)) for (const c of companions) if (typeof c === "string") tracked.add(c);
+	}
+	for (const artifact of artifacts(doc)) {
+		if (typeof artifact.path === "string") tracked.add(artifact.path);
+		const versions = artifact.versions;
+		if (!Array.isArray(versions)) continue;
+		for (const version of versions as Record<string, unknown>[]) {
+			for (const key of ["path", "source_baseline", "rendered_baseline"]) {
+				const value = version[key];
+				if (typeof value === "string") tracked.add(value);
+			}
+		}
+	}
+	return tracked;
+}
+
+const ARTIFACT_STATUS: Readonly<Record<string, string>> = {
+	failed: "FAILED",
+	ambiguous: "AMBIGUOUS",
+	unavailable: "UNAVAILABLE",
+};
+
+export function statuses(subject: string, doc: TomlDocument): { statuses: string[]; untracked: string[] } {
+	const all = artifacts(doc);
+	const result: string[] = [];
+	for (const item of entries(doc, "items")) {
+		if (!item.hasValue("path")) {
+			const id = item.str("id");
+			const artifact = all.find((a) => a.work_item_id === id);
+			const status = typeof artifact?.status === "string" ? artifact.status : undefined;
+			result.push((status === undefined ? undefined : ARTIFACT_STATUS[status]) ?? "FILELESS");
+			continue;
+		}
+		const relative = item.str("path");
+		if (relative === undefined) throw new Error("invalid item path");
+		const full = relativeFile(subject, relative);
+		try {
+			result.push(fs.statSync(full).isFile() ? "TRACKED" : "MISSING");
+		} catch (error) {
+			if (!isNotFound(error)) throw ioError(full, error);
+			result.push("MISSING");
+		}
+	}
+	const code = doc.root.str("code");
+	if (code === undefined) throw new Error("missing code");
+	const untracked: string[] = [];
+	scan(subject, subject, `${code}.toml`, trackedPaths(doc), untracked);
+	untracked.sort();
+	return { statuses: result, untracked };
+}
