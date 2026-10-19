@@ -294,7 +294,7 @@ export interface Viewport {
 	ty: number;
 }
 
-export const MIN_SCALE = 0.25;
+export const MIN_SCALE = 0.1;
 export const MAX_SCALE = 3;
 export const ZOOM_STEP = 1.25;
 const FIT_PADDING = 32;

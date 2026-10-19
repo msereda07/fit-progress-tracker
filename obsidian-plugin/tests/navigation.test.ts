@@ -132,6 +132,7 @@ it("loads subject choices and switches the graph's data and saved state", async 
 	expect(labels.map(label => label.textContent)).toEqual(["IFJ"]);
 	expect(subjectChanged).toHaveBeenCalledTimes(2);
 	expect(host.app.workspace.requestSaveLayout).toHaveBeenCalled();
+	await graph.onClose();
 });
 
 it("opens the inspector's subject graph with its semester and subject code", async () => {
