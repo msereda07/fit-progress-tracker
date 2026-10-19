@@ -81,10 +81,24 @@ impl SessionPayload {
         })
     }
 
+    /// FIT website cookies of the same payload, for its login-only course files; empty
+    /// when the plugin sent none.
+    pub(crate) fn fit_jar(&self) -> Result<Arc<Jar>, String> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| "cookies: clock")?
+            .as_secs_f64();
+        super::browser::fit_cookie_jar(&self.cookies, now).map_err(|e| format!("--session-stdin: {e}"))
+    }
+
     fn session(&self, extra: &[&Url]) -> Result<MoodleSession, String> {
         let mut urls = vec![Url::parse(&format!("{ORIGIN}/")).unwrap()];
         urls.extend(extra.iter().map(|u| (*u).clone()));
-        MoodleSession::new(self.jar(&urls)?).map_err(|e| e.to_string())
+        let mut session = MoodleSession::new(self.jar(&urls)?).map_err(|e| e.to_string())?;
+        session
+            .set_fit_cookies(self.fit_jar()?)
+            .map_err(|e| e.to_string())?;
+        Ok(session)
     }
 }
 
@@ -574,6 +588,30 @@ mod tests {
             .unwrap();
         let header = jar.cookies(&root).unwrap();
         assert!(!header.to_str().unwrap().contains("SSO"));
+    }
+
+    #[test]
+    fn should_keep_fit_website_cookies_apart_from_moodle_ones() {
+        let cookies = json!([
+            cookie("moodle.vut.cz", "MoodleSession"),
+            cookie("www.fit.vut.cz", "fitsess"),
+            cookie(".fit.vut.cz", "fitall"),
+            cookie("id.vut.cz", "SSO")
+        ]);
+        let payload = read_payload(&mut line(cookies).as_bytes()).unwrap();
+        let file = Url::parse("https://www.fit.vut.cz/study/course/IFJ/private/l1.pdf").unwrap();
+        let moodle = Url::parse("https://moodle.vut.cz/").unwrap();
+        let fit = payload.fit_jar().unwrap();
+        let header = fit.cookies(&file).unwrap();
+        let header = header.to_str().unwrap();
+        assert!(header.contains("fitsess=") && header.contains("fitall="), "{header}");
+        assert!(!header.contains("MoodleSession") && !header.contains("SSO"));
+        assert!(fit.cookies(&moodle).is_none());
+        let jar = payload.jar(&[moodle.clone()]).unwrap();
+        assert!(!jar.cookies(&moodle).unwrap().to_str().unwrap().contains("fit"));
+        let only_moodle = json!([cookie("moodle.vut.cz", "MoodleSession")]);
+        let payload = read_payload(&mut line(only_moodle).as_bytes()).unwrap();
+        assert!(payload.fit_jar().unwrap().cookies(&file).is_none());
     }
 
     #[test]

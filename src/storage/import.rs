@@ -322,6 +322,75 @@ pub fn artifact_unchanged(subject: &Path, doc: &DocumentMut, i: &ArtifactInput) 
         })
     })
 }
+/// Removes artifact `id`, its work item, its file and baselines when nothing of the user's
+/// is in them: the item has no progress (`done`, `rating`, `subtasks`), the artifact has
+/// one version and no reviews or candidates, and its file is absent or still equals its
+/// recorded baseline. Returns whether it was removed; otherwise nothing changes.
+pub fn retire_unchanged(subject: &Path, doc: &mut DocumentMut, id: &str) -> Result<bool, String> {
+    use crate::storage::discovery::relative_file;
+    let Some(artifact) = artifact(doc, id).cloned() else {
+        return Ok(false);
+    };
+    let item = get(&artifact, "work_item_id").map(str::to_owned);
+    if let Some(item) = &item {
+        let busy = manifest::entries(doc, "items")?
+            .iter()
+            .find(|t| get(t, "id") == Some(item.as_str()))
+            .is_some_and(|t| {
+                t.get("done").and_then(Item::as_bool) == Some(true)
+                    || t.get("rating").is_some()
+                    || t.get("subtasks").is_some()
+            });
+        let shared = manifest::entries(doc, "artifacts")?.iter().any(|t| {
+            get(t, "id") != Some(id) && get(t, "work_item_id") == Some(item.as_str())
+        });
+        if busy || shared {
+            return Ok(false);
+        }
+    }
+    let versions: Vec<&Table> = artifact
+        .get("versions")
+        .and_then(Item::as_array_of_tables)
+        .map_or(vec![], |v| v.iter().collect());
+    if artifact.get("reviews").is_some() || artifact.get("candidates").is_some() || versions.len() > 1 {
+        return Ok(false);
+    }
+    let mut files = vec![];
+    if let Some(path) = get(&artifact, "path") {
+        let full = relative_file(subject, path)?;
+        if full.is_file() {
+            let baseline = versions
+                .last()
+                .and_then(|v| get(v, "rendered_baseline"))
+                .and_then(|p| relative_file(subject, p).ok())
+                .and_then(|p| std::fs::read(p).ok());
+            if baseline.is_none() || std::fs::read(&full).ok() != baseline {
+                return Ok(false);
+            }
+        }
+        files.push(full);
+    }
+    for v in &versions {
+        for key in ["source_baseline", "rendered_baseline"] {
+            if let Some(p) = get(v, key) {
+                files.push(relative_file(subject, p)?);
+            }
+        }
+    }
+    for file in files {
+        match std::fs::remove_file(&file) {
+            Ok(()) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(format!("{}: remove failed: {e}", file.display())),
+        }
+    }
+    if let Some(item) = &item {
+        tables(doc, "items")?.retain(|t| get(t, "id") != Some(item.as_str()));
+    }
+    tables(doc, "artifacts")?.retain(|t| get(t, "id") != Some(id));
+    Ok(true)
+}
+
 pub fn record_failure(
     doc: &mut DocumentMut,
     i: &ArtifactInput,
@@ -1384,7 +1453,9 @@ pub fn validate_metadata(subject: &Path, doc: &DocumentMut) -> Result<(), String
         }
         if !matches!(
             get(t, "status"),
-            Some("local" | "generated" | "unavailable" | "ambiguous" | "failed")
+            Some(
+                "local" | "generated" | "unavailable" | "ambiguous" | "failed" | "login-required"
+            )
         ) {
             return Err("invalid artifact status".into());
         }

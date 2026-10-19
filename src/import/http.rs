@@ -16,6 +16,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::{Instant, timeout_at};
 
 const MOODLE: &str = "https://moodle.vut.cz";
+/// FIT website; its course files under `/private/` need its own VUT SSO session.
+pub(crate) const FIT: &str = "https://www.fit.vut.cz";
 const PAGE_BYTES: u64 = 10 * 1024 * 1024;
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -360,6 +362,9 @@ pub struct MoodleSession {
     origin: Url,
     jar: Arc<Jar>,
     authenticated: Client,
+    fit_origin: Url,
+    /// Client with FIT website cookies; only ever sent to `fit_origin`.
+    fit: Option<Client>,
     deadlines: Deadlines,
     #[cfg(test)]
     fixture_public: Option<SocketAddr>,
@@ -424,6 +429,8 @@ impl MoodleSession {
             origin: Url::parse(MOODLE).unwrap(),
             jar,
             authenticated,
+            fit_origin: Url::parse(FIT).unwrap(),
+            fit: None,
             deadlines: Deadlines::default(),
             #[cfg(test)]
             fixture_public: None,
@@ -437,6 +444,21 @@ impl MoodleSession {
         self.jar = jar;
         self.authenticated = client;
         Ok(())
+    }
+    /// Sends `jar` with every request to the FIT website, so its login-only files download.
+    pub fn set_fit_cookies(&mut self, jar: Arc<Jar>) -> Result<(), LiveError> {
+        self.fit = Some(
+            builder()
+                .cookie_provider(jar)
+                .build()
+                .map_err(|_| LiveError::new("http", "client-build"))?,
+        );
+        Ok(())
+    }
+    fn fit_client(&self, url: &Url) -> Option<&Client> {
+        self.fit
+            .as_ref()
+            .filter(|_| url.origin() == self.fit_origin.origin())
     }
     fn moodle_url(&self, url: &Url) -> bool {
         url.origin() == self.origin.origin()
@@ -515,6 +537,12 @@ impl MoodleSession {
                         .get(url.clone())
                         .timeout(remaining(deadline)?)
                         .send(),
+                )
+                .await
+            } else if let Some(client) = self.fit_client(&url) {
+                timeout_at(
+                    deadline.min(Instant::now() + self.deadlines.headers),
+                    client.get(url.clone()).timeout(remaining(deadline)?).send(),
                 )
                 .await
             } else {
@@ -1325,6 +1353,32 @@ pub(crate) mod tests {
         let requests = server.requests.lock().unwrap();
         assert_eq!(requests.len(), 3);
         assert!(requests[1].contains("cookie: session=fixture-only"));
+    }
+    #[test]
+    fn should_send_fit_website_cookies_only_to_the_fit_website() {
+        let pdf = || reply(200, "Content-Type: application/pdf\r\n", b"%PDF-1.4\nfit", true);
+        let fit = Server::new(vec![pdf(), pdf()]);
+        let moodle_server = Server::new(vec![]);
+        let url = fit.url("/study/course/IFJ/private/l1.pdf");
+        let jar = Arc::new(Jar::default());
+        jar.add_cookie_str("fitsess=fixture-fit; Path=/", &fit.url("/"));
+        let mut stage = stage();
+        let limits = Limits::new(1, 1).unwrap();
+        for with_cookies in [true, false] {
+            let mut s = session(&moodle_server, Some(&fit));
+            s.fit_origin = fit.url("/");
+            if with_cookies {
+                s.set_fit_cookies(jar.clone()).unwrap();
+            }
+            let downloaded = runtime()
+                .block_on(s.download(&file(url.clone()), &mut stage, &limits))
+                .unwrap();
+            assert!(fs::read(downloaded.path()).unwrap().starts_with(b"%PDF-"));
+        }
+        let requests = fit.requests.lock().unwrap();
+        assert!(requests[0].contains("cookie: fitsess=fixture-fit"));
+        assert!(!requests[1].contains("cookie:"));
+        assert!(moodle_server.requests.lock().unwrap().is_empty());
     }
     #[test]
     fn should_reject_unbound_or_foreign_resource_viewer_links() {

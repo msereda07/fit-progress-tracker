@@ -316,7 +316,7 @@ export class Backend {
 		return this.run<LinksResult>("links", ["--semester", semester, "--subject", code]);
 	}
 
-	/** `import-links`: fetch picked links into "Additional sources"; Moodle links need `session`. */
+	/** `import-links`: fetch picked links into the course structure; Moodle and FIT website links need `session`. */
 	importLinks(
 		session: SessionPayload | null,
 		semester: string,

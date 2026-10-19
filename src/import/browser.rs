@@ -1,5 +1,5 @@
 use super::{
-    http::{LiveError, OwnedStage, course_target},
+    http::{FIT, LiveError, OwnedStage, course_target},
     moodle,
     sink::{Console, Sink},
 };
@@ -18,6 +18,10 @@ use tungstenite::{Message, WebSocket, protocol::WebSocketConfig};
 
 const MOODLE: &str = "https://moodle.vut.cz";
 const OPERATION: Duration = Duration::from_secs(30);
+/// Sign-in page of the FIT website; with a live VUT SSO session it redirects straight back.
+const FIT_LOGIN_URL: &str = "https://www.fit.vut.cz/login/?referer=https%3A%2F%2Fwww.fit.vut.cz%2F";
+/// Upper bound for the FIT website sign-in, navigation and cookie read together.
+const FIT_LOGIN_WAIT: Duration = Duration::from_secs(45);
 pub struct BrowserOptions {
     pub executable: Option<PathBuf>,
     pub start_url: Url,
@@ -538,7 +542,7 @@ impl BrowserSession {
         self.profile.root()
     }
     pub fn cookies_for(&mut self, urls: &[Url]) -> Result<Arc<Jar>, LiveError> {
-        validate_cookie_urls(urls)?;
+        validate_cookie_urls(urls, MOODLE)?;
         self.ensure_running()?;
         let session = self
             .session
@@ -564,6 +568,97 @@ impl BrowserSession {
             urls,
             now,
         )
+    }
+    /// Signs the owned tab in to the FIT website (reusing the VUT SSO session) and returns
+    /// its cookies. Callers treat any error as "no FIT files", never as an import failure.
+    pub fn fit_cookies(&mut self, sink: &dyn Sink) -> Result<Arc<Jar>, LiveError> {
+        self.fit_cookies_within(FIT_LOGIN_WAIT, sink)
+    }
+    fn fit_cookies_within(
+        &mut self,
+        wait: Duration,
+        sink: &dyn Sink,
+    ) -> Result<Arc<Jar>, LiveError> {
+        let result = self.fit_login(wait, sink);
+        if let Some(cdp) = self.cdp.as_mut() {
+            cdp.timeout = OPERATION;
+        }
+        result
+    }
+    fn fit_login(&mut self, wait: Duration, sink: &dyn Sink) -> Result<Arc<Jar>, LiveError> {
+        use reqwest::cookie::CookieStore;
+        self.ensure_running()?;
+        let session = self
+            .session
+            .clone()
+            .ok_or(LiveError::new("browser", "missing-session"))?;
+        let deadline = Instant::now() + wait;
+        self.cdp
+            .as_mut()
+            .ok_or(LiveError::new("browser", "browser-closed"))?
+            .call(
+                "Page.navigate",
+                json!({"url":FIT_LOGIN_URL}),
+                Some(&session),
+            )?;
+        let expression = format!(
+            "location.origin === '{FIT}' && !location.pathname.startsWith('/login/')"
+        );
+        loop {
+            self.ensure_running()?;
+            if sink.cancelled() {
+                return Err(LiveError::cancelled());
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(LiveError::new("browser", "fit-login-timeout"));
+            }
+            let cdp = self.cdp.as_mut().unwrap();
+            cdp.timeout = OPERATION.min(remaining);
+            let response = match cdp.call(
+                "Runtime.evaluate",
+                json!({"expression":expression,"returnByValue":true}),
+                Some(&session),
+            ) {
+                Ok(v) => v,
+                Err(e) if e.code == "context-changing" => {
+                    thread::sleep(Duration::from_millis(100).min(remaining));
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+            let done = response
+                .get("result")
+                .and_then(|v| v.get("value"))
+                .and_then(Value::as_bool)
+                .ok_or(LiveError::new("browser", "invalid-readiness-result"))?;
+            if done {
+                break;
+            }
+            thread::sleep(Duration::from_millis(250).min(remaining));
+        }
+        let root = Url::parse(&format!("{FIT}/")).unwrap();
+        let cdp = self.cdp.as_mut().unwrap();
+        cdp.timeout = OPERATION;
+        let response = cdp.call(
+            "Network.getCookies",
+            json!({"urls":[root.as_str()]}),
+            Some(&session),
+        )?;
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| LiveError::new("cookies", "clock"))?
+            .as_secs_f64();
+        let jar = fit_cookie_jar(
+            response
+                .get("cookies")
+                .ok_or(LiveError::new("cookies", "invalid-response"))?,
+            now,
+        )?;
+        if jar.cookies(&root).is_none() {
+            return Err(LiveError::new("cookies", "missing-fit-cookies"));
+        }
+        Ok(jar)
     }
     pub fn cleanup(&mut self) -> Result<(), LiveError> {
         if let Some(mut cdp) = self.cdp.take() {
@@ -619,13 +714,13 @@ impl Drop for BrowserSession {
         }
     }
 }
-fn validate_cookie_urls(urls: &[Url]) -> Result<(), LiveError> {
+fn validate_cookie_urls(urls: &[Url], origin: &str) -> Result<(), LiveError> {
     if urls.is_empty()
         || urls.len() > 200
         || urls.iter().any(|u| {
-            u.origin().ascii_serialization() != MOODLE
+            u.origin().ascii_serialization() != origin
                 || u.fragment().is_some()
-                || moodle::clean_url(MOODLE, u.as_str()).as_deref() != Some(u.as_str())
+                || moodle::clean_url(origin, u.as_str()).as_deref() != Some(u.as_str())
         })
     {
         return Err(LiveError::new("cookies", "invalid-urls"));
@@ -634,7 +729,29 @@ fn validate_cookie_urls(urls: &[Url]) -> Result<(), LiveError> {
 }
 /// Validates CDP- or plugin-shaped cookies; keeps only unexpired `moodle.vut.cz` ones.
 pub(crate) fn cookie_jar(cookies: &Value, urls: &[Url], now: f64) -> Result<Arc<Jar>, LiveError> {
-    validate_cookie_urls(urls)?;
+    let (jar, added) = site_cookie_jar(cookies, urls, now, MOODLE, &["moodle.vut.cz", ".moodle.vut.cz"])?;
+    if added == 0 {
+        return Err(LiveError::new("cookies", "missing-moodle-cookies"));
+    }
+    Ok(jar)
+}
+
+/// The same validation for FIT website cookies (`/`-scoped `www.fit.vut.cz` ones); the
+/// jar is empty when the payload has none.
+pub(crate) fn fit_cookie_jar(cookies: &Value, now: f64) -> Result<Arc<Jar>, LiveError> {
+    let root = Url::parse(&format!("{FIT}/")).unwrap();
+    site_cookie_jar(cookies, &[root], now, FIT, &["www.fit.vut.cz", ".www.fit.vut.cz", ".fit.vut.cz"])
+        .map(|(jar, _)| jar)
+}
+
+fn site_cookie_jar(
+    cookies: &Value,
+    urls: &[Url],
+    now: f64,
+    origin: &str,
+    domains: &[&str],
+) -> Result<(Arc<Jar>, usize), LiveError> {
+    validate_cookie_urls(urls, origin)?;
     let cookies = cookies
         .as_array()
         .filter(|a| a.len() <= 1000)
@@ -646,8 +763,7 @@ pub(crate) fn cookie_jar(cookies: &Value, urls: &[Url], now: f64) -> Result<Arc<
             .get("domain")
             .and_then(Value::as_str)
             .ok_or(LiveError::new("cookies", "invalid-cookie"))?;
-        if !matches!(domain, "moodle.vut.cz" | ".moodle.vut.cz") || c.get("partitionKey").is_some()
-        {
+        if !domains.contains(&domain) || c.get("partitionKey").is_some() {
             continue;
         }
         let name = c
@@ -704,8 +820,8 @@ pub(crate) fn cookie_jar(cookies: &Value, urls: &[Url], now: f64) -> Result<Arc<
             continue;
         }
         let mut header = format!("{name}={value}; Path={path}");
-        if domain.starts_with('.') {
-            header.push_str("; Domain=moodle.vut.cz");
+        if let Some(parent) = domain.strip_prefix('.') {
+            header.push_str(&format!("; Domain={parent}"));
         }
         if !session {
             let seconds = (expires - now).floor();
@@ -727,13 +843,10 @@ pub(crate) fn cookie_jar(cookies: &Value, urls: &[Url], now: f64) -> Result<Arc<
                 .ok_or(LiveError::new("cookies", "invalid-cookie"))?;
             header.push_str(&format!("; SameSite={same}"));
         }
-        jar.add_cookie_str(&header, &Url::parse(MOODLE).unwrap());
+        jar.add_cookie_str(&header, &Url::parse(origin).unwrap());
         added += 1;
     }
-    if added == 0 {
-        return Err(LiveError::new("cookies", "missing-moodle-cookies"));
-    }
-    Ok(jar)
+    Ok((jar, added))
 }
 
 #[cfg(test)]
@@ -1075,6 +1188,111 @@ mod tests {
             }
             assert!(!path.exists());
         }
+    }
+    /// Runs `check` against a logged-in fake browser whose FIT sign-in page reports
+    /// `fit_done`; returns every CDP method the fixture saw with its params.
+    fn with_fit_browser(
+        fit_done: bool,
+        check: impl FnOnce(&mut BrowserSession),
+    ) -> Vec<(String, Value)> {
+        let utility = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let executable = fake_program(&utility);
+        let seen: Arc<std::sync::Mutex<Vec<(String, Value)>>> = Arc::default();
+        let log = seen.clone();
+        let server = Server::new(true, move |request| {
+            let method = request["method"].as_str().unwrap().to_owned();
+            let params = request["params"].clone();
+            let fit_expression = params["expression"]
+                .as_str()
+                .is_some_and(|e| e.contains("fit.vut.cz"));
+            log.lock().unwrap().push((method.clone(), params.clone()));
+            let result = match method.as_str() {
+                "Target.createTarget" => json!({"targetId":"target"}),
+                "Target.attachToTarget" => json!({"sessionId":"owned-session"}),
+                "Runtime.evaluate" if fit_expression => {
+                    assert_eq!(request["sessionId"], "owned-session");
+                    json!({"result":{"value":fit_done}})
+                }
+                "Runtime.evaluate" => {
+                    json!({"result":{"value":{"ready":true,"denied":false}}})
+                }
+                "Page.navigate" => {
+                    assert_eq!(request["sessionId"], "owned-session");
+                    json!({"frameId":"frame"})
+                }
+                "Network.getCookies" => {
+                    assert_eq!(request["sessionId"], "owned-session");
+                    json!({"cookies":[
+                        cookie("fit-sid", "www.fit.vut.cz", "/"),
+                        cookie("fit-scoped", "www.fit.vut.cz", "/private/"),
+                        cookie("moodle-sid", "moodle.vut.cz", "/"),
+                    ]})
+                }
+                "Browser.close" => json!({}),
+                other => panic!("unexpected fixture method {other}"),
+            };
+            vec![answer(&request, result)]
+        });
+        let profile = OwnedStage::new(utility.root()).unwrap();
+        let path = profile.root().to_owned();
+        let options = BrowserOptions {
+            executable: Some(executable.clone()),
+            start_url: Url::parse("https://moodle.vut.cz/course/view.php?id=302503").unwrap(),
+        };
+        let child = launch_command(&executable, &path)
+            .env("FPT_FAKE_PORT", server.port.to_string())
+            .spawn()
+            .unwrap();
+        let mut browser =
+            BrowserSession::from_child(&options, profile, child, Duration::from_secs(1)).unwrap();
+        check(&mut browser);
+        browser.cleanup().unwrap();
+        assert!(!path.exists());
+        drop(server);
+        let seen = seen.lock().unwrap().clone();
+        seen
+    }
+    #[test]
+    fn should_read_fit_cookies_after_the_tab_signs_in_to_the_fit_website() {
+        use reqwest::cookie::CookieStore;
+        let seen = with_fit_browser(true, |browser| {
+            let jar = browser
+                .fit_cookies_within(Duration::from_secs(5), &Console)
+                .unwrap();
+            let root = Url::parse("https://www.fit.vut.cz/").unwrap();
+            // Only the `/`-scoped FIT cookie is kept; Moodle and sub-path cookies are not.
+            assert_eq!(
+                jar.cookies(&root).unwrap().to_str().unwrap(),
+                "fit-sid=fixture-only"
+            );
+            assert!(jar.cookies(&Url::parse(MOODLE).unwrap()).is_none());
+        });
+        let navigations: Vec<_> = seen.iter().filter(|(m, _)| m == "Page.navigate").collect();
+        assert_eq!(navigations.len(), 1);
+        assert_eq!(navigations[0].1["url"], FIT_LOGIN_URL);
+        let cookie_reads: Vec<_> = seen
+            .iter()
+            .filter(|(m, p)| m == "Network.getCookies" && p["urls"][0] == "https://www.fit.vut.cz/")
+            .collect();
+        assert_eq!(cookie_reads.len(), 1);
+        assert_eq!(cookie_reads[0].1["urls"].as_array().unwrap().len(), 1);
+    }
+    #[test]
+    fn should_time_out_the_fit_sign_in_without_reading_cookies() {
+        let seen = with_fit_browser(false, |browser| {
+            let e = browser
+                .fit_cookies_within(Duration::from_millis(300), &Console)
+                .err()
+                .unwrap();
+            assert_eq!(e.code, "fit-login-timeout");
+            // The Moodle cookie path still works on the same session afterwards.
+            let moodle = Url::parse("https://moodle.vut.cz/course/view.php?id=302503").unwrap();
+            assert!(browser.cookies_for(&[moodle]).is_ok());
+        });
+        assert!(seen.iter().any(|(m, _)| m == "Page.navigate"));
+        assert!(!seen.iter().any(|(m, p)| {
+            m == "Network.getCookies" && p["urls"][0] == "https://www.fit.vut.cz/"
+        }));
     }
     #[test]
     fn should_bound_trickled_continuation_frames_by_absolute_deadline() {

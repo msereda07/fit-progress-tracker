@@ -34,6 +34,24 @@ it("persists only session-only Moodle cookies, keeping host-only scope and flags
 	expect(persistentCookie({ ...moodle, session: false, expirationDate: 5 }, 0)).toBeNull();
 });
 
+it("exports and persists FIT website cookies beside Moodle ones", () => {
+	const fit: ElectronCookie = {
+		name: "fitsess", value: "fixture-only", domain: "www.fit.vut.cz",
+		path: "/", secure: true, httpOnly: true, session: true, hostOnly: true,
+	};
+	const payload = sessionPayload([
+		fit,
+		{ ...fit, domain: ".fit.vut.cz", name: "fitall" },
+		{ ...fit, domain: "fit.vut.cz.attacker.invalid" },
+		{ ...fit, domain: ".vut.cz" },
+	]);
+	expect(payload.cookies.map((c) => c.domain)).toEqual(["www.fit.vut.cz", ".fit.vut.cz"]);
+	expect(payload.origin).toBe("https://moodle.vut.cz");
+	expect(persistentCookie(fit, 0)?.url).toBe("https://www.fit.vut.cz/");
+	expect(allowedLoginUrl("https://www.fit.vut.cz/sp")).toBe(true);
+	expect(allowedLoginUrl("https://fit.vut.cz/")).toBe(false);
+});
+
 it("keeps login navigation on the allowed HTTPS hosts", () => {
 	expect(allowedLoginUrl("https://id.vut.cz/login")).toBe(true);
 	expect(allowedLoginUrl("https://moodle.vut.cz/my/")).toBe(true);

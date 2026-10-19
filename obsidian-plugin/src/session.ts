@@ -2,7 +2,7 @@ import { Modal } from "obsidian";
 import type { App } from "obsidian";
 import { BackendError } from "./backend";
 import type { Backend } from "./backend";
-import { allowedLoginUrl, MOODLE_ORIGIN, persistentCookie, sessionPayload } from "./session-model";
+import { allowedLoginUrl, FIT_LOGIN_URL, FIT_ORIGIN, MOODLE_ORIGIN, persistentCookie, sessionPayload } from "./session-model";
 import type { CookieDetails, ElectronCookie, SessionPayload } from "./session-model";
 
 interface ElectronSession {
@@ -58,7 +58,15 @@ export class MoodleConnection {
 	}
 
 	async payload(): Promise<SessionPayload> {
-		return sessionPayload(await this.session().cookies.get({ url: `${MOODLE_ORIGIN}/` }));
+		return sessionPayload(await this.cookies(this.session()));
+	}
+
+	/** Moodle and FIT website cookies of the login partition. */
+	private async cookies(session: ElectronSession): Promise<ElectronCookie[]> {
+		return [
+			...(await session.cookies.get({ url: `${MOODLE_ORIGIN}/` })),
+			...(await session.cookies.get({ url: `${FIT_ORIGIN}/` })),
+		];
 	}
 
 	async restore(): Promise<void> {
@@ -110,6 +118,16 @@ export class MoodleConnection {
 			let checking = false;
 			let connected = false;
 			let closed = false;
+			// After Moodle: FIT website sign-in, so course files under its /private/ download too.
+			const finishFit = async (): Promise<void> => {
+				try {
+					if (remember) await this.persistSessionCookies(session);
+					await session.cookies.flushStore();
+					modal.close();
+				} catch (error) {
+					status.setText(error instanceof Error ? error.message : "Could not save the FIT website login");
+				}
+			};
 			webview.addEventListener("will-navigate", (event) => {
 				if ("url" in event && typeof event.url === "string" && !allowedLoginUrl(event.url)) {
 					event.preventDefault();
@@ -118,10 +136,18 @@ export class MoodleConnection {
 				}
 			});
 			webview.addEventListener("did-stop-loading", () => {
-				if (checking || closed || connected) return;
+				if (checking || closed) return;
 				if (!("getURL" in webview) || typeof webview.getURL !== "function") return;
 				const currentUrl: unknown = webview.getURL();
-				if (typeof currentUrl !== "string" || !currentUrl.startsWith(`${MOODLE_ORIGIN}/`)) return;
+				if (typeof currentUrl !== "string") return;
+				if (connected) {
+					if (currentUrl.startsWith(`${FIT_ORIGIN}/`) && !new URL(currentUrl).pathname.startsWith("/login/")) {
+						checking = true;
+						void finishFit();
+					}
+					return;
+				}
+				if (!currentUrl.startsWith(`${MOODLE_ORIGIN}/`)) return;
 				const path = new URL(currentUrl).pathname;
 				if (path.startsWith("/login/") || path.startsWith("/auth/")) return;
 				checking = true;
@@ -135,7 +161,8 @@ export class MoodleConnection {
 						await session.cookies.flushStore();
 						connected = true;
 						this.update("connected", remember ? "Connected - session saved on this device" : "Connected for this app session");
-						modal.close();
+						status.setText("Moodle connected. Signing in to the FIT website for course files - close this window to skip.");
+						webview.setAttribute("src", FIT_LOGIN_URL);
 					} catch (error) {
 						if (!(error instanceof BackendError && error.code === "auth_expired")) {
 							status.setText(error instanceof Error ? error.message : "Could not verify Moodle login");
@@ -163,7 +190,7 @@ export class MoodleConnection {
 	/** Moodle's login cookies are session-only; keep them across restarts while remember is on. */
 	private async persistSessionCookies(session: ElectronSession): Promise<void> {
 		const now = Date.now() / 1000;
-		for (const cookie of await session.cookies.get({ url: `${MOODLE_ORIGIN}/` })) {
+		for (const cookie of await this.cookies(session)) {
 			const details = persistentCookie(cookie, now);
 			if (details) await session.cookies.set(details);
 		}

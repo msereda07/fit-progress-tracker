@@ -45,7 +45,8 @@ Options:
   --events     With --json: print NDJSON progress events (phase, count, file) before the
                final result object and read stdin: a `cancel` line or EOF stops the run.
   --session-stdin  With --json: read Moodle cookies as one JSON line from stdin
-               ({"v":1,"origin":"https://moodle.vut.cz","cookies":[...]}); with --events,
+               ({"v":1,"origin":"https://moodle.vut.cz","cookies":[...]}; cookies may
+               also hold www.fit.vut.cz ones for FIT website files); with --events,
                cancel lines follow it. Never pass cookies as arguments or environment.
   --semester   Defaults to the last selected semester when omitted
   --section    Required for numbered paths; disambiguates titles between sections
@@ -66,9 +67,13 @@ adds to an existing subject manifest (Moodle-imported or not) or creates one
 with --code. Re-running it refreshes without overwriting local edits or progress.
 import-links fetches picked links into the folder and section of the note that
 links them: a page becomes <Title>/index.md with every file it links beside it, a
-file is downloaded there. Links from the course root note go to "Additional
-sources". Later import-moodle and import-web runs re-fetch them. With --json --session-stdin, Moodle links use
-the piped Moodle session; other links are always fetched anonymously."#;
+file is downloaded there. A Moodle activity linked from the course root note goes
+to its course section, titled as on the course page (an earlier copy in "Additional
+sources" moves there once); other root-note links go to "Additional sources".
+Later import-moodle and import-web runs re-fetch them. Page files behind a separate
+login stay links and are not listed by links again; their page retries them. With
+--json --session-stdin, Moodle links use the piped Moodle session and FIT website
+links its www.fit.vut.cz cookies; other links are always fetched anonymously."#;
 
 fn shell_words(line: &str) -> Result<Vec<String>, String> {
     let mut words = Vec::new();
@@ -939,7 +944,7 @@ fn execute(
                 .split_whitespace()
                 .collect();
             let limits = live_limits(options)?;
-            let jar = if out.session_stdin {
+            let (jar, fit) = if out.session_stdin {
                 let payload = out.session_payload(command)?;
                 let mut roots = vec![reqwest::Url::parse("https://moodle.vut.cz/").unwrap()];
                 roots.extend(
@@ -947,14 +952,15 @@ fn execute(
                         .filter_map(|u| reqwest::Url::parse(u).ok())
                         .filter(|u| u.host_str() == Some("moodle.vut.cz")),
                 );
-                Some(payload.jar(&roots)?)
+                (Some(payload.jar(&roots)?), Some(payload.fit_jar()?))
             } else {
-                None
+                (None, None)
             };
             let report = crate::import::web::import_links(
                 &urls,
                 path.parent().ok_or("manifest has no parent")?,
                 jar,
+                fit,
                 &limits,
                 out,
             )?;

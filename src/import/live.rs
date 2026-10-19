@@ -542,6 +542,7 @@ pub fn run_explicit(
             .cookies_for(&[target.url.clone()])
             .map_err(|e| e.to_string())?;
         let mut session = MoodleSession::new(jar).map_err(|e| e.to_string())?;
+        attach_fit(&mut session, sink, |s| browser.fit_cookies(s)).map_err(|e| e.to_string())?;
         let collection = runtime
             .block_on(collect_course(
                 &mut session,
@@ -558,6 +559,26 @@ pub fn run_explicit(
     })();
     sink.event(phase_event("cleanup"));
     cleanup_result(result, &mut browser, &mut stage)
+}
+/// Gives `session` the FIT website cookies obtained by `login` so login-only FIT files
+/// download. Only cancellation fails; anything else is a `fit-login-skipped` warning and
+/// the import carries on with Moodle alone. `replace_cookies` never drops these cookies.
+fn attach_fit(
+    session: &mut MoodleSession,
+    sink: &mut dyn Sink,
+    login: impl FnOnce(&dyn Sink) -> Result<Arc<Jar>, LiveError>,
+) -> Result<(), LiveError> {
+    match login(&*sink).and_then(|jar| session.set_fit_cookies(jar)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.code == "cancelled" => Err(e),
+        Err(e) => {
+            sink.warning(
+                "fit-login-skipped",
+                &format!("FIT website sign-in skipped ({e}); its login-only files stay login-required"),
+            );
+            Ok(())
+        }
+    }
 }
 fn refresh_extras(
     runtime: &tokio::runtime::Runtime,
@@ -656,6 +677,7 @@ pub(crate) fn run_selection(
         let (url, code, destination) = choose(&terms)?;
         let target = super::http::course_target(&url).map_err(|e| e.to_string())?;
         preflight_destination(&destination, &target, code.as_deref())?;
+        attach_fit(&mut session, sink, |s| browser.fit_cookies(s)).map_err(|e| e.to_string())?;
         let collection = runtime
             .block_on(collect_course(
                 &mut session,
@@ -943,6 +965,35 @@ mod tests {
         let root = stage.root().to_owned();
         stage.cleanup().unwrap();
         assert!(!root.exists());
+    }
+    #[derive(Default)]
+    struct WarningSink(Vec<(&'static str, String)>);
+    impl Sink for WarningSink {
+        fn notice(&mut self, _: &'static str, _: &str) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn warning(&mut self, code: &'static str, message: &str) {
+            self.0.push((code, message.to_owned()));
+        }
+        fn echo_diagnostic(&mut self, _: &crate::import::Diagnostic) {}
+    }
+    #[test]
+    fn should_warn_and_continue_when_fit_sign_in_fails_but_stop_on_cancellation() {
+        let mut session = MoodleSession::new(Arc::new(Jar::default())).unwrap();
+        let mut sink = WarningSink::default();
+        attach_fit(&mut session, &mut sink, |_| Err(LiveError::new("browser", "fit-login-timeout")))
+            .unwrap();
+        assert_eq!(sink.0.len(), 1);
+        assert_eq!(sink.0[0].0, "fit-login-skipped");
+        assert!(sink.0[0].1.contains("fit-login-timeout"));
+        let mut sink = WarningSink::default();
+        attach_fit(&mut session, &mut sink, |_| Ok(Arc::new(Jar::default()))).unwrap();
+        assert!(sink.0.is_empty());
+        let error = attach_fit(&mut session, &mut sink, |_| Err(LiveError::cancelled()))
+            .err()
+            .unwrap();
+        assert_eq!(error.code, "cancelled");
+        assert!(sink.0.is_empty());
     }
     #[test]
     fn should_sweep_only_dead_pid_session_dirs_and_keep_live_ones() {

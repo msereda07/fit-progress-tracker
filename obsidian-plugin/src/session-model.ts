@@ -1,4 +1,15 @@
 export const MOODLE_ORIGIN = "https://moodle.vut.cz";
+/** FIT website; course files under `/private/` need its own VUT SSO session. */
+export const FIT_ORIGIN = "https://www.fit.vut.cz";
+/** FIT website sign-in; with a fresh VUT SSO session it completes without a prompt. */
+export const FIT_LOGIN_URL = `${FIT_ORIGIN}/login/?referer=${encodeURIComponent(`${FIT_ORIGIN}/`)}`;
+
+/** Origin whose session a cookie belongs to; null for every other host. */
+function cookieOrigin(domain: string): string | null {
+	if (domain === "moodle.vut.cz" || domain === ".moodle.vut.cz") return MOODLE_ORIGIN;
+	if (domain === "www.fit.vut.cz" || domain === ".www.fit.vut.cz" || domain === ".fit.vut.cz") return FIT_ORIGIN;
+	return null;
+}
 
 export interface ElectronCookie {
 	readonly name: string;
@@ -29,14 +40,14 @@ export interface CookieDetails {
 }
 
 /**
- * "Remember this device": a session-only moodle.vut.cz cookie re-saved with an expiry so it
- * survives an Obsidian restart. Other hosts and already-persistent cookies are left alone.
+ * "Remember this device": a session-only moodle.vut.cz or FIT website cookie re-saved with an
+ * expiry so it survives an Obsidian restart. Other hosts and already-persistent cookies are left alone.
  */
 export function persistentCookie(cookie: ElectronCookie, nowSeconds: number): CookieDetails | null {
-	const moodle = cookie.domain === "moodle.vut.cz" || cookie.domain === ".moodle.vut.cz";
-	if (!moodle || !cookie.session) return null;
+	const origin = cookieOrigin(cookie.domain);
+	if (!origin || !cookie.session) return null;
 	return {
-		url: `${MOODLE_ORIGIN}${cookie.path}`,
+		url: `${origin}${cookie.path}`,
 		name: cookie.name,
 		value: cookie.value,
 		path: cookie.path,
@@ -69,7 +80,7 @@ export function sessionPayload(cookies: readonly ElectronCookie[]): SessionPaylo
 		v: 1,
 		origin: MOODLE_ORIGIN,
 		cookies: cookies
-			.filter((cookie) => cookie.domain === "moodle.vut.cz" || cookie.domain === ".moodle.vut.cz")
+			.filter((cookie) => cookieOrigin(cookie.domain) !== null)
 			.map((cookie) => ({
 				name: cookie.name,
 				value: cookie.value,
@@ -89,7 +100,7 @@ export function sessionPayload(cookies: readonly ElectronCookie[]): SessionPaylo
 export function allowedLoginUrl(input: string): boolean {
 	try {
 		const url = new URL(input);
-		return url.protocol === "https:" && ["moodle.vut.cz", "id.vut.cz", "www.vut.cz"].includes(url.hostname);
+		return url.protocol === "https:" && ["moodle.vut.cz", "id.vut.cz", "www.vut.cz", "www.fit.vut.cz"].includes(url.hostname);
 	} catch {
 		return false;
 	}
