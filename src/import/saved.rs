@@ -450,7 +450,61 @@ fn publish_course_with_sink(
                 };
                 groups.entry(group).or_default().push(f);
             }
-            for (_, mut refs) in groups {
+            // One file linked by unrelated URLs of this owner (a folder entry and the folder
+            // description) is stored once: identical bytes under one file name join the
+            // earlier group, unless both are folder entries (e.g. c203/Makefile, c206/Makefile).
+            // When both were stored before, the folder entry's copy stays and the other is
+            // retired if unchanged; with user progress or edits both stay as they are.
+            let staged = |g: &[&FileReference]| {
+                g.iter()
+                    .find_map(|f| live.get(&f.source.id).and_then(|m| m.staged.as_ref().ok()))
+            };
+            let entry = |g: &[&FileReference]| g.iter().any(|f| f.source.url.contains("/content/"));
+            let mut merged: Vec<Vec<&FileReference>> = vec![];
+            for refs in groups.into_values() {
+                let mut target = None;
+                if let (MaterialInput::Live(_), Some(stage)) = (&materials, staged(&refs[..])) {
+                    for (n, kept) in merged.iter().enumerate() {
+                        let Some(other) = staged(&kept[..]) else {
+                            continue;
+                        };
+                        if !(entry(&kept[..]) && entry(&refs[..]))
+                            && md::file_name(other.final_url()) == md::file_name(stage.final_url())
+                            && equal_stages(other, stage)?
+                        {
+                            target = Some(n);
+                            break;
+                        }
+                    }
+                }
+                let Some(n) = target else {
+                    merged.push(refs);
+                    continue;
+                };
+                let stored = |g: &[&FileReference]| {
+                    g.iter().find_map(|f| {
+                        store::artifact_for_url(&doc, owner_id, &f.source.url)
+                            .and_then(|t| store::get(t, "id"))
+                            .map(str::to_owned)
+                    })
+                };
+                let retire = match (stored(&refs[..]), stored(&merged[n][..])) {
+                    (Some(mine), Some(kept)) if mine != kept => Some(
+                        if entry(&refs[..]) && !entry(&merged[n][..]) { kept } else { mine },
+                    ),
+                    _ => None,
+                };
+                let joined = match retire {
+                    Some(id) => store::retire_unchanged(&destination, &mut doc, &id)?,
+                    None => true,
+                };
+                if joined {
+                    merged[n].extend(refs);
+                } else {
+                    merged.push(refs);
+                }
+            }
+            for mut refs in merged {
                 let stages: Vec<_> = refs
                     .iter()
                     .filter_map(|f| live.get(&f.source.id).and_then(|m| m.staged.as_ref().ok()))
@@ -1102,6 +1156,177 @@ mod tests {
     use super::*;
     use crate::import::http::tests::{Server, reply, runtime, session};
     use crate::import::http::{Limits, OwnedStage};
+    #[test]
+    fn should_store_a_file_linked_by_folder_entry_and_description_once() {
+        let pdf = |body: &'static [u8]| reply(200, "Content-Type: application/pdf\r\n", body, true);
+        let denied = || reply(403, "", b"denied", true);
+        let (slides, older, same) = (&b"%PDF-1.4\nslides"[..], &b"%PDF-1.4\nolder"[..], &b"%PDF-1.4\nsame"[..]);
+        let mut replies = vec![pdf(slides), denied(), pdf(older), denied()];
+        for _ in 0..3 {
+            replies.extend([pdf(slides), denied(), pdf(slides), denied(), pdf(same), denied(), pdf(same), denied()]);
+        }
+        let server = Server::new(replies);
+        let course = moodle::read_course_html(
+            include_str!("../../tests/fixtures/moodle/ial-course.html"),
+            "https://moodle.vut.cz/course/view.php?id=302503",
+            None,
+        )
+        .unwrap();
+        let owner = course
+            .sections
+            .iter()
+            .flat_map(|s| &s.activities)
+            .find(|a| a.source.id.ends_with(":cm:712821"))
+            .unwrap()
+            .source
+            .id
+            .clone();
+        let file = |path: &str| FileReference {
+            source: Source {
+                id: format!("{owner}:file:{path}"),
+                url: server.url(&format!("/pluginfile.php/1372005/mod_folder/{path}")).to_string(),
+            },
+            owner_id: owner.clone(),
+            label: "pdf".into(),
+        };
+        let content = file("content/0/01_Uvod.pdf?forcedownload=1");
+        let intro = file("intro/01_Uvod.pdf");
+        let c203 = file("content/0/c203/a.pdf");
+        let c206 = file("content/0/c206/a.pdf");
+        let with_files = |files: Vec<FileReference>| {
+            let mut c = course.clone();
+            for a in c.sections.iter_mut().flat_map(|s| s.activities.iter_mut()) {
+                if a.source.id == owner {
+                    a.files = files.clone();
+                }
+            }
+            c
+        };
+        let session = session(&server, None);
+        let mut stage = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let out = stage.root().join("subject");
+        let mut publish = |files: Vec<FileReference>| {
+            let materials: Vec<_> = files
+                .iter()
+                .map(|r| MaterialResult {
+                    staged: runtime().block_on(session.download(r, &mut stage, &Limits::new(1, 1).unwrap())),
+                    reference: r.clone(),
+                })
+                .collect();
+            publish_course(&with_files(files), &out, MaterialInput::Live(&materials)).unwrap()
+        };
+        let dir = "Přednášky/Prezentace k přednáškám";
+
+        // An earlier import stored the description link as a second copy (here: other bytes).
+        let first = publish(vec![content.clone(), intro.clone()]);
+        assert!(out.join(format!("{dir}/01_Uvod-2.pdf")).is_file());
+
+        // Identical bytes under one name are one file: the copy goes, links point to the first.
+        publish(vec![content.clone(), intro.clone(), c203.clone(), c206.clone()]);
+        let (doc, _) = manifest::load(&first.manifest).unwrap();
+        assert!(!out.join(format!("{dir}/01_Uvod-2.pdf")).exists());
+        assert_eq!(fs::read(out.join(format!("{dir}/01_Uvod.pdf"))).unwrap(), slides);
+        let mine: Vec<_> = manifest::entries(&doc, "artifacts")
+            .unwrap()
+            .iter()
+            .filter(|t| store::get(t, "owner_source_id") == Some(owner.as_str()))
+            .filter_map(|t| store::get(t, "path").map(str::to_owned))
+            .collect();
+        assert_eq!(
+            mine.iter().filter(|p| p.ends_with("01_Uvod.pdf") || p.ends_with("01_Uvod-2.pdf")).count(),
+            1,
+            "{mine:?}"
+        );
+        let links = super::super::web::artifact_links(&out, &doc, None);
+        assert_eq!(
+            links.get(&moodle::url_key(&intro.source.url)).map(String::as_str),
+            Some(format!("{dir}/01_Uvod.pdf").as_str())
+        );
+        assert!(
+            !manifest::entries(&doc, "items")
+                .unwrap()
+                .iter()
+                .any(|t| store::get(t, "path").is_some_and(|p| p.ends_with("01_Uvod-2.pdf")))
+        );
+        // Two entries of one folder stay two files even when identical.
+        assert!(out.join(format!("{dir}/c203/a.pdf")).is_file());
+        assert!(out.join(format!("{dir}/c206/a.pdf")).is_file());
+
+        // Importing the same again changes nothing.
+        let before = fs::read(&first.manifest).unwrap();
+        publish(vec![content.clone(), intro.clone(), c203.clone(), c206.clone()]);
+        assert_eq!(fs::read(&first.manifest).unwrap(), before);
+    }
+
+    #[test]
+    fn should_keep_a_duplicate_copy_that_has_progress() {
+        let pdf = |body: &'static [u8]| reply(200, "Content-Type: application/pdf\r\n", body, true);
+        let denied = || reply(403, "", b"denied", true);
+        let server = Server::new(vec![
+            pdf(b"%PDF-1.4\nslides"), denied(), pdf(b"%PDF-1.4\nolder"), denied(),
+            pdf(b"%PDF-1.4\nslides"), denied(), pdf(b"%PDF-1.4\nslides"), denied(),
+        ]);
+        let course = moodle::read_course_html(
+            include_str!("../../tests/fixtures/moodle/ial-course.html"),
+            "https://moodle.vut.cz/course/view.php?id=302503",
+            None,
+        )
+        .unwrap();
+        let mut c = course.clone();
+        let activity = c
+            .sections
+            .iter_mut()
+            .flat_map(|s| s.activities.iter_mut())
+            .find(|a| a.source.id.ends_with(":cm:712821"))
+            .unwrap();
+        let owner = activity.source.id.clone();
+        let file = |path: &str| FileReference {
+            source: Source {
+                id: format!("{owner}:file:{path}"),
+                url: server.url(&format!("/pluginfile.php/1372005/mod_folder/{path}")).to_string(),
+            },
+            owner_id: owner.clone(),
+            label: "pdf".into(),
+        };
+        activity.files = vec![file("content/0/01_Uvod.pdf"), file("intro/01_Uvod.pdf")];
+        let session = session(&server, None);
+        let mut stage = OwnedStage::new(&std::env::temp_dir()).unwrap();
+        let out = stage.root().join("subject");
+        let mut publish = || {
+            let materials: Vec<_> = activity_files(&c)
+                .into_iter()
+                .map(|r| MaterialResult {
+                    staged: runtime().block_on(session.download(&r, &mut stage, &Limits::new(1, 1).unwrap())),
+                    reference: r,
+                })
+                .collect();
+            publish_course(&c, &out, MaterialInput::Live(&materials)).unwrap()
+        };
+        let first = publish();
+        let text = fs::read_to_string(&first.manifest).unwrap();
+        let copy = text
+            .split("[[items]]")
+            .find(|t| t.contains("01_Uvod-2.pdf"))
+            .unwrap()
+            .to_owned();
+        let rated = copy.replacen("kind = \"file\"", "kind = \"file\"\nrating = 3", 1);
+        fs::write(&first.manifest, text.replace(&copy, &rated)).unwrap();
+        publish();
+        let dir = "Přednášky/Prezentace k přednáškám";
+        assert!(out.join(format!("{dir}/01_Uvod.pdf")).is_file());
+        assert!(out.join(format!("{dir}/01_Uvod-2.pdf")).is_file());
+        assert!(fs::read_to_string(&first.manifest).unwrap().contains("rating = 3"));
+    }
+
+    fn activity_files(c: &Course) -> Vec<FileReference> {
+        c.sections
+            .iter()
+            .flat_map(|s| &s.activities)
+            .flat_map(|a| a.files.clone())
+            .filter(|f| f.source.url.starts_with("http://127.0.0.1"))
+            .collect()
+    }
+
     #[test]
     fn should_publish_verified_source_not_equal_named_user_file_and_preserve_versions() {
         let body = b"%PDF-1.4\nfirst";
