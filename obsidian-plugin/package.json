@@ -11,9 +11,6 @@
 		"test": "vitest run"
 	},
 	"license": "MIT",
-	"pnpm": {
-		"onlyBuiltDependencies": ["esbuild"]
-	},
 	"devDependencies": {
 		"@types/node": "^22.10.0",
 		"builtin-modules": "^4.0.0",

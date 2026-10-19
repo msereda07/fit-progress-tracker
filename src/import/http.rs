@@ -145,6 +145,8 @@ pub struct OwnedStage {
 }
 impl OwnedStage {
     pub fn new(parent: &Path) -> Result<Self, LiveError> {
+        // The system temp dir may sit behind an OS symlink (macOS: /var -> /private/var).
+        let parent = &fs::canonicalize(parent).map_err(|_| LiveError::new("stage", "missing-parent"))?;
         workspace::safe_path(parent).map_err(|_| LiveError::new("stage", "unsafe-parent"))?;
         if !parent.is_dir() {
             return Err(LiveError::new("stage", "missing-parent"));
