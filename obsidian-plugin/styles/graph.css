@@ -180,19 +180,41 @@
 /* Edges */
 .fit-graph-edge {
 	stroke: var(--fit-graph-edge);
-	stroke-width: 1.5px;
+	stroke-width: calc(1.5px * var(--fit-graph-line-size, 1));
 	vector-effect: non-scaling-stroke;
+	transition: opacity 120ms ease;
+}
+
+.fit-graph-arrow {
+	fill: var(--fit-graph-edge);
+}
+
+/* Hover focus (as in Obsidian's graph): the node and its neighbours stay lit. */
+.fit-graph-svg.is-hovering .fit-graph-node:not(.is-highlight) {
+	opacity: 0.2;
+}
+
+.fit-graph-svg.is-hovering .fit-graph-edge:not(.is-highlight) {
+	opacity: 0.1;
+}
+
+.fit-graph-edge.is-highlight {
+	stroke: var(--fit-graph-primary);
 }
 
 /* Nodes */
 .fit-graph-node {
-	cursor: default;
+	cursor: grab;
 	outline: none;
 	transition: opacity 120ms ease;
 }
 
 .fit-graph-node.is-item {
 	cursor: pointer;
+}
+
+.fit-graph-node.is-dragging {
+	cursor: grabbing;
 }
 
 .fit-graph-node.is-dim {
@@ -281,6 +303,15 @@
 	fill: var(--fit-graph-ink);
 	font-size: var(--font-ui-medium);
 	dominant-baseline: hanging;
+	/* Set from zoom and the text fade threshold. */
+	opacity: var(--fit-graph-label-opacity, 1);
+	transition: opacity 120ms ease;
+}
+
+.fit-graph-node.is-highlight .fit-graph-label,
+.fit-graph-node.is-selected .fit-graph-label,
+.fit-graph-node.is-item:focus-visible .fit-graph-label {
+	opacity: 1;
 }
 
 .fit-graph-node.is-section .fit-graph-label {
@@ -385,8 +416,56 @@
 	background: var(--fit-graph-selected);
 }
 
+/* Graph settings: floating panel like Obsidian's graph controls. */
+.fit-graph-settings-button {
+	position: absolute;
+	top: var(--size-4-3);
+	right: var(--size-4-3);
+	z-index: 2;
+}
+
+.fit-graph-settings {
+	position: absolute;
+	top: calc(var(--size-4-3) + 36px);
+	right: var(--size-4-3);
+	z-index: 2;
+	width: 260px;
+	max-height: calc(100% - 60px);
+	overflow-y: auto;
+	padding: var(--size-4-2) var(--size-4-3);
+	background: var(--fit-graph-surface);
+	border: 1px solid var(--fit-graph-line);
+	border-radius: var(--radius-m);
+	box-shadow: var(--shadow-s);
+	font-size: var(--font-ui-small);
+}
+
+.fit-graph-settings-heading {
+	margin-top: var(--size-4-2);
+	font-weight: var(--font-semibold);
+	color: var(--fit-graph-muted);
+}
+
+.fit-graph-settings .setting-item {
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--size-4-1);
+	padding: var(--size-4-2) 0;
+	border: none;
+}
+
+.fit-graph-settings .setting-item-control {
+	justify-content: flex-start;
+}
+
+.fit-graph-settings .slider {
+	width: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
-	.fit-graph-node {
+	.fit-graph-node,
+	.fit-graph-edge,
+	.fit-graph-label {
 		transition: none;
 	}
 }

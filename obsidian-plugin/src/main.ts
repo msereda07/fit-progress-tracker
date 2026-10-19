@@ -1,8 +1,10 @@
-import { App, FileSystemAdapter, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf } from "obsidian";
+import { App, FileSystemAdapter, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, normalizePath } from "obsidian";
 import { Backend } from "./backend";
 import { SubjectsView, VIEW_TYPE_SUBJECTS } from "./view";
 import { register as registerInspector } from "./views/inspector";
 import { openGraph, refreshGraphs, register as registerGraph } from "./views/graph";
+import { OBSIDIAN_GRAPH_DEFAULTS, parseGraphConfig } from "./views/graph-forces";
+import type { GraphConfig } from "./views/graph-forces";
 import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
 import { MoodleConnection } from "./session";
 
@@ -13,6 +15,8 @@ export interface FitTrackerSettings {
 	/** Empty means: use the last semester reported by list-semesters. */
 	semester: string;
 	rememberDevice: boolean;
+	/** Study graph display/forces changed in its panel; absent means: follow the vault's Obsidian graph settings. */
+	graph?: Partial<GraphConfig>;
 }
 
 const DEFAULT_SETTINGS: FitTrackerSettings = {
@@ -52,6 +56,18 @@ export default class FitTrackerPlugin extends Plugin {
 			},
 			onSubjectChange: () => {
 				void inspector.select(null);
+			},
+			graphConfig: {
+				load: async () => ({ ...(await this.obsidianGraphConfig()), ...parseGraphConfig(this.settings.graph) }),
+				save: async (config) => {
+					this.settings.graph = config;
+					await this.saveSettings();
+				},
+				reset: async () => {
+					delete this.settings.graph;
+					await this.saveSettings();
+					return this.obsidianGraphConfig();
+				},
 			},
 		});
 		const start = registerStart(this, {
@@ -94,6 +110,19 @@ export default class FitTrackerPlugin extends Plugin {
 				new Notice(`FIT Tracker: ${error instanceof Error ? error.message : String(error)}`);
 			});
 		});
+	}
+
+	/** Obsidian's own graph view settings (`<configDir>/graph.json`) over its defaults. */
+	async obsidianGraphConfig(): Promise<GraphConfig> {
+		const path = normalizePath(`${this.app.vault.configDir}/graph.json`);
+		const adapter = this.app.vault.adapter;
+		if (!(await adapter.exists(path))) return { ...OBSIDIAN_GRAPH_DEFAULTS };
+		try {
+			return { ...OBSIDIAN_GRAPH_DEFAULTS, ...parseGraphConfig(JSON.parse(await adapter.read(path))) };
+		} catch (error) {
+			new Notice(`FIT Tracker: ignoring ${path}: ${error instanceof Error ? error.message : String(error)}`);
+			return { ...OBSIDIAN_GRAPH_DEFAULTS };
+		}
 	}
 
 	vaultBasePath(): string {

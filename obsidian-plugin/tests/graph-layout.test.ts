@@ -175,7 +175,7 @@ describe("graph layout edge cases and viewport", () => {
 		expect((100 - zoomed.tx) / zoomed.scale).toBeCloseTo((100 - start.tx) / start.scale);
 		expect((100 - zoomed.ty) / zoomed.scale).toBeCloseTo((100 - start.ty) / start.scale);
 		expect(zoomAt(start, 100, 0, 0).scale).toBe(3);
-		expect(zoomAt(start, 0.001, 0, 0).scale).toBe(0.25);
+		expect(zoomAt(start, 0.001, 0, 0).scale).toBe(0.1);
 		expect(actualSizeViewport(800, 400)).toEqual({ scale: 1, tx: 400, ty: 200 });
 	});
 
