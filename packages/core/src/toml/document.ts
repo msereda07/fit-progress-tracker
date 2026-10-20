@@ -1,11 +1,40 @@
 // Format-preserving TOML document (the `toml_edit` equivalent): the source is kept as
 // header/statement text per table, and edits only splice the statements they touch.
 
-import { parse } from "smol-toml";
+import { parse, TomlError } from "smol-toml";
 import { type Line, Table } from "./table";
 import { formatKey, formatValue, parseKey, parseValue, type TomlValue } from "./value";
 
-const validate = (text: string): Record<string, unknown> => parse(text, { integersAsBigInt: "asNeeded" });
+/**
+ * Rewrites a smol-toml error into the wording of toml_edit (`TOML parse error at line N, column M`,
+ * a source snippet, then the reason); callers and black-box tests rely on the line and column words.
+ */
+function parseError(error: unknown, text: string): unknown {
+	if (!(error instanceof TomlError)) return error;
+	const lines = text.split("\n");
+	if (lines.at(-1) === "") lines.pop();
+	let line = error.line;
+	let column = error.column;
+	const trimmed = (n: number): string => (lines[n - 1] ?? "").replace(/\r$/, "");
+	if (line > lines.length) {
+		// The error is at end of input: toml_edit points just past the last line.
+		line = Math.max(lines.length, 1);
+		column = trimmed(line).length + 1;
+	}
+	const gutter = " ".repeat(String(line).length);
+	const reason = (error.message.split("\n")[0] ?? "").replace(/^Invalid TOML document: /, "");
+	return new Error(
+		`TOML parse error at line ${line}, column ${column}\n${gutter} |\n${line} | ${trimmed(line)}\n${gutter} | ${" ".repeat(Math.max(column - 1, 0))}^\n${reason}\n`,
+	);
+}
+
+const validate = (text: string): Record<string, unknown> => {
+	try {
+		return parse(text, { integersAsBigInt: "asNeeded" });
+	} catch (error) {
+		throw parseError(error, text);
+	}
+};
 
 export { Table } from "./table";
 export type { TomlValue } from "./value";
