@@ -3,9 +3,10 @@
 
 import * as fs from "node:fs";
 import * as nodePath from "node:path";
-import { type Table, TomlDocument } from "../toml/document";
+import { assertValidToml, type Table, TomlDocument } from "../toml/document";
 import { relativeFile } from "./discovery";
-import { ioError, safePath } from "./workspace";
+import { validateArtifacts } from "./validate";
+import { ioError, safePath, writeAll } from "./workspace";
 
 let nextTemp = 0;
 
@@ -83,7 +84,7 @@ function validateTree(entry: Table, subject: string, context: string): void {
 	}
 }
 
-/** Identity checks that do not depend on imported artifacts. */
+/** Identity and imported-artifact checks (Rust `storage::import::validate_metadata`). */
 export function validateMetadata(subject: string, doc: TomlDocument): void {
 	const ids = new Set<string>();
 	const sources = new Set<string>();
@@ -104,6 +105,7 @@ export function validateMetadata(subject: string, doc: TomlDocument): void {
 			}
 		}
 	}
+	validateArtifacts(subject, doc);
 }
 
 export function load(path: string): { doc: TomlDocument; bytes: Buffer } {
@@ -142,14 +144,15 @@ export function load(path: string): { doc: TomlDocument; bytes: Buffer } {
 	return { doc, bytes };
 }
 
-function syncDirectory(dir: string): void {
+/** Syncs the directory after publishing `path`; failures name `path`, like the Rust CLI. */
+function syncDirectory(path: string): void {
 	let fd: number | undefined;
 	try {
-		fd = fs.openSync(dir, "r");
+		fd = fs.openSync(nodePath.dirname(path), "r");
 		fs.fsyncSync(fd);
 	} catch (error) {
 		// Directories cannot be opened for sync on Windows.
-		if (process.platform !== "win32") throw ioError(dir, error);
+		if (process.platform !== "win32") throw ioError(path, error);
 	} finally {
 		if (fd !== undefined) fs.closeSync(fd);
 	}
@@ -167,7 +170,7 @@ function writeTemp(path: string, bytes: Uint8Array): string {
 			throw ioError(temp, error);
 		}
 		try {
-			fs.writeSync(fd, bytes);
+			writeAll(fd, bytes);
 			fs.fsyncSync(fd);
 		} catch (error) {
 			fs.closeSync(fd);
@@ -187,6 +190,7 @@ export function publishNew(path: string, doc: TomlDocument): void {
 /** Atomic no-clobber publish: a hard link fails when the target already exists. */
 export function publishBytes(path: string, bytes: Uint8Array): void {
 	safePath(path);
+	assertValidToml(Buffer.from(bytes).toString("utf8"));
 	const temp = writeTemp(path, bytes);
 	try {
 		fs.linkSync(temp, path);
@@ -195,7 +199,7 @@ export function publishBytes(path: string, bytes: Uint8Array): void {
 	} finally {
 		fs.rmSync(temp, { force: true });
 	}
-	syncDirectory(nodePath.dirname(path));
+	syncDirectory(path);
 }
 
 function readSnapshot(path: string): Buffer {
@@ -212,9 +216,12 @@ function readSnapshot(path: string): Buffer {
  */
 export function replaceChecked(path: string, original: Uint8Array, doc: TomlDocument): void {
 	safePath(path);
+	const text = doc.toString();
+	// Never write a manifest that no longer parses, whatever edit produced it.
+	assertValidToml(text);
 	const changed = (): Error => new Error(`${path} changed since read; retry`);
 	if (!readSnapshot(path).equals(original)) throw changed();
-	const temp = writeTemp(path, Buffer.from(doc.toString(), "utf8"));
+	const temp = writeTemp(path, Buffer.from(text, "utf8"));
 	try {
 		safePath(path);
 		if (!readSnapshot(path).equals(original)) throw changed();
@@ -223,7 +230,7 @@ export function replaceChecked(path: string, original: Uint8Array, doc: TomlDocu
 		fs.rmSync(temp, { force: true });
 		throw error;
 	}
-	syncDirectory(nodePath.dirname(path));
+	syncDirectory(path);
 }
 
 /** Imported artifacts as plain data (read-only view of `[[artifacts]]`). */

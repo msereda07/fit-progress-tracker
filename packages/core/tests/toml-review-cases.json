@@ -1,0 +1,692 @@
+[
+ {
+  "finding": "1",
+  "name": "dotted-keys-stay-on-item",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\nmeta.x = 1\ndone = false\nmeta.y = 2\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\nmeta.x = 1\nmeta.y = 2\ndone = false\nprogress = \"[          ] not rated\"\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "1",
+  "name": "dotted-keys-at-end",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nmeta.x = 1\n[[items]]\nid='q'\nsection='week'\nkind='t'\ntitle='Q'\ndone=false\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 2\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nmeta.x = 1\nprogress = \"[          ] not rated\"\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n[[items]]\nid='q'\nsection='week'\nkind='t'\ntitle='Q'\ndone=false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "1",
+  "name": "dotted-keys-regrouped-without-edits",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\nmeta.x = 1\ndone = false\n# c\nmeta.y = 2 # t\n",
+  "ops": [],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\nmeta.x = 1\n# c\nmeta.y = 2 # t\ndone = false\n",
+  "lines": []
+ },
+ {
+  "finding": "1",
+  "name": "dotted-keys-nested-regroup",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\na.b.c = 1\na.d = 2\ndone = false\na.b.e = 3\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\na.b.c = 1\na.b.e = 3\na.d = 2\ndone = false\nprogress = \"[          ] not rated\"\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "1",
+  "name": "dotted-keys-in-subtask",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n[[items.subtasks]]\ntitle = 'S'\nm.x = 1\ndone = false\nm.y = 2\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p/S",
+    "title": "B",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nprogress = \"[          ] not rated\"\n[[items.subtasks]]\ntitle = 'S'\nm.x = 1\nm.y = 2\ndone = false\nprogress = \"[          ] not rated\"\n\n[[items.subtasks.subtasks]]\ntitle = \"B\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "1",
+  "name": "dotted-keys-root",
+  "manifest": "a.x = 1\ncode = 'IZP'\na.y = 2\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "a.x = 1\na.y = 2\ncode = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nprogress = \"[          ] not rated\"\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "progress-table-on-parent",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n[items.progress]\nx = 1\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nprogress= \"[          ] not rated\"\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "progress-table-on-leaf",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n[items.progress]\nx = 1\n",
+  "ops": [
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n",
+  "lines": [
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "root-progress-table",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n[progress]\nx = 1\n",
+  "ops": [
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress= \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n",
+  "lines": [
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "root-unrated-table",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n[unrated]\nx = 1\n",
+  "ops": [
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nunrated= 1\nprogress = \"[          ] not rated\"\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n",
+  "lines": [
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "table-decor-comments-parent",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n# before prog\n[items.progress] # hdr\nx = 1\n# trail of prog\n\n[items.other]\ny=1\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nprogress= \"[          ] not rated\"\n# trail of prog\n\n[items.other]\ny=1\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "table-decor-comments-leaf",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n# before prog\n[items.progress] # hdr\nx = 1\n# trail of prog\n\n[items.other]\ny=1\n",
+  "ops": [
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n# trail of prog\n\n[items.other]\ny=1\n",
+  "lines": [
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "nested-subtable-goes-with-progress",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n[items.progress]\nx = 1\n[items.progress.deep]\nz = 2\n[items.other]\ny=1\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nprogress= \"[          ] not rated\"\n[items.other]\ny=1\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "replaced-table-keeps-slot-before-rating",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n[items.progress]\nx = 1\n[items.meta]\nm=1\n",
+  "ops": [
+   {
+    "op": "rate",
+    "section": "week",
+    "target": "p",
+    "weight": 3
+   },
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] 0%\"\nunrated = 0\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nprogress= \"[          ] 0%\"\nrating = 3\n[items.meta]\nm=1\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\nrating = 3\n",
+  "lines": [
+   "ok",
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "quoted-table-key-kept",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n[items.\"progress\"]\nx = 1\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n\"progress\"= \"[          ] not rated\"\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "spaced-table-key-kept",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n[ items . progress ]\nx = 1\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n progress = \"[          ] not rated\"\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "removed-leaf-progress-takes-its-comment",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n# why\nprogress = 'x' # c\nrating = 2\n",
+  "ops": [
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] 0%\"\nunrated = 0\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nrating = 2\n",
+  "lines": [
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "removed-leaf-progress-keeps-trailing-comment",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\n# a\ndone = false\n\n# why\nprogress = 'x' # c\n# tail\n",
+  "ops": [
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\n# a\ndone = false\n# tail\n",
+  "lines": [
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "dotted-progress-removed-on-leaf",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\nprogress.x = 1\ndone = false\nprogress.y = 2\n",
+  "ops": [
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n",
+  "lines": [
+   "ok"
+  ]
+ },
+ {
+  "finding": "2",
+  "name": "dotted-progress-replaced-on-parent",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\nprogress.x = 1\ndone = false\nprogress.y = 2\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\nprogress = \"[          ] not rated\"\ndone = false\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "3",
+  "name": "artifacts-after-items",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[moodle]\nsource_id = 'c1'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'Tp'\ndone = false\n[[artifacts]]\nid = 'a1'\nowner_source_id = 'c1'\nsource_url = 'https://m.example/a1.pdf'\nstatus = 'local'\nwork_item_id = 'p'\n[[artifacts.versions]]\npath = 'f.pdf'\nsource_baseline = 'b1'\nrendered_baseline = 'b2'\n[[artifacts]]\nid = 'a2'\nowner_source_id = 'c1:cm:7'\nsource_url = 'https://m.example/a2.pdf'\nstatus = 'local'\n",
+  "ops": [
+   {
+    "op": "add_item",
+    "section": "week",
+    "kind": "task",
+    "title": "N",
+    "path": null
+   },
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "Tp",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "add_section",
+    "title": "Lab"
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 2\n[moodle]\nsource_id = 'c1'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n\n[[sections]]\nid = \"lab\"\ntitle = \"Lab\"\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'Tp'\ndone = false\nprogress = \"[          ] not rated\"\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n\n[[items]]\nid = \"manual-1\"\nsection = \"week\"\nkind = \"task\"\ntitle = \"N\"\ndone = false\n[[artifacts]]\nid = 'a1'\nowner_source_id = 'c1'\nsource_url = 'https://m.example/a1.pdf'\nstatus = 'local'\nwork_item_id = 'p'\n[[artifacts.versions]]\npath = 'f.pdf'\nsource_baseline = 'b1'\nrendered_baseline = 'b2'\n[[artifacts]]\nid = 'a2'\nowner_source_id = 'c1:cm:7'\nsource_url = 'https://m.example/a2.pdf'\nstatus = 'local'\n",
+  "lines": [
+   "ok",
+   "ok",
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "3",
+  "name": "artifacts-interleaved-with-items",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[moodle]\nsource_id = 'c1'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'Tp'\ndone = false\n[[artifacts]]\nid = 'a1'\nowner_source_id = 'c1'\nsource_url = 'https://m.example/a1.pdf'\nstatus = 'local'\nwork_item_id = 'p'\n[[artifacts.versions]]\npath = 'f.pdf'\nsource_baseline = 'b1'\nrendered_baseline = 'b2'\n[[items]]\nid = 'q'\nsection = 'week'\nkind = 'task'\ntitle = 'Tq'\ndone = false\n[[artifacts]]\nid = 'a2'\nowner_source_id = 'c1'\nsource_url = 'https://m.example/a2.pdf'\nstatus = 'local'\n",
+  "ops": [
+   {
+    "op": "add_item",
+    "section": "week",
+    "kind": "task",
+    "title": "N",
+    "path": null
+   },
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "Tp",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "Tq",
+    "title": "B",
+    "weight": 2
+   },
+   {
+    "op": "add_section",
+    "title": "Lab"
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] 0%\"\nunrated = 2\n[moodle]\nsource_id = 'c1'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n\n[[sections]]\nid = \"lab\"\ntitle = \"Lab\"\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'Tp'\ndone = false\nprogress = \"[          ] not rated\"\n\n[[items.subtasks]]\ntitle = \"A\"\ndone = false\n[[artifacts]]\nid = 'a1'\nowner_source_id = 'c1'\nsource_url = 'https://m.example/a1.pdf'\nstatus = 'local'\nwork_item_id = 'p'\n[[artifacts.versions]]\npath = 'f.pdf'\nsource_baseline = 'b1'\nrendered_baseline = 'b2'\n[[items]]\nid = 'q'\nsection = 'week'\nkind = 'task'\ntitle = 'Tq'\ndone = false\nprogress = \"[          ] 0%\"\n\n[[items.subtasks]]\ntitle = \"B\"\ndone = false\nrating = 2\n\n[[items]]\nid = \"manual-1\"\nsection = \"week\"\nkind = \"task\"\ntitle = \"N\"\ndone = false\n[[artifacts]]\nid = 'a2'\nowner_source_id = 'c1'\nsource_url = 'https://m.example/a2.pdf'\nstatus = 'local'\n",
+  "lines": [
+   "ok",
+   "ok",
+   "ok",
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "4",
+  "name": "planned-subtasks-before-sibling-table",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nsubtasks = [] # planned\n[items.meta]\nz = 1\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nprogress = \"[          ] not rated\"\n\n[[items.subtasks]] # planned\ntitle = \"A\"\ndone = false\n[items.meta]\nz = 1\n",
+  "lines": [
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "5",
+  "name": "quoted-header-first-element",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[ \"items\" ]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'Tp'\ndone = false\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "p",
+    "title": "A",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   },
+   {
+    "op": "add_item",
+    "section": "week",
+    "kind": "task",
+    "title": "N",
+    "path": null
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 1\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[ \"items\" ]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'Tp'\ndone = false\nprogress = \"[          ] not rated\"\n\n[[\"items\".subtasks]]\ntitle = \"A\"\ndone = false\n\n[[ \"items\" ]]\nid = \"manual-1\"\nsection = \"week\"\nkind = \"task\"\ntitle = \"N\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "5",
+  "name": "quoted-header-mixed-spelling",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[ \"items\" ]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'Tp'\ndone = false\n[[ items . 'subtasks' ]]\ntitle = 'A'\ndone = false\n[[items]]\nid = 'q'\nsection = 'week'\nkind = 'task'\ntitle = 'Tq'\ndone = false\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "Tp",
+    "title": "B",
+    "weight": null
+   },
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "Tq",
+    "title": "B",
+    "weight": null
+   },
+   {
+    "op": "add_item",
+    "section": "week",
+    "kind": "task",
+    "title": "N",
+    "path": null
+   },
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "Tp/A",
+    "title": "C",
+    "weight": null
+   },
+   {
+    "op": "refresh"
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\nprogress = \"[          ] not rated\"\nunrated = 4\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[ \"items\" ]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'Tp'\ndone = false\nprogress = \"[          ] not rated\"\n[[ \"items\". 'subtasks' ]]\ntitle = 'A'\ndone = false\nprogress = \"[          ] not rated\"\n\n[[\"items\". 'subtasks'.subtasks]]\ntitle = \"C\"\ndone = false\n\n[[ \"items\". 'subtasks' ]]\ntitle = \"B\"\ndone = false\n[[ \"items\" ]]\nid = 'q'\nsection = 'week'\nkind = 'task'\ntitle = 'Tq'\ndone = false\nprogress = \"[          ] not rated\"\n\n[[\"items\".subtasks]]\ntitle = \"B\"\ndone = false\n\n[[ \"items\" ]]\nid = \"manual-1\"\nsection = \"week\"\nkind = \"task\"\ntitle = \"N\"\ndone = false\n",
+  "lines": [
+   "ok",
+   "ok",
+   "ok",
+   "ok",
+   "ok"
+  ]
+ },
+ {
+  "finding": "5",
+  "name": "later-element-printed-with-first-spelling",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[ \"items\" ]]\nid = 'a'\nsection = 'week'\nkind = 'task'\ntitle = 'Ta'\ndone = false\n[[items]]\nid = 'b'\nsection = 'week'\nkind = 'task'\ntitle = 'Tb'\ndone = false\n",
+  "ops": [],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[ \"items\" ]]\nid = 'a'\nsection = 'week'\nkind = 'task'\ntitle = 'Ta'\ndone = false\n[[ \"items\" ]]\nid = 'b'\nsection = 'week'\nkind = 'task'\ntitle = 'Tb'\ndone = false\n",
+  "lines": []
+ },
+ {
+  "finding": "5",
+  "name": "later-element-printed-with-first-spelling-bare",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'a'\nsection = 'week'\nkind = 'task'\ntitle = 'Ta'\ndone = false\n[[ \"items\" ]]\nid = 'b'\nsection = 'week'\nkind = 'task'\ntitle = 'Tb'\ndone = false\n",
+  "ops": [],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'a'\nsection = 'week'\nkind = 'task'\ntitle = 'Ta'\ndone = false\n[[items]]\nid = 'b'\nsection = 'week'\nkind = 'task'\ntitle = 'Tb'\ndone = false\n",
+  "lines": []
+ },
+ {
+  "finding": "5",
+  "name": "subtask-header-respelled",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'a'\nsection = 'week'\nkind = 'task'\ntitle = 'Ta'\ndone = false\n[[ items . subtasks ]]\ntitle='x'\ndone=false\n[[items.subtasks]]\ntitle='y'\ndone=false\n",
+  "ops": [],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'a'\nsection = 'week'\nkind = 'task'\ntitle = 'Ta'\ndone = false\n[[ items. subtasks ]]\ntitle='x'\ndone=false\n[[ items. subtasks ]]\ntitle='y'\ndone=false\n",
+  "lines": []
+ },
+ {
+  "finding": "5",
+  "name": "table-header-key-blanks",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'a'\nsection = 'week'\nkind = 'task'\ntitle = 'Ta'\ndone = false\n[ a . b ]\nz=1\n[a.c]\nz=1\n[ a.d ]\nz=1\n[ \"a\" . e ]\nz=1\n[a. b . f]\nz=1\n",
+  "ops": [],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'a'\nsection = 'week'\nkind = 'task'\ntitle = 'Ta'\ndone = false\n[ a . b ]\nz=1\n[a .c]\nz=1\n[ a .d ]\nz=1\n[ a . e ]\nz=1\n[a . b. f]\nz=1\n",
+  "lines": []
+ },
+ {
+  "finding": "5",
+  "name": "new-subtask-under-respelled-parent",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[ \"items\" ]]\nid = 'a'\nsection = 'week'\nkind = 'task'\ntitle = 'Ta'\ndone = false\n[[ items . subtasks ]]\ntitle='x'\ndone=false\n[[items.subtasks]]\ntitle='y'\ndone=false\n",
+  "ops": [
+   {
+    "op": "add_subtask",
+    "section": "week",
+    "target": "Ta",
+    "title": "N",
+    "weight": null
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[ \"items\" ]]\nid = 'a'\nsection = 'week'\nkind = 'task'\ntitle = 'Ta'\ndone = false\n[[ \"items\". subtasks ]]\ntitle='x'\ndone=false\n[[ \"items\". subtasks ]]\ntitle='y'\ndone=false\n\n[[ \"items\". subtasks ]]\ntitle = \"N\"\ndone = false\n",
+  "lines": [
+   "ok"
+  ]
+ },
+ {
+  "finding": "11",
+  "name": "numeric-item-paths-parse-as-usize",
+  "manifest": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\n[[items.subtasks]]\ntitle = 'S'\ndone = false\n",
+  "ops": [
+   {
+    "op": "rate",
+    "section": "week",
+    "target": "9007199254740993",
+    "weight": 3
+   },
+   {
+    "op": "rate",
+    "section": "week",
+    "target": "9007199254740992",
+    "weight": 3
+   },
+   {
+    "op": "rate",
+    "section": "week",
+    "target": "18446744073709551615",
+    "weight": 3
+   },
+   {
+    "op": "rate",
+    "section": "week",
+    "target": "18446744073709551616",
+    "weight": 3
+   },
+   {
+    "op": "rate",
+    "section": "week",
+    "target": "1.9007199254740993",
+    "weight": 3
+   },
+   {
+    "op": "rate",
+    "section": "week",
+    "target": "1.18446744073709551616",
+    "weight": 3
+   },
+   {
+    "op": "rate",
+    "section": "week",
+    "target": "0",
+    "weight": 3
+   },
+   {
+    "op": "rate",
+    "section": "week",
+    "target": "1.0",
+    "weight": 3
+   },
+   {
+    "op": "rate",
+    "section": "week",
+    "target": "00000000000000000000001",
+    "weight": 3
+   },
+   {
+    "op": "rate",
+    "section": null,
+    "target": "9007199254740993",
+    "weight": 3
+   },
+   {
+    "op": "rate",
+    "section": null,
+    "target": "18446744073709551616",
+    "weight": 3
+   }
+  ],
+  "bytes": "code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'p'\nsection = 'week'\nkind = 'task'\ntitle = 'P'\ndone = false\nrating = 3\n[[items.subtasks]]\ntitle = 'S'\ndone = false\n",
+  "lines": [
+   "err: item number not found in section",
+   "err: item number not found in section",
+   "err: item number not found in section",
+   "err: item 18446744073709551616 not found: specify --section or use a displayed numeric path",
+   "err: subtask number not found",
+   "err: item 1.18446744073709551616 not found: specify --section or use a displayed numeric path",
+   "err: item 0 not found: specify --section or use a displayed numeric path",
+   "err: item 1.0 not found: specify --section or use a displayed numeric path",
+   "ok",
+   "err: numeric --item requires --section",
+   "err: item 18446744073709551616 not found: specify --section or use a displayed numeric path"
+  ]
+ }
+]

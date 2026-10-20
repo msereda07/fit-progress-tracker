@@ -5,6 +5,68 @@ import { publishNew, replaceChecked } from "./manifest";
 
 const PREFERENCE = ".fpt.toml";
 
+/** Writes every byte (`write_all`): `writeSync` may accept fewer bytes than requested. */
+export function writeAll(fd: number, bytes: Uint8Array): void {
+	let offset = 0;
+	while (offset < bytes.length) {
+		const written = fs.writeSync(fd, bytes, offset, bytes.length - offset);
+		if (written === 0) throw new Error("failed to write whole buffer");
+		offset += written;
+	}
+}
+
+/** Rust orders `String` by UTF-8 bytes, which is not JavaScript's UTF-16 code unit order. */
+export function byteCompare(a: string, b: string): number {
+	return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+}
+
+function components(path: string): string[] {
+	const parts = path.split(nodePath.sep === "\\" ? /[\\/]/ : "/").filter((part) => part !== "" && part !== ".");
+	return path.startsWith(nodePath.sep) ? [nodePath.sep, ...parts] : parts;
+}
+
+/** Rust's `PathBuf` order: component by component, each compared as bytes ("A/x" < "A-b/x"). */
+export function comparePaths(a: string, b: string): number {
+	const x = components(a);
+	const y = components(b);
+	for (let i = 0; i < Math.min(x.length, y.length); i++) {
+		const order = byteCompare(x[i] as string, y[i] as string);
+		if (order !== 0) return order;
+	}
+	return x.length - y.length;
+}
+
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const LOSSY_UTF8 = new TextDecoder("utf-8", { ignoreBOM: true });
+
+/** One directory entry with its raw bytes; `name` is null unless the file name is valid UTF-8. */
+export interface RawEntry {
+	raw: Buffer;
+	name: string | null;
+	/** Name with invalid bytes replaced by U+FFFD, like `OsStr::to_string_lossy`. */
+	lossy: string;
+}
+
+export function rawEntry(raw: Buffer): RawEntry {
+	let name: string | null = null;
+	try {
+		name = STRICT_UTF8.decode(raw);
+	} catch {
+		// not UTF-8
+	}
+	return { raw, name, lossy: name ?? LOSSY_UTF8.decode(raw) };
+}
+
+/** Directory entries as bytes, so names that are not UTF-8 stay distinguishable and addressable. */
+export function readEntries(dir: string | Buffer): RawEntry[] {
+	return fs.readdirSync(dir, { encoding: "buffer" }).map(rawEntry);
+}
+
+/** `dir/name` as bytes for entries whose name may not be UTF-8. */
+export function joinRaw(dir: string | Buffer, raw: Buffer): Buffer {
+	return Buffer.concat([Buffer.isBuffer(dir) ? dir : Buffer.from(dir, "utf8"), Buffer.from(nodePath.sep), raw]);
+}
+
 /** `path: message` like the Rust CLI's I/O errors. */
 export function ioError(path: string, error: unknown): Error {
 	const message = error instanceof Error ? error.message : String(error);

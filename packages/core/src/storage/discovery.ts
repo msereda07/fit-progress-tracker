@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import type { TomlDocument } from "../toml/document";
 import { artifacts, entries } from "./manifest";
-import { ioError, isNotFound, safePath } from "./workspace";
+import { byteCompare, ioError, isNotFound, joinRaw, readEntries, safePath } from "./workspace";
 
 /** Resolves a subject-relative path; absolute, `.`-leading and `..` components are refused. */
 export function relativeFile(subject: string, relative: string): string {
@@ -20,33 +20,38 @@ export function relativeFile(subject: string, relative: string): string {
 	return full;
 }
 
-function scan(dir: string, subject: string, manifestName: string, tracked: ReadonlySet<string>, found: string[]): void {
-	let names: string[];
+/**
+ * Files below `dir` that the manifest does not account for. Paths are handled as bytes and reported with
+ * invalid UTF-8 replaced by U+FFFD (`to_string_lossy`); `prefix` is the lossy path of `dir` below the subject.
+ */
+function scan(dir: string | Buffer, prefix: string, manifestName: string, tracked: ReadonlySet<string>, found: string[]): void {
+	let entries: ReturnType<typeof readEntries>;
 	try {
-		names = fs.readdirSync(dir);
+		entries = readEntries(dir);
 	} catch (error) {
-		throw ioError(dir, error);
+		throw ioError(dir.toString(), error);
 	}
-	for (const name of names) {
-		const path = nodePath.join(dir, name);
+	for (const entry of entries) {
+		const path = joinRaw(dir, entry.raw);
 		let stat: fs.Stats;
 		try {
 			stat = fs.lstatSync(path);
 		} catch (error) {
-			throw ioError(path, error);
+			throw ioError(path.toString(), error);
 		}
 		if (stat.isSymbolicLink()) continue;
+		const relative = prefix === "" ? entry.lossy : `${prefix}/${entry.lossy}`;
 		if (stat.isDirectory()) {
-			scan(path, subject, manifestName, tracked, found);
+			scan(path, relative, manifestName, tracked, found);
 		} else if (stat.isFile()) {
-			const relative = nodePath.relative(subject, path).split(nodePath.sep).join("/");
+			const reported = relative.replaceAll("\\", "/");
 			if (
-				!tracked.has(relative) &&
-				!(dir === subject && name === manifestName) &&
-				!name.startsWith(".fit-") &&
-				name !== ".fit-progress-tracker.toml"
+				!tracked.has(reported) &&
+				!(prefix === "" && entry.lossy === manifestName) &&
+				!entry.lossy.startsWith(".fit-") &&
+				entry.lossy !== ".fit-progress-tracker.toml"
 			) {
-				found.push(relative);
+				found.push(reported);
 			}
 		}
 	}
@@ -105,7 +110,7 @@ export function statuses(subject: string, doc: TomlDocument): { statuses: string
 	const code = doc.root.str("code");
 	if (code === undefined) throw new Error("missing code");
 	const untracked: string[] = [];
-	scan(subject, subject, `${code}.toml`, trackedPaths(doc), untracked);
-	untracked.sort();
+	scan(subject, "", `${code}.toml`, trackedPaths(doc), untracked);
+	untracked.sort(byteCompare);
 	return { statuses: result, untracked };
 }

@@ -12,6 +12,7 @@ import { addItem, addSection, addSubtask, rateTarget, setDoneTarget, toggleTarge
 import { entries, field, newSubject, publishNew, rating } from "@fpt/core/src/storage/manifest";
 import { createNote, discardNote } from "@fpt/core/src/storage/notes";
 import { project } from "@fpt/core/src/storage/projection";
+import { toJson } from "@fpt/core/src/serialize";
 import { completionState as completion, refreshProgress } from "@fpt/core/src/storage/progress";
 import {
 	absolute,
@@ -544,7 +545,7 @@ export async function run(argv: readonly string[]): Promise<number> {
 			failure === undefined
 				? { v: 1, ok: true, command, result: out.result, warnings: out.warnings }
 				: { v: 1, ok: false, command, error: { code: errorCode(failure), message: failure }, warnings: out.warnings };
-		writeOut(`${JSON.stringify(envelope)}\n`);
+		writeOut(`${toJson(envelope)}\n`);
 	} else if (failure !== undefined) {
 		writeErr(`${failure}\n`);
 	}

@@ -84,24 +84,33 @@ function parseString(text: string, start: number): Parsed<string> {
 	return { value: literal ? body : unescapeBasic(body, false), end: i + 1 };
 }
 
+export interface ParsedKey extends Parsed<string[]> {
+	/** Each segment as written: the blanks before it, its own token (quotes included) and the blanks after it. */
+	parts: { pre: string; repr: string; suf: string }[];
+}
+
 /** Dotted key starting at `start` (bare or quoted segments); `end` is past trailing blanks. */
-export function parseKey(text: string, start: number): Parsed<string[]> {
+export function parseKey(text: string, start: number): ParsedKey {
 	const segments: string[] = [];
+	const parts: ParsedKey["parts"] = [];
 	let i = start;
 	for (;;) {
+		const from = i;
 		while (text.charAt(i) === " " || text.charAt(i) === "\t") i++;
+		const reprStart = i;
 		const ch = text.charAt(i);
 		if (ch === '"' || ch === "'") {
 			const parsed = parseString(text, i);
 			segments.push(parsed.value);
 			i = parsed.end;
 		} else {
-			const from = i;
 			while (/[A-Za-z0-9_-]/.test(text.charAt(i))) i++;
-			segments.push(text.slice(from, i));
+			segments.push(text.slice(reprStart, i));
 		}
+		const reprEnd = i;
 		while (text.charAt(i) === " " || text.charAt(i) === "\t") i++;
-		if (text.charAt(i) !== ".") return { value: segments, end: i };
+		parts.push({ pre: text.slice(from, reprStart), repr: text.slice(reprStart, reprEnd), suf: text.slice(reprEnd, i) });
+		if (text.charAt(i) !== ".") return { value: segments, end: i, parts };
 		i++;
 	}
 }

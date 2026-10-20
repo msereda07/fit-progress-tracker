@@ -5,7 +5,7 @@ import * as nodePath from "node:path";
 import type { TomlDocument } from "../toml/document";
 import { load, replaceChecked } from "./manifest";
 import { type Progress, refreshProgress } from "./progress";
-import { checkCode, ioError, isCode, isNotFound, safePath, semesterParts } from "./workspace";
+import { checkCode, comparePaths, ioError, isCode, isNotFound, readEntries, safePath, semesterParts } from "./workspace";
 
 export function absolute(path: string): string {
 	return nodePath.resolve(path);
@@ -21,16 +21,18 @@ export function semesterDir(root: string, semester: string): string {
 /** Every `<CODE>.toml` one level below the semester folder, one per subject folder. */
 export function subjectManifests(dir: string): string[] {
 	safePath(dir);
-	let folders: fs.Dirent[];
+	let folders: ReturnType<typeof readEntries>;
 	try {
-		folders = fs.readdirSync(dir, { withFileTypes: true });
+		folders = readEntries(dir);
 	} catch (error) {
 		if (isNotFound(error)) return [];
 		throw ioError(dir, error);
 	}
 	const found: string[] = [];
 	for (const folder of folders) {
-		if (!folder.isDirectory()) continue;
+		// A folder whose name is not valid UTF-8 cannot be addressed by a string path here; it is ignored.
+		if (folder.name === null) continue;
+		if (fs.lstatSync(nodePath.join(dir, folder.name), { throwIfNoEntry: false })?.isDirectory() !== true) continue;
 		const folderPath = nodePath.join(dir, folder.name);
 		safePath(folderPath);
 		const candidates: string[] = [];
@@ -40,13 +42,13 @@ export function subjectManifests(dir: string): string[] {
 			safePath(path);
 			candidates.push(path);
 		}
-		candidates.sort();
+		candidates.sort(comparePaths);
 		if (candidates.length > 1) {
 			throw new Error(`multiple subject manifests in ${folderPath}: ${candidates[0]} and ${candidates[1]}`);
 		}
 		found.push(...candidates);
 	}
-	return found.sort();
+	return found.sort(comparePaths);
 }
 
 export function loadSubject(path: string): { doc: TomlDocument; bytes: Buffer } {

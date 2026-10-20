@@ -2,7 +2,8 @@
 
 import * as nodePath from "node:path";
 import type { Attachment, Item, ItemStatus, Section, SubjectRef } from "./contract";
-import { artifacts, entries, field, rating } from "./storage/manifest";
+import { jsonInt } from "./serialize";
+import { entries, field, rating } from "./storage/manifest";
 import { completesChildren, completionState, subtreeProgress } from "./storage/progress";
 import { absolute } from "./storage/subjects";
 import type { Table, TomlDocument } from "./toml/document";
@@ -15,8 +16,8 @@ const text = (value: unknown): string | null => (typeof value === "string" ? val
 export function subjectJson(path: string, doc: TomlDocument): SubjectRef {
 	const sync = doc.data.sync as Record<string, unknown> | undefined;
 	return {
-		code: doc.root.str("code") ?? "",
-		title: doc.root.str("title") ?? "",
+		code: doc.root.str("code") ?? null,
+		title: doc.root.str("title") ?? null,
 		manifest: absolute(path),
 		folder: absolute(nodePath.dirname(path)),
 		last_local_update: text(sync?.last_local_update),
@@ -37,19 +38,17 @@ export function sectionsJson(doc: TomlDocument): Section[] {
 }
 
 function attachmentsJson(doc: TomlDocument, id: string): Attachment[] {
-	return artifacts(doc)
-		.filter((a) => a.work_item_id === id)
-		.map((a) => {
-			const reviews = Array.isArray(a.reviews) ? (a.reviews as Record<string, unknown>[]) : [];
-			return {
-				id: text(a.id) ?? "",
-				path: text(a.path),
-				source_url: text(a.source_url),
-				status: text(a.status) ?? "",
-				diagnostic: text(a.diagnostic),
-				pending_reviews: reviews.filter((r) => r.state === "pending").length,
-			};
-		});
+	return (doc.root.aot("artifacts") ?? [])
+		.filter((a) => a.str("work_item_id") === id)
+		.map((a) => ({
+			id: a.str("id") ?? null,
+			path: a.str("path") ?? null,
+			source_url: a.str("source_url") ?? null,
+			status: a.str("status") ?? null,
+			diagnostic: a.str("diagnostic") ?? null,
+			// Only an array of tables counts; an inline `reviews = [{...}]` is not one.
+			pending_reviews: (a.aot("reviews") ?? []).filter((r) => r.str("state") === "pending").length,
+		}));
 }
 
 /**
@@ -87,7 +86,7 @@ export function itemJson(
 		path: entry.str("path") ?? null,
 		companions: root && Array.isArray(companions) ? companions.filter((c): c is string => typeof c === "string") : [],
 		status,
-		rating: weight === null ? null : Number(weight),
+		rating: weight === null ? null : jsonInt(weight),
 		done: entry.bool("done") ?? false,
 		state: completionState(entry),
 		progress: hasChildren ? subtreeProgress(entry, inherited).toJSON() : null,

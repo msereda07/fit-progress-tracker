@@ -48,7 +48,11 @@ export class Engine {
 		}
 	}
 
-	/** Write commands are retried once when the manifest changed under them. */
+	/**
+	 * Write commands are retried once when the manifest changed under them. This is an Engine-level policy for
+	 * long-lived callers (a UI action can race a background refresh), not part of the Rust CLI contract; one
+	 * retry is deliberate, a second conflict is reported.
+	 */
 	private async write<T>(command: () => T): Promise<T> {
 		try {
 			return await this.run(command);
@@ -69,8 +73,14 @@ export class Engine {
 			subjectManifests(semesterDir(this.root, semester)).map((path) => {
 				const { doc } = loadSubject(path);
 				const stats = refreshProgress(doc);
+				const code = doc.root.str("code");
+				if (code === undefined) throw new Error(`${path}: missing code`);
+				const title = doc.root.str("title");
+				if (title === undefined) throw new Error(`${path}: missing title`);
 				return {
 					...subjectJson(path, doc),
+					code,
+					title,
 					moodle_source_id: moodleSourceId(doc),
 					progress: stats.toJSON(),
 				};
@@ -259,4 +269,5 @@ export class Engine {
 }
 
 export { EngineError } from "./errors";
+export { jsonInt, toJson } from "./serialize";
 export type { AdoptRequest, AdoptRunOptions, EngineOptions, ItemRef, ProjectNotesResult } from "./types";

@@ -190,6 +190,17 @@ Each item needs a test before its phase closes.
   - Rendered Markdown bytes.
   - `relative_link`, `url_key` and `clean_url`.
 
+### Accepted deviations
+
+These differences from Rust are deliberate and must stay out of byte-compared goldens. They were
+recorded after the Phase 2 review (2026-10-21).
+- **TOML parse error detail:** the header `TOML parse error at line N, column M` matches Rust,
+  but the reason line, some positions and the underline width come from `smol-toml`, not
+  `toml_edit`. Parse errors are classified `failed` either way.
+- **`list-semesters` order:** TS sorts. Rust prints raw `read_dir` order, which is undefined.
+- **JSON key order:** TS prints keys in insertion order; Rust's serde_json prints them sorted.
+  Parsed results are identical, and goldens compare canonicalised JSON.
+
 ## Phases
 
 Each phase ends with its gate green on the TS code **and** still green on Rust. Every phase ends

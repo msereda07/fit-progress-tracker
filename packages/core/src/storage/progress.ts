@@ -1,6 +1,7 @@
 // Complexity-weighted progress and completion state of manifest items.
 
 import type { CompletionState, Progress as ProgressJson } from "../contract";
+import { jsonInt } from "../serialize";
 import type { Table, TomlDocument } from "../toml/document";
 import { entries, rating, subtasksOf } from "./manifest";
 
@@ -46,7 +47,7 @@ export class Progress {
 	}
 
 	toJSON(): ProgressJson {
-		const n = (v: bigint): number => Number(checked(v, I64_MAX));
+		const n = (v: bigint) => jsonInt(checked(v, I64_MAX));
 		const percent = this.percent;
 		return {
 			rated_items: n(this.rated),

@@ -1,5 +1,5 @@
 import * as fs from "node:fs";
-import { ioError, safePath } from "./workspace";
+import { ioError, safePath, writeAll } from "./workspace";
 
 export function createNote(note: string, initial: Buffer): void {
 	safePath(note);
@@ -10,7 +10,7 @@ export function createNote(note: string, initial: Buffer): void {
 		throw ioError(note, error);
 	}
 	try {
-		fs.writeSync(fd, initial);
+		writeAll(fd, initial);
 		fs.fsyncSync(fd);
 	} catch (error) {
 		fs.closeSync(fd);

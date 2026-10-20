@@ -7,27 +7,17 @@
 // FPT_TOML_FUZZ_BIN overrides the default binary path.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { addItem, addSection, addSubtask, rateTarget, setDoneTarget } from "../src/storage/edit";
-import { load } from "../src/storage/manifest";
-import { refreshProgress } from "../src/storage/progress";
 import { makeRoot } from "./helpers";
+import { type Op, type Outcome, runTs } from "./toml-ops";
 
 const DEFAULT_BIN = "/tmp/fpt-toml-fuzz-target/debug/toml-fuzz";
 const BIN = process.env.FPT_TOML_FUZZ_BIN ?? DEFAULT_BIN;
 const built = existsSync(BIN);
 const SEQUENCES = 1000;
 const SEED = 0xf17c0de;
-
-type Op =
-	| { op: "rate"; section: string | null; target: string; weight: number }
-	| { op: "done"; section: string | null; target: string; done: boolean }
-	| { op: "add_item"; section: string; kind: string; title: string; path: string | null }
-	| { op: "add_subtask"; section: string; target: string; title: string; weight: number | null }
-	| { op: "add_section"; title: string }
-	| { op: "refresh" };
 
 const COMMENTED =
 	"# student notes\ncode = 'IZP'\ntitle = 'Intro' # course\nprogress = 'old' # keep\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[sections]]\nid = \"lectures\"\ntitle = \"Lectures\" # double quoted\n[[items]]\nid = 'manual-1'\nsection = 'week'\nkind = 'task'\ntitle = 'Study'\nextra = 'preserve' # hand note\nrating = 0 # my weight\ndone = false\n[[items]]\nid = 'manual-2'\nsection = 'week'\nkind = 'task'\ntitle = 'Other'\nrating = 11\ndone = false # hand edit\n[[items]]\nid = 'lec-1'\nsection = 'lectures'\nkind = 'file'\ntitle = 'Slides'\npath = 'lectures/slides.pdf'\ndone = true\n[future]\nnotes = 'leave alone'\n";
@@ -44,6 +34,26 @@ const NO_FINAL_NEWLINE = COMMENTED.replace(/\n$/, "");
 const MIXED_NEWLINES =
 	"code = 'IZP' # mixed\ntitle = 'Intro'\r\nnotes = '''a\r\nb'''\r\ndesc = \"\"\"x\r\ny \\\r\n   z\"\"\" # c\r\ntags = [\r\n  'a', # c\r\n  'b',\r\n]\r\n[[sections]]\nid = 'week'\r\ntitle = 'Week'\n[[items]]\r\nid = 'project'\nsection = 'week'\r\nkind = 'task'\ntitle = 'Project'\r\nrating = 2\ndone = false # keep\r\n[[items.subtasks]]\r\ntitle = 'Read'\ndone = true\r\n";
 
+// Dotted keys on items and subtasks, interleaved with plain keys, comments and a stale leaf `progress`.
+const DOTTED =
+	"code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\nmeta.x = 1\nrating = 4\nmeta.y = 2 # second\ndone = false\n# why\nprogress = 'old'\n[[items.subtasks]]\ntitle = 'Read'\ndone = false\na.b = 1\nrating = 2\na.c.d = 3\na.b2 = 4\n[[items]]\nid = 'two'\nsection = 'week'\nkind = 'task'\ntitle = 'Reading'\ndone = true\nextra.k = 'v'\n";
+
+// Sibling sub-tables after items, including one behind a planned `subtasks = []`.
+const META =
+	"code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\ndone = false\n[items.meta]\nnote = 'hand'\n[[items]]\nid = 'two'\nsection = 'week'\nkind = 'task'\ntitle = 'Reading'\ndone = false\nsubtasks = [] # planned\n[items.meta]\nz = 1\n[[items]]\nid = 'three'\nsection = 'week'\nkind = 'task'\ntitle = 'Quiz'\nrating = 3\ndone = false\n";
+
+// Quoted and spaced header keys, with a later header spelled differently.
+const QUOTED =
+	"code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[ \"items\" ]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\ndone = false\n[[ items . 'subtasks' ]]\ntitle = 'Read'\nrating = 2\ndone = false\n[[items]]\nid = 'two'\nsection = 'week'\nkind = 'task'\ntitle = 'Reading'\ndone = false\n[[ \"items\" ]]\nid = 'three'\nsection = 'week'\nkind = 'task'\ntitle = 'Quiz'\nrating = 3\ndone = true\n";
+
+// Tables named like the fields a refresh sets: `[items.progress]`, root `[progress]` and `[unrated]`.
+const PROGRESS_TABLES =
+	"code = 'IZP'\ntitle = 'Intro'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\ndone = false\n[items.progress]\nx = 1\n[[items.subtasks]]\ntitle = 'Read'\ndone = false\n[items.progress.deep]\nz = 1\n[[items]]\nid = 'two'\nsection = 'week'\nkind = 'task'\ntitle = 'Reading'\nrating = 2\ndone = true\n# trailing\n[items.progress]\nx = 2\n[progress]\ny = 1\n[unrated]\nz = 1\n";
+
+// A valid imported-artifacts section, after and interleaved with the items.
+const ARTIFACTS =
+	"code = 'IZP'\ntitle = 'Intro'\n[moodle]\nsource_id = 'c1'\n[[sections]]\nid = 'week'\ntitle = 'Week'\n[[items]]\nid = 'project'\nsection = 'week'\nkind = 'task'\ntitle = 'Project'\ndone = false\n[[artifacts]]\nid = 'a1'\nowner_source_id = 'c1'\nwork_item_id = 'project'\nsource_url = 'https://m.example/a1.pdf'\nstatus = 'local'\n[[artifacts.versions]]\npath = 'f.pdf'\nsource_baseline = 'b1'\nrendered_baseline = 'b2'\n[[items]]\nid = 'two'\nsection = 'week'\nkind = 'task'\ntitle = 'Reading'\nrating = 2\ndone = false\n[[artifacts]]\nid = 'a2'\nowner_source_id = 'c1:cm:7'\nsource_url = 'https://m.example/a2.pdf'\nstatus = 'failed'\n";
+
 const MANIFESTS: readonly (readonly [string, string])[] = [
 	["commented", COMMENTED],
 	["planned", PLANNED],
@@ -52,6 +62,11 @@ const MANIFESTS: readonly (readonly [string, string])[] = [
 	["crlf", CRLF],
 	["no-final-newline", NO_FINAL_NEWLINE],
 	["mixed-newlines", MIXED_NEWLINES],
+	["dotted-keys", DOTTED],
+	["sibling-tables", META],
+	["quoted-headers", QUOTED],
+	["progress-tables", PROGRESS_TABLES],
+	["artifacts", ARTIFACTS],
 ];
 
 /** Deterministic PRNG (mulberry32). */
@@ -124,50 +139,6 @@ function generate(random: () => number): Op[] {
 	return ops;
 }
 
-interface Outcome {
-	bytes: string;
-	lines: string[];
-}
-
-function runTs(path: string, manifest: string, ops: readonly Op[]): Outcome {
-	writeFileSync(path, manifest);
-	let doc: ReturnType<typeof load>["doc"];
-	try {
-		doc = load(path).doc;
-	} catch {
-		return { bytes: "", lines: ["load-error"] };
-	}
-	const lines: string[] = [];
-	for (const op of ops) {
-		try {
-			switch (op.op) {
-				case "rate":
-					rateTarget(doc, op.section ?? undefined, op.target, op.weight);
-					break;
-				case "done":
-					setDoneTarget(doc, op.section ?? undefined, op.target, op.done);
-					break;
-				case "add_item":
-					addItem(doc, op.section, op.kind, op.title, op.path ?? undefined);
-					break;
-				case "add_subtask":
-					addSubtask(doc, op.section, op.target, op.title, op.weight ?? undefined);
-					break;
-				case "add_section":
-					addSection(doc, op.title);
-					break;
-				case "refresh":
-					refreshProgress(doc);
-					break;
-			}
-			lines.push("ok");
-		} catch (error) {
-			lines.push(`err: ${error instanceof Error ? error.message : String(error)}`);
-		}
-	}
-	return { bytes: doc.toString(), lines };
-}
-
 function firstDifference(a: string, b: string): string {
 	let i = 0;
 	while (i < a.length && i < b.length && a[i] === b[i]) i++;
@@ -198,6 +169,8 @@ describe.skipIf(!built)(
 				const ops = generate(random);
 				const rust = runRust(manifest, ops);
 				const ts = runTs(path, manifest, ops);
+				// A starting manifest that does not load would make every sequence compare "load-error" with itself.
+				if (rust.lines[0] === "load-error" || ts.lines[0] === "load-error") failures.push(`manifest "${name}" does not load`);
 				total += ops.length;
 				errors += ts.lines.filter((line) => line.startsWith("err:")).length;
 				if (rust.bytes !== ts.bytes || JSON.stringify(rust.lines) !== JSON.stringify(ts.lines)) {

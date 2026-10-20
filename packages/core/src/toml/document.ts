@@ -2,8 +2,8 @@
 // header/statement text per table, and edits only splice the statements they touch.
 
 import { parse, TomlError } from "smol-toml";
-import { type Line, Table } from "./table";
-import { formatKey, formatValue, parseKey, parseValue, type TomlValue } from "./value";
+import { formatPath, type KeyInfo, keyAsEntry, type Line, Table } from "./table";
+import { formatKey, formatValue, type ParsedKey, parseKey, parseValue, type TomlValue } from "./value";
 
 /**
  * Rewrites a smol-toml error into the wording of toml_edit (`TOML parse error at line N, column M`,
@@ -36,13 +36,22 @@ const validate = (text: string): Record<string, unknown> => {
 	}
 };
 
+/** Throws (with the toml_edit-style message) unless `text` is a valid TOML document. */
+export function assertValidToml(text: string): void {
+	validate(text);
+}
+
 export { Table } from "./table";
 export type { TomlValue } from "./value";
 
-function entryLine(key: string, value: TomlValue): Line {
-	const head = `${formatKey(key)} = `;
+/**
+ * `keyRaw` is the key's source spelling including its blanks, kept when a table header key is replaced by a
+ * value (toml_edit keeps the key and its decor); a fresh key is printed as `key = `.
+ */
+function entryLine(key: string, value: TomlValue, keyRaw?: string): Line {
+	const head = `${keyRaw ?? `${formatKey(key)} `}= `;
 	const body = formatValue(value);
-	return { raw: `${head}${body}\n`, key, vStart: head.length, vEnd: head.length + body.length };
+	return { raw: `${head}${body}\n`, path: [key], vStart: head.length, vEnd: head.length + body.length };
 }
 
 function scanLine(text: string, start: number): { line: Line; next: number } {
@@ -65,12 +74,50 @@ function scanLine(text: string, start: number): { line: Line; next: number } {
 		line: {
 			// toml_edit terminates every entry line, even a last one without a line break.
 			raw: text.slice(start, next) + (stmtEnd < 0 ? "\n" : ""),
-			key: key.value.length === 1 ? key.value[0] : undefined,
+			path: key.value,
 			vStart: vs - start,
 			vEnd: value.end - start,
 		},
 		next,
 	};
+}
+
+/**
+ * toml_edit prints the entries of a dotted-key table (`meta.x = 1`) together at the position of its first
+ * key, in first-appearance order at every depth, so interleaved dotted keys are regrouped. A comment or blank
+ * line travels with the entry that follows it (it is that entry's decor); trailing ones stay in place.
+ */
+function groupDotted(lines: Line[]): Line[] {
+	if (!lines.some((line) => (line.path?.length ?? 0) > 1)) return lines;
+	interface Chunk {
+		lines: Line[];
+		path: string[];
+	}
+	const chunks: Chunk[] = [];
+	let pending: Line[] = [];
+	for (const line of lines) {
+		pending.push(line);
+		if (line.path !== undefined) {
+			chunks.push({ lines: pending, path: line.path });
+			pending = [];
+		}
+	}
+	const ordered: Chunk[] = [];
+	const place = (group: Chunk[], depth: number): void => {
+		const bySegment = new Map<string, Chunk[]>();
+		for (const chunk of group) {
+			const segment = chunk.path[depth] ?? "";
+			const members = bySegment.get(segment);
+			if (members === undefined) bySegment.set(segment, [chunk]);
+			else members.push(chunk);
+		}
+		for (const members of bySegment.values()) {
+			if (members.some((chunk) => chunk.path.length > depth + 1)) place(members, depth + 1);
+			else ordered.push(...members);
+		}
+	};
+	place(chunks, 0);
+	return [...ordered.flatMap((chunk) => chunk.lines), ...pending];
 }
 
 /**
@@ -120,10 +167,12 @@ function normalizeNewlines(text: string): string {
 
 export class TomlDocument {
 	private readonly blocks: Table[];
+	private readonly blockSet: Set<Table>;
 	private cached: { text: string; data: Record<string, unknown> } | undefined;
 
 	private constructor(readonly root: Table, blocks: Table[]) {
 		this.blocks = blocks;
+		this.blockSet = new Set(blocks);
 	}
 
 	/** Throws on invalid TOML. */
@@ -140,6 +189,7 @@ export class TomlDocument {
 			if (text.charAt(j) !== "[") {
 				const { line, next } = scanLine(text, i);
 				current.lines.push(line);
+				if (line.path !== undefined) current.touch(line.path[0] ?? "");
 				i = next;
 				continue;
 			}
@@ -147,18 +197,32 @@ export class TomlDocument {
 			const key = parseKey(text, j + (isArray ? 2 : 1));
 			const eol = text.indexOf("\n", key.end);
 			const next = eol < 0 ? text.length : eol + 1;
-			current = TomlDocument.attach(root, key.value, isArray);
-			current.header = text.slice(i, next) + (eol < 0 ? "\n" : "");
+			const opened = j + (isArray ? 2 : 1);
+			current = TomlDocument.attach(root, key.value, key.parts, isArray);
+			// toml_edit prints a header's key path from the keys as first written, not from this header's spelling.
+			current.header = text.slice(i, opened) + formatPath(current.chain) + text.slice(key.end, next) + (eol < 0 ? "\n" : "");
 			blocks.push(current);
 			i = next;
 		}
+		for (const block of blocks) block.lines = groupDotted(block.lines);
 		return new TomlDocument(root, blocks);
 	}
 
 	/** Places a table under its parent following TOML header semantics (last array element wins). */
-	private static attach(root: Table, path: readonly string[], isArray: boolean): Table {
+	private static attach(root: Table, path: readonly string[], parts: ParsedKey["parts"], isArray: boolean): Table {
+		const lastIndex = path.length - 1;
+		const info = (index: number): KeyInfo => {
+			const part = parts[index] ?? { pre: "", repr: "", suf: "" };
+			const made: KeyInfo = {
+				repr: part.repr,
+				dotted: [index === 0 ? "" : part.pre, index === lastIndex ? "" : part.suf],
+			};
+			if (index === lastIndex) made.leaf = [parts[0]?.pre ?? "", part.suf];
+			return made;
+		};
 		let parent = root;
-		for (let depth = 0; depth < path.length - 1; depth++) {
+		const chain: KeyInfo[] = [];
+		for (let depth = 0; depth < lastIndex; depth++) {
 			const segment = path[depth] ?? "";
 			const child = parent.children.get(segment);
 			let next: Table | undefined;
@@ -166,19 +230,29 @@ export class TomlDocument {
 			else next = child;
 			if (next === undefined) {
 				next = new Table(path.slice(0, depth + 1), false);
+				next.chain = [...chain, info(depth)];
 				parent.children.set(segment, next);
+				parent.touch(segment);
 			}
+			if (!parent.keys.has(segment)) parent.keys.set(segment, info(depth));
+			chain.push(parent.keys.get(segment) as KeyInfo);
 			parent = next;
 		}
-		const last = path.at(-1) ?? "";
+		const last = path[lastIndex] ?? "";
 		const table = new Table(path, isArray);
+		const existing = parent.children.get(last);
+		if (!parent.keys.has(last)) parent.keys.set(last, info(lastIndex));
+		table.chain = [...chain, parent.keys.get(last) as KeyInfo];
+		parent.touch(last);
 		if (isArray) {
-			const existing = parent.children.get(last);
 			if (Array.isArray(existing)) existing.push(table);
 			else parent.children.set(last, [table]);
 		} else {
-			const existing = parent.children.get(last);
-			if (existing instanceof Table) for (const [k, v] of existing.children) table.children.set(k, v);
+			if (existing instanceof Table) {
+				for (const [k, v] of existing.children) table.children.set(k, v);
+				for (const [k, v] of existing.keys) table.keys.set(k, v);
+				for (const k of existing.order) table.touch(k);
+			}
 			parent.children.set(last, table);
 		}
 		return table;
@@ -197,7 +271,9 @@ export class TomlDocument {
 
 	/** Declares an empty array of tables without any source text (an empty `[[key]]` collection). */
 	ensureCollection(key: string): void {
-		if (!this.root.has(key)) this.root.children.set(key, []);
+		if (this.root.has(key)) return;
+		this.root.children.set(key, []);
+		this.root.touch(key);
 	}
 
 	private terminate(table: Table, beforeIndex: number): void {
@@ -209,55 +285,156 @@ export class TomlDocument {
 		}
 	}
 
-	/** Replaces the value in place (keeping spacing and comment) or appends a new entry. */
-	setValue(table: Table, key: string, value: TomlValue): void {
-		const line = table.lines.find((l) => l.key === key);
-		if (line === undefined) {
-			const at = table.endOfEntries;
-			this.terminate(table, at);
-			table.lines.splice(at, 0, entryLine(key, value));
-			return;
-		}
-		const body = formatValue(value);
-		line.raw = line.raw.slice(0, line.vStart) + body + line.raw.slice(line.vEnd);
-		line.vEnd = line.vStart + body.length;
-	}
-
-	remove(table: Table, key: string): void {
-		table.lines = table.lines.filter((l) => l.key !== key);
-	}
-
-	private lastIndex(table: Table): number {
-		let max = this.blocks.indexOf(table);
-		for (const child of table.children.values()) {
-			for (const t of Array.isArray(child) ? child : [child]) max = Math.max(max, this.lastIndex(t));
-		}
-		return max;
+	/**
+	 * Where a value stored under `key` is printed among the table's own entries: right after the last entry
+	 * whose slot comes earlier. Comments and blanks belong to the entry that follows them, so they stay after.
+	 */
+	private slotIndex(table: Table, key: string): number {
+		const rank = table.order.indexOf(key);
+		if (rank < 0) return table.endOfEntries;
+		let at = 0;
+		table.lines.forEach((line, index) => {
+			const top = line.path?.[0];
+			if (top !== undefined && table.order.indexOf(top) < rank) at = index + 1;
+		});
+		return at;
 	}
 
 	/**
-	 * Appends a `[[parent.key]]` element after the previous element's subtree (or after the
-	 * parent's subtree when it is the first). Comments and blank lines that trailed the previous
-	 * table stay in front of whatever header followed it.
+	 * Detaches sub-tables (and everything below them) from the text. The comments and blanks in front of a
+	 * header are that header's decor and go with it; those after its last entry belong to whatever follows.
+	 */
+	private dropTables(item: Table | Table[]): void {
+		const doomed = new Set<Table>();
+		const collect = (found: Table | Table[]): void => {
+			for (const table of Array.isArray(found) ? found : [found]) {
+				doomed.add(table);
+				for (const child of table.children.values()) collect(child);
+			}
+		};
+		collect(item);
+		for (let i = 1; i < this.blocks.length; ) {
+			const table = this.blocks[i] as Table;
+			if (!doomed.has(table)) {
+				i++;
+				continue;
+			}
+			const prev = this.blocks[i - 1] as Table;
+			prev.lines.splice(prev.endOfEntries);
+			this.terminate(prev, prev.lines.length);
+			prev.lines.push(...table.lines.slice(table.endOfEntries));
+			this.blocks.splice(i, 1);
+			this.blockSet.delete(table);
+		}
+	}
+
+	/**
+	 * Replaces the value in place (keeping spacing and comment) or appends a new entry. A key that currently
+	 * holds a dotted-key table or a sub-table has that item replaced in the same slot, as toml_edit's
+	 * `table[key] = value` does.
+	 */
+	setValue(table: Table, key: string, value: TomlValue): void {
+		const line = table.lines.find((l) => l.path?.length === 1 && l.path[0] === key);
+		if (line !== undefined) {
+			const body = formatValue(value);
+			line.raw = line.raw.slice(0, line.vStart) + body + line.raw.slice(line.vEnd);
+			line.vEnd = line.vStart + body.length;
+			return;
+		}
+		table.touch(key);
+		let keyRaw: string | undefined;
+		let at: number;
+		const dotted = table.lines.findIndex((l) => l.path?.[0] === key);
+		if (dotted >= 0) {
+			table.lines = table.lines.filter((l) => l.path?.[0] !== key);
+			at = dotted;
+		} else {
+			const child = table.children.get(key);
+			if (child !== undefined) {
+				keyRaw = keyAsEntry(table.keys.get(key), formatKey(key));
+				this.dropTables(child);
+				table.children.delete(key);
+				table.keys.delete(key);
+			}
+			at = this.slotIndex(table, key);
+		}
+		this.terminate(table, at);
+		table.lines.splice(at, 0, entryLine(key, value, keyRaw));
+	}
+
+	/**
+	 * Removes whatever is stored under `key` (value, dotted-key table, sub-table or array of tables).
+	 * `keepSlot` leaves the key's place in the table order for a replacement that follows.
+	 */
+	remove(table: Table, key: string, keepSlot = false): void {
+		// A comment or blank line in front of an entry is that entry's decor and goes with it.
+		const kept: Line[] = [];
+		let pending: Line[] = [];
+		for (const line of table.lines) {
+			pending.push(line);
+			if (line.path === undefined) continue;
+			if (line.path[0] !== key) kept.push(...pending);
+			pending = [];
+		}
+		table.lines = [...kept, ...pending];
+		const child = table.children.get(key);
+		if (child !== undefined) {
+			this.dropTables(child);
+			table.children.delete(key);
+			table.keys.delete(key);
+		}
+		if (!keepSlot) {
+			const slot = table.order.indexOf(key);
+			if (slot >= 0) table.order.splice(slot, 1);
+		}
+	}
+
+	/**
+	 * Appends a `[[parent.key]]` element where toml_edit prints it: it takes the position of the table
+	 * visited just before its slot in the tree walk, so it follows that table (and what the walk saw of its
+	 * subtree) and precedes later tables. Comments and blank lines that trailed that table stay in front of
+	 * whatever header followed it.
 	 */
 	pushTable(parent: Table, key: string, entries: readonly (readonly [string, TomlValue])[], headerSuffix = ""): Table {
 		const existing = parent.children.get(key);
 		if (existing !== undefined && !Array.isArray(existing)) throw new Error(`${key} is not an array of tables`);
 		const siblings = existing ?? [];
-		const path = [...parent.path, key];
-		const table = new Table(path, true);
+		parent.touch(key);
+		const table = new Table([...parent.path, key], true);
+		let info = parent.keys.get(key);
+		if (info === undefined) {
+			info = { repr: formatKey(key), dotted: ["", ""] };
+			parent.keys.set(key, info);
+		}
+		table.chain = [...parent.chain, info];
 		// toml_edit separates a new header from what precedes it with a blank line, except for the first
 		// header of a document without top-level entries.
 		const separated = this.blocks.length > 1 || this.root.endOfEntries > 0;
-		table.header = `${separated ? "\n" : ""}[[${path.map(formatKey).join(".")}]]${headerSuffix}\n`;
+		table.header = `${separated ? "\n" : ""}[[${formatPath(table.chain)}]]${headerSuffix}\n`;
 		table.lines = entries.map(([k, v]) => entryLine(k, v));
-		const last = siblings.at(-1);
-		const anchor = last !== undefined ? this.lastIndex(last) : parent === this.root ? this.blocks.length - 1 : this.lastIndex(parent);
+		let previous: Table = this.root;
+		let found = false;
+		const walk = (t: Table): void => {
+			if (found) return;
+			if (this.blockSet.has(t)) previous = t;
+			const keys = [...t.order, ...[...t.children.keys()].filter((k) => !t.order.includes(k))];
+			for (const k of keys) {
+				const child = t.children.get(k);
+				if (child !== undefined) for (const element of Array.isArray(child) ? child : [child]) walk(element);
+				if (t === parent && k === key) {
+					found = true;
+					return;
+				}
+			}
+		};
+		walk(this.root);
+		const anchor = this.blocks.indexOf(previous);
 		const before = this.blocks[anchor] ?? this.root;
 		const at = before.endOfEntries;
 		this.terminate(before, at);
 		table.lines.push(...before.lines.splice(at));
 		this.blocks.splice(anchor + 1, 0, table);
+		this.blockSet.add(table);
 		parent.children.set(key, [...siblings, table]);
 		return table;
 	}

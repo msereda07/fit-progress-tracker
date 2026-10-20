@@ -34,13 +34,19 @@ export interface ErrEnvelope {
 
 export type Envelope<T> = OkEnvelope<T> | ErrEnvelope;
 
+/**
+ * An integer that is a number while it is exact and a bigint beyond 2^53 (Rust prints exact i64 values).
+ * Serialize results containing it with `toJson`, never `JSON.stringify`.
+ */
+export type Int = number | bigint;
+
 export interface Progress {
-	rated_items: number;
-	unrated_items: number;
-	completed_weight: number;
-	total_weight: number;
+	rated_items: Int;
+	unrated_items: Int;
+	completed_weight: Int;
+	total_weight: Int;
 	/** null when no rated items or zero total weight */
-	percent: number | null;
+	percent: Int | null;
 	bar: string;
 }
 
@@ -49,12 +55,13 @@ export type CompletionState = "done" | "working" | "not done";
 export type ItemKind = "note" | "task";
 
 export interface Attachment {
-	id: string;
+	/** null when the artifact has no string id */
+	id: string | null;
 	/** null if never published */
 	path: string | null;
 	source_url: string | null;
 	/** raw stored artifact status, e.g. "local", "generated", "failed", "unavailable", "ambiguous" */
-	status: string;
+	status: string | null;
 	diagnostic: string | null;
 	pending_reviews: number;
 }
@@ -76,7 +83,7 @@ export interface Item {
 	/** root items only */
 	status: ItemStatus | string | null;
 	/** null = unrated */
-	rating: number | null;
+	rating: Int | null;
 	done: boolean;
 	state: CompletionState;
 	/** Progress for parents, null for leaves */
@@ -96,14 +103,18 @@ export interface Section {
 }
 
 export interface SubjectRef {
-	code: string;
-	title: string;
+	/** null when the manifest has no string code */
+	code: string | null;
+	/** null when the manifest has no string title */
+	title: string | null;
 	manifest: string;
 	folder: string;
 	last_local_update?: string | null;
 }
 
-export interface Subject extends SubjectRef {
+export interface Subject extends Omit<SubjectRef, "code" | "title"> {
+	code: string;
+	title: string;
 	moodle_source_id: string | null;
 	progress: Progress;
 }

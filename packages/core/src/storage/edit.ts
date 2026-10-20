@@ -7,8 +7,16 @@ import { slug } from "./workspace";
 
 type Path = readonly number[];
 
+const USIZE_MAX = (BigInt(1) << BigInt(64)) - BigInt(1);
+
+/** Rust: every dot-separated part parses as a positive `usize` (digits only, up to 2^64 - 1). */
 function numericPath(target: string): boolean {
-	return target.split(".").every((part) => /^\d+$/.test(part) && Number.isSafeInteger(Number(part)) && Number(part) > 0);
+	return target.split(".").every((part) => /^[0-9]+$/.test(part) && BigInt(part) > BigInt(0) && BigInt(part) <= USIZE_MAX);
+}
+
+/** The 1-based `number`th element, or undefined when it is beyond the end. */
+function nth<T>(list: readonly T[], number: bigint): T | undefined {
+	return number >= BigInt(1) && number <= BigInt(list.length) ? list[Number(number) - 1] : undefined;
 }
 
 function tableAt(doc: TomlDocument, path: Path): Table {
@@ -29,18 +37,18 @@ function samePath(a: Path, b: Path): boolean {
 
 /** Path of a displayed `1.2.3` number within a section (item number, then subtask numbers). */
 function numbered(doc: TomlDocument, section: string, target: string): Path {
-	const indices = target.split(".").map(Number);
+	const indices = target.split(".").map((part) => BigInt(part));
 	const roots = entries(doc, "items");
-	const root = roots
-		.map((t, i) => [t, i] as const)
-		.filter(([t]) => t.str("section") === section)
-		.at((indices[0] ?? 1) - 1)?.[1];
+	const root = nth(
+		roots.map((t, i) => [t, i] as const).filter(([t]) => t.str("section") === section),
+		indices[0] ?? BigInt(1),
+	)?.[1];
 	if (root === undefined) throw new Error("item number not found in section");
 	const path = [root];
 	for (const number of indices.slice(1)) {
 		const children = tableAt(doc, path).aot("subtasks");
-		if (children?.[number - 1] === undefined) throw new Error("subtask number not found");
-		path.push(number - 1);
+		if (children === undefined || nth(children, number) === undefined) throw new Error("subtask number not found");
+		path.push(Number(number) - 1);
 	}
 	return path;
 }
@@ -174,7 +182,7 @@ export function addSubtask(doc: TomlDocument, section: string, target: string, t
 	if (first && parent.hasValue("done_override")) setField(doc, parent, "done_override", false);
 	// An inline empty array is replaced by the table array; its inline comment moves to the header.
 	const suffix = emptyInline ? (parent.suffix("subtasks") ?? "") : "";
-	if (emptyInline) doc.remove(parent, "subtasks");
+	if (emptyInline) doc.remove(parent, "subtasks", true);
 	doc.pushTable(
 		parent,
 		"subtasks",

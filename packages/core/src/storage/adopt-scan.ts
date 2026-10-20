@@ -8,7 +8,7 @@ import type { AdoptResult, CountEvent, ImportEvent, PhaseEvent } from "../contra
 import type { TomlDocument } from "../toml/document";
 import { entries, field, rating } from "./manifest";
 import { completionState } from "./progress";
-import { ioError, isCode, safePath, slug } from "./workspace";
+import { byteCompare, comparePaths, ioError, isCode, joinRaw, rawEntry, readEntries, safePath, slug } from "./workspace";
 
 export const GENERAL = "General";
 
@@ -57,7 +57,7 @@ export function natural(a: string, b: string): number {
 	for (;;) {
 		const c = x[i];
 		const d = y[j];
-		if (c === undefined && d === undefined) return a < b ? -1 : a > b ? 1 : 0;
+		if (c === undefined && d === undefined) return byteCompare(a, b);
 		if (c === undefined) return -1;
 		if (d === undefined) return 1;
 		if (isDigit(c) && isDigit(d)) {
@@ -76,7 +76,7 @@ export function natural(a: string, b: string): number {
 		}
 		const lc = c.toLowerCase();
 		const ld = d.toLowerCase();
-		if (lc !== ld) return lc < ld ? -1 : 1;
+		if (lc !== ld) return byteCompare(lc, ld);
 		i++;
 		j++;
 	}
@@ -109,7 +109,7 @@ export function findManifest(folder: string): string | undefined {
 		safePath(path);
 		found.push(path);
 	}
-	found.sort();
+	found.sort(comparePaths);
 	if (found.length > 1) throw new Error(`multiple subject manifests in ${folder}: ${found[0]} and ${found[1]}`);
 	return found[0];
 }
@@ -123,9 +123,13 @@ export async function walkDir(
 	hooks: AdoptHooks,
 ): Promise<void> {
 	const join = (name: string): string => (relative === "" ? name : `${relative}/${name}`);
-	let names: string[];
+	const names: string[] = [];
 	try {
-		names = await fsp.readdir(dir);
+		for (const raw of await fsp.readdir(dir, { encoding: "buffer" })) {
+			const entry = rawEntry(raw);
+			if (entry.name === null) walk.skipped.push([join(entry.lossy), "non-utf8-name"]);
+			else names.push(entry.name);
+		}
 	} catch (error) {
 		throw ioError(dir, error);
 	}
@@ -208,16 +212,16 @@ export function existingCounts(doc: TomlDocument): AdoptResult["existing"] {
 }
 
 export function refuseDuplicateCode(semesterDir: string, folder: string, code: string): void {
-	let names: string[];
+	let entries: ReturnType<typeof readEntries>;
 	try {
-		names = fs.readdirSync(semesterDir);
+		entries = readEntries(semesterDir);
 	} catch {
 		return;
 	}
-	for (const name of names) {
-		const other = nodePath.join(semesterDir, name);
-		if (other === folder) continue;
-		if (fs.statSync(nodePath.join(other, `${code}.toml`), { throwIfNoEntry: false })?.isFile() === true) {
+	for (const entry of entries) {
+		if (entry.name !== null && nodePath.join(semesterDir, entry.name) === folder) continue;
+		const manifest = joinRaw(joinRaw(semesterDir, entry.raw), Buffer.from(`${code}.toml`));
+		if (fs.statSync(manifest, { throwIfNoEntry: false })?.isFile() === true) {
 			throw new Error(`subject code already exists: ${code}`);
 		}
 	}

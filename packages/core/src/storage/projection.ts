@@ -8,6 +8,7 @@ import { relativeFile } from "./discovery";
 import { entries, field, rating } from "./manifest";
 import { apply, type Desired, scalar } from "./frontmatter";
 import { completionState, totalProgress } from "./progress";
+import { writeAll } from "./workspace";
 
 export interface ProjectionReport {
 	written: string[];
@@ -29,8 +30,11 @@ function itemKeys(code: string, entry: Table): [string, string][] {
 	return keys;
 }
 
+/** Rust `Path::extension`: the part after the last dot of the final component, none for `.md` itself. */
 function isMarkdown(path: string): boolean {
-	return path.toLowerCase().endsWith(".md");
+	const name = path.split(/[\\/]/).filter((part) => part !== "" && part !== ".").at(-1) ?? "";
+	const dot = name.lastIndexOf(".");
+	return name !== ".." && dot > 0 && name.slice(dot + 1).toLowerCase() === "md";
 }
 
 /** Course root note: the Markdown artifact owned by the imported course itself. */
@@ -64,7 +68,7 @@ function replaceGuarded(path: string, original: Buffer, bytes: Buffer): void {
 	if (temp === undefined) throw new Error("write-failed");
 	try {
 		try {
-			fs.writeSync(fd, bytes);
+			writeAll(fd, bytes);
 			fs.fsyncSync(fd);
 		} catch {
 			throw new Error("write-failed");
