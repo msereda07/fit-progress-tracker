@@ -1,7 +1,7 @@
 // Interactive selection helpers for `import-moodle --live select` (pure; the live part is a later phase).
 
 import * as nodePath from "node:path";
-import { checkCode, safePath, slug } from "@fpt/core/src/storage/workspace";
+import { checkCode, rustJoin, safePath, slug } from "@fpt/core/src/storage/workspace";
 import { loadSubject, subjectManifests } from "@fpt/core/src/storage/subjects";
 import { selectionAscii } from "./args";
 
@@ -40,7 +40,7 @@ export function selectionDestination(dir: string, code: string, title: string): 
 	} catch {
 		name = code;
 	}
-	const path = nodePath.join(dir, `${code}-${name}`);
+	const path = rustJoin(dir, `${code}-${name}`);
 	safePath(path);
 	return path;
 }

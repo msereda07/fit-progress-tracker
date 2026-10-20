@@ -5,7 +5,7 @@ import * as nodePath from "node:path";
 import type { TomlDocument } from "../toml/document";
 import { load, replaceChecked } from "./manifest";
 import { type Progress, refreshProgress } from "./progress";
-import { checkCode, comparePaths, ioError, isCode, isNotFound, readEntries, safePath, semesterParts } from "./workspace";
+import { checkCode, comparePaths, ioError, isCode, isNotFound, readEntries, rustJoin, safePath, semesterParts } from "./workspace";
 
 export function absolute(path: string): string {
 	return nodePath.resolve(path);
@@ -13,7 +13,7 @@ export function absolute(path: string): string {
 
 export function semesterDir(root: string, semester: string): string {
 	const { year, term } = semesterParts(semester);
-	const dir = nodePath.join(root, year, term);
+	const dir = rustJoin(root, year, term);
 	safePath(dir);
 	return dir;
 }
@@ -32,13 +32,13 @@ export function subjectManifests(dir: string): string[] {
 	for (const folder of folders) {
 		// A folder whose name is not valid UTF-8 cannot be addressed by a string path here; it is ignored.
 		if (folder.name === null) continue;
-		if (fs.lstatSync(nodePath.join(dir, folder.name), { throwIfNoEntry: false })?.isDirectory() !== true) continue;
-		const folderPath = nodePath.join(dir, folder.name);
+		if (fs.lstatSync(rustJoin(dir, folder.name), { throwIfNoEntry: false })?.isDirectory() !== true) continue;
+		const folderPath = rustJoin(dir, folder.name);
 		safePath(folderPath);
 		const candidates: string[] = [];
 		for (const file of fs.readdirSync(folderPath)) {
 			if (nodePath.extname(file) !== ".toml" || !isCode(nodePath.basename(file, ".toml"))) continue;
-			const path = nodePath.join(folderPath, file);
+			const path = rustJoin(folderPath, file);
 			safePath(path);
 			candidates.push(path);
 		}

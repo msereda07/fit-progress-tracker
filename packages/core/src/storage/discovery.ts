@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import type { TomlDocument } from "../toml/document";
 import { artifacts, entries } from "./manifest";
-import { byteCompare, ioError, isNotFound, joinRaw, readEntries, safePath } from "./workspace";
+import { byteCompare, ioError, isNotFound, joinRaw, readEntries, rustJoin, safePath } from "./workspace";
 
 /** Resolves a subject-relative path; absolute, `.`-leading and `..` components are refused. */
 export function relativeFile(subject: string, relative: string): string {
@@ -15,7 +15,7 @@ export function relativeFile(subject: string, relative: string): string {
 		parts[0] === "." ||
 		parts.includes("..");
 	if (unsafe) throw new Error(`unsafe relative path: ${relative}`);
-	const full = nodePath.join(subject, relative);
+	const full = rustJoin(subject, relative);
 	safePath(full);
 	return full;
 }

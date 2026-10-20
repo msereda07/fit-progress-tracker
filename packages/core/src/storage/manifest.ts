@@ -6,7 +6,7 @@ import * as nodePath from "node:path";
 import { assertValidToml, type Table, TomlDocument } from "../toml/document";
 import { relativeFile } from "./discovery";
 import { validateArtifacts } from "./validate";
-import { ioError, safePath, writeAll } from "./workspace";
+import { ioError, rustJoin, safePath, writeAll } from "./workspace";
 
 let nextTemp = 0;
 
@@ -161,7 +161,7 @@ function syncDirectory(path: string): void {
 function writeTemp(path: string, bytes: Uint8Array): string {
 	const dir = nodePath.dirname(path);
 	for (let attempt = 0; attempt < 32; attempt++) {
-		const temp = nodePath.join(dir, `.fit-${process.pid}-${process.hrtime.bigint()}-${nextTemp++}-${nodePath.basename(path)}.tmp`);
+		const temp = rustJoin(dir, `.fit-${process.pid}-${process.hrtime.bigint()}-${nextTemp++}-${nodePath.basename(path)}.tmp`);
 		let fd: number;
 		try {
 			fd = fs.openSync(temp, "wx");

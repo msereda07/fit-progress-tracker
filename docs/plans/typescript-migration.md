@@ -200,6 +200,9 @@ recorded after the Phase 2 review (2026-10-21).
 - **`list-semesters` order:** TS sorts. Rust prints raw `read_dir` order, which is undefined.
 - **JSON key order:** TS prints keys in insertion order; Rust's serde_json prints them sorted.
   Parsed results are identical, and goldens compare canonicalised JSON.
+- **Subject folders with non-UTF-8 names:** TS skips them; Rust still lists their manifest.
+  Matching Rust would mean byte paths through all of core. Non-UTF-8 files inside a subject are
+  handled like Rust (lossy listing, adopt skips them as `non-utf8-name`).
 
 ## Phases
 

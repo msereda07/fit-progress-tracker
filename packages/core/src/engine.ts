@@ -29,7 +29,7 @@ import { project } from "./storage/projection";
 import { refreshProgress } from "./storage/progress";
 import { createNote, discardNote } from "./storage/notes";
 import { absolute, listSemesters, loadSubject, saveProgress, selectedManifest, semesterDir, subjectManifests } from "./storage/subjects";
-import { checkCode, ensureDir, ioError, safePath, slug } from "./storage/workspace";
+import { checkCode, comparePaths, ensureDir, ioError, rustJoin, safePath, slug } from "./storage/workspace";
 
 export class Engine {
 	readonly root: string;
@@ -132,11 +132,11 @@ export class Engine {
 					throw new Error(`subject code already exists: ${code}`);
 				}
 			}
-			const subjectDir = nodePath.join(dir, folderName);
+			const subjectDir = rustJoin(dir, folderName);
 			safePath(subjectDir);
 			if (fs.existsSync(subjectDir)) throw new Error(`subject path already exists: ${subjectDir}`);
 			ensureDir(subjectDir);
-			const manifest = nodePath.join(subjectDir, `${code}.toml`);
+			const manifest = rustJoin(subjectDir, `${code}.toml`);
 			publishNew(manifest, newSubject(code, title));
 			return { manifest: absolute(manifest), folder: absolute(subjectDir) };
 		});
@@ -159,7 +159,7 @@ export class Engine {
 			const { doc, bytes } = loadSubject(path);
 			const filename = kind === "note" ? `${slug(title).toLowerCase()}.md` : undefined;
 			const id = addItem(doc, section, kind, title, filename);
-			const note = filename === undefined ? undefined : nodePath.join(nodePath.dirname(path), filename);
+			const note = filename === undefined ? undefined : rustJoin(nodePath.dirname(path), filename);
 			const initial = Buffer.from(`# ${title}\n`, "utf8");
 			if (note !== undefined) createNote(note, initial);
 			try {
@@ -184,7 +184,7 @@ export class Engine {
 				throw ioError(file, error);
 			}
 			if (!isFile) throw new Error(`not a regular file: ${file}`);
-			if (file === path) throw new Error("cannot register subject manifest");
+			if (comparePaths(file, path) === 0) throw new Error("cannot register subject manifest");
 			const id = addItem(doc, section, "note", title, relative);
 			saveProgress(path, doc, bytes);
 			return { id, manifest: absolute(path) };

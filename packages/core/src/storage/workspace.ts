@@ -37,6 +37,8 @@ export function comparePaths(a: string, b: string): number {
 }
 
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+/** Rust's `io::ErrorKind::InvalidData` text for `read_to_string` / `read_line` on non-UTF-8 input. */
+export const INVALID_UTF8 = "stream did not contain valid UTF-8";
 const LOSSY_UTF8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** One directory entry with its raw bytes; `name` is null unless the file name is valid UTF-8. */
@@ -67,10 +69,45 @@ export function joinRaw(dir: string | Buffer, raw: Buffer): Buffer {
 	return Buffer.concat([Buffer.isBuffer(dir) ? dir : Buffer.from(dir, "utf8"), Buffer.from(nodePath.sep), raw]);
 }
 
+/** glibc `strerror` text and errno for the codes the CLI can meet; Rust's `io::Error` Display prints them. */
+const OS_ERRORS: Readonly<Record<string, readonly [number, string]>> = {
+	EPERM: [1, "Operation not permitted"],
+	ENOENT: [2, "No such file or directory"],
+	EACCES: [13, "Permission denied"],
+	EEXIST: [17, "File exists"],
+	EXDEV: [18, "Invalid cross-device link"],
+	ENOTDIR: [20, "Not a directory"],
+	EISDIR: [21, "Is a directory"],
+	ENOSPC: [28, "No space left on device"],
+	ENOTEMPTY: [39, "Directory not empty"],
+	ELOOP: [40, "Too many levels of symbolic links"],
+};
+
+/** An fs error as Rust's `std::io::Error` Display (`No such file or directory (os error 2)`); other errors keep their message. */
+export function ioMessage(error: unknown): string {
+	const code = (error as NodeJS.ErrnoException | undefined)?.code;
+	const known = typeof code === "string" && Object.hasOwn(OS_ERRORS, code) ? OS_ERRORS[code] : undefined;
+	if (known !== undefined) return `${known[1]} (os error ${known[0]})`;
+	return error instanceof Error ? error.message : String(error);
+}
+
 /** `path: message` like the Rust CLI's I/O errors. */
 export function ioError(path: string, error: unknown): Error {
-	const message = error instanceof Error ? error.message : String(error);
-	return new Error(`${path}: ${message}`);
+	return new Error(`${path}: ${ioMessage(error)}`);
+}
+
+/**
+ * Rust `Path::join`: appends `/` only when the left side does not already end with one, and never
+ * normalises, so printed paths keep the spelling of `--root` (`./w`, `w//`). An absolute right side replaces the left.
+ */
+export function rustJoin(base: string, ...parts: string[]): string {
+	let result = base;
+	for (const part of parts) {
+		if (nodePath.isAbsolute(part)) result = part;
+		else if (result === "" || result.endsWith("/") || result.endsWith(nodePath.sep)) result += part;
+		else result += `${nodePath.sep}${part}`;
+	}
+	return result;
 }
 
 export function isNotFound(error: unknown): boolean {
@@ -154,13 +191,14 @@ export function ensureDir(path: string): void {
 }
 
 export function lastSemester(root: string): string | null {
-	const path = nodePath.join(root, PREFERENCE);
+	const path = rustJoin(root, PREFERENCE);
 	safePath(path);
 	let text: string;
 	try {
-		text = fs.readFileSync(path, "utf8");
+		text = STRICT_UTF8.decode(fs.readFileSync(path));
 	} catch (error) {
 		if (isNotFound(error)) return null;
+		if (error instanceof TypeError) throw new Error(`${path}: ${INVALID_UTF8}`);
 		throw ioError(path, error);
 	}
 	let selected: string | undefined;
@@ -181,7 +219,7 @@ export function lastSemester(root: string): string | null {
 export function saveSemester(root: string, selected: string): void {
 	semesterParts(selected);
 	safePath(root);
-	const path = nodePath.join(root, PREFERENCE);
+	const path = rustJoin(root, PREFERENCE);
 	let old: Buffer | undefined;
 	try {
 		old = fs.readFileSync(path);

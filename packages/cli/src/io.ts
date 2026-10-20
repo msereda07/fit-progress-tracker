@@ -1,6 +1,6 @@
 // Process I/O for the CLI: output sink, stdin line reader (shell prompts) and the cancel watcher.
 
-import { StringDecoder } from "node:string_decoder";
+import { INVALID_UTF8 } from "@fpt/core/src/storage/workspace";
 import { rustTrim } from "./args";
 
 export interface Warning {
@@ -67,28 +67,53 @@ export function notPorted(command: string): Error {
 	return new Error(`${command}: not yet ported to TypeScript`);
 }
 
-/** Aborts `out.abort` on a `cancel` line, EOF or a read error. Only started for `--json --events`. */
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/**
+ * Splits a byte stream into lines like Rust `read_line`: a line that is not valid UTF-8 is delivered as an
+ * `Error` (`stream did not contain valid UTF-8`) instead of being repaired with U+FFFD.
+ */
+function lineFeeder(emit: (line: string | Error) => void): { write(chunk: Buffer): void; end(): void } {
+	let pending = Buffer.alloc(0);
+	const decode = (bytes: Uint8Array): string | Error => {
+		try {
+			return STRICT_UTF8.decode(bytes);
+		} catch {
+			return new Error(INVALID_UTF8);
+		}
+	};
+	return {
+		write(chunk) {
+			pending = Buffer.concat([pending, chunk]);
+			for (let newline = pending.indexOf(0x0a); newline >= 0; newline = pending.indexOf(0x0a)) {
+				const line = pending.subarray(0, newline);
+				pending = pending.subarray(newline + 1);
+				emit(decode(line));
+			}
+		},
+		end() {
+			if (pending.length > 0) emit(decode(pending));
+			pending = Buffer.alloc(0);
+		},
+	};
+}
+
+/** Aborts `out.abort` on a `cancel` line, EOF, a read error or a line that is not UTF-8. Only started for `--json --events`. */
 export function watchStdin(out: Out): void {
 	const stop = (): void => out.abort.abort();
 	try {
 		const stdin = process.stdin;
-		const decoder = new StringDecoder("utf8");
-		let buffer = "";
-		const onData = (chunk: Buffer): void => {
-			buffer += decoder.write(chunk);
-			let newline = buffer.indexOf("\n");
-			while (newline >= 0) {
-				const line = buffer.slice(0, newline);
-				buffer = buffer.slice(newline + 1);
-				if (rustTrim(line) === "cancel") {
-					stdin.off("data", onData);
-					stdin.pause();
-					stop();
-					return;
-				}
-				newline = buffer.indexOf("\n");
+		let finished = false;
+		const feeder = lineFeeder((line) => {
+			if (finished) return;
+			if (line instanceof Error || rustTrim(line) === "cancel") {
+				finished = true;
+				stdin.off("data", onData);
+				stdin.pause();
+				stop();
 			}
-		};
+		});
+		const onData = (chunk: Buffer): void => feeder.write(chunk);
 		stdin.on("data", onData);
 		stdin.once("end", stop);
 		stdin.once("error", stop);
@@ -100,28 +125,19 @@ export function watchStdin(out: Out): void {
 
 /** Line-at-a-time stdin reader for the interactive shell (Rust `read_line`). */
 export class StdinLines {
-	private readonly lines: string[] = [];
-	private buffer = "";
+	private readonly lines: (string | Error)[] = [];
 	private ended = false;
-	private waiter: ((line: string | null) => void) | undefined;
-	private readonly decoder = new StringDecoder("utf8");
+	private waiter: { resolve: (line: string | null) => void; reject: (error: Error) => void } | undefined;
 
 	constructor(stream: NodeJS.ReadableStream = process.stdin) {
-		stream.on("data", (chunk: Buffer) => {
-			this.buffer += this.decoder.write(chunk);
-			let newline = this.buffer.indexOf("\n");
-			while (newline >= 0) {
-				this.lines.push(this.buffer.slice(0, newline));
-				this.buffer = this.buffer.slice(newline + 1);
-				newline = this.buffer.indexOf("\n");
-			}
+		const feeder = lineFeeder((line) => {
+			this.lines.push(line);
 			this.flush();
 		});
+		stream.on("data", (chunk: Buffer) => feeder.write(chunk));
 		const end = (): void => {
 			if (this.ended) return;
-			this.buffer += this.decoder.end();
-			if (this.buffer !== "") this.lines.push(this.buffer);
-			this.buffer = "";
+			feeder.end();
 			this.ended = true;
 			this.flush();
 		};
@@ -133,21 +149,17 @@ export class StdinLines {
 	private flush(): void {
 		if (this.waiter === undefined) return;
 		const next = this.lines.shift();
-		if (next !== undefined) {
-			const waiter = this.waiter;
-			this.waiter = undefined;
-			waiter(next);
-		} else if (this.ended) {
-			const waiter = this.waiter;
-			this.waiter = undefined;
-			waiter(null);
-		}
+		if (next === undefined && !this.ended) return;
+		const waiter = this.waiter;
+		this.waiter = undefined;
+		if (next instanceof Error) waiter.reject(next);
+		else waiter.resolve(next ?? null);
 	}
 
-	/** The next line without its terminator; `null` at end of input. */
+	/** The next line without its terminator; `null` at end of input; rejects when the line is not valid UTF-8. */
 	next(): Promise<string | null> {
-		return new Promise((resolve) => {
-			this.waiter = resolve;
+		return new Promise((resolve, reject) => {
+			this.waiter = { resolve, reject };
 			this.flush();
 		});
 	}

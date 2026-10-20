@@ -8,7 +8,7 @@ import type { AdoptResult, CountEvent, ImportEvent, PhaseEvent } from "../contra
 import type { TomlDocument } from "../toml/document";
 import { entries, field, rating } from "./manifest";
 import { completionState } from "./progress";
-import { byteCompare, comparePaths, ioError, isCode, joinRaw, rawEntry, readEntries, safePath, slug } from "./workspace";
+import { byteCompare, comparePaths, ioError, isCode, joinRaw, rawEntry, readEntries, rustJoin, safePath, slug } from "./workspace";
 
 export const GENERAL = "General";
 
@@ -105,7 +105,7 @@ export function findManifest(folder: string): string | undefined {
 	const found: string[] = [];
 	for (const name of names) {
 		if (nodePath.extname(name) !== ".toml" || !isCode(nodePath.basename(name, ".toml"))) continue;
-		const path = nodePath.join(folder, name);
+		const path = rustJoin(folder, name);
 		safePath(path);
 		found.push(path);
 	}
@@ -136,7 +136,7 @@ export async function walkDir(
 	names.sort(natural);
 	for (const name of names) {
 		if (hooks.signal?.aborted === true) throw cancelledError("scan");
-		const path = nodePath.join(dir, name);
+		const path = rustJoin(dir, name);
 		const rel = join(name);
 		if (name.startsWith(".")) {
 			walk.skipped.push([rel, "hidden"]);
@@ -219,7 +219,7 @@ export function refuseDuplicateCode(semesterDir: string, folder: string, code: s
 		return;
 	}
 	for (const entry of entries) {
-		if (entry.name !== null && nodePath.join(semesterDir, entry.name) === folder) continue;
+		if (entry.name !== null && comparePaths(rustJoin(semesterDir, entry.name), folder) === 0) continue;
 		const manifest = joinRaw(joinRaw(semesterDir, entry.raw), Buffer.from(`${code}.toml`));
 		if (fs.statSync(manifest, { throwIfNoEntry: false })?.isFile() === true) {
 			throw new Error(`subject code already exists: ${code}`);

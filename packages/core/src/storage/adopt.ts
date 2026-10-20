@@ -7,6 +7,7 @@
 
 import * as fs from "node:fs";
 import * as nodePath from "node:path";
+import { setImmediate } from "node:timers/promises";
 import type { AdoptItem, AdoptNeed, AdoptResult, AdoptSection, AdoptSkipped } from "../contract";
 import type { TomlDocument } from "../toml/document";
 import {
@@ -32,7 +33,7 @@ import { addItem } from "./edit";
 import { trackedPaths } from "./discovery";
 import { entries, load, newSubject, publishNew, replaceChecked } from "./manifest";
 import { refreshProgress } from "./progress";
-import { checkCode, isCode, safePath, semesterParts } from "./workspace";
+import { checkCode, comparePaths, isCode, rustJoin, safePath, semesterParts } from "./workspace";
 
 export type { AdoptHooks } from "./adopt-scan";
 
@@ -56,7 +57,8 @@ interface Outcome {
 	skipped: [string, string][];
 }
 
-function index(doc: TomlDocument, walk: Walk, hooks: AdoptHooks): Outcome {
+/** Yields to the event loop every 50 files so a stdin `cancel` line is read while indexing. */
+async function index(doc: TomlDocument, walk: Walk, hooks: AdoptHooks): Promise<Outcome> {
 	const tracked = trackedPaths(doc);
 	const fresh = (f: Found): boolean => !tracked.has(f.path);
 
@@ -118,7 +120,10 @@ function index(doc: TomlDocument, walk: Walk, hooks: AdoptHooks): Outcome {
 			used.add(title);
 			outcome.items.push({ path: found.path, title, kind, companions: extra });
 			done += 1;
-			if (done % 50 === 0) hooks.onEvent?.(countEvent("index", done, total));
+			if (done % 50 === 0) {
+				hooks.onEvent?.(countEvent("index", done, total));
+				await setImmediate();
+			}
 		}
 	}
 	hooks.onEvent?.(countEvent("index", done, total));
@@ -127,16 +132,16 @@ function index(doc: TomlDocument, walk: Walk, hooks: AdoptHooks): Outcome {
 
 export async function adopt(root: string, request: AdoptOptions, hooks: AdoptHooks = {}): Promise<AdoptResult> {
 	const { year, term } = semesterParts(request.semester);
-	const semesterDir = nodePath.join(root, year, term);
+	const semesterDir = rustJoin(root, year, term);
 	if (request.folder === "" || nodePath.isAbsolute(request.folder) || request.folder.split(/[\\/]/).some((p) => p === "." || p === "..")) {
 		throw new Error(`--folder must be a relative path: ${request.folder}`);
 	}
-	const folder = nodePath.join(root, request.folder);
+	const folder = rustJoin(root, request.folder);
 	safePath(folder);
 	if (fs.lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true) throw new Error(`not a directory: ${folder}`);
 	if (!request.apply && request.baseSha256 !== undefined) throw new Error("--base-sha256 requires --apply");
 	const name = nodePath.basename(folder);
-	const placementOk = nodePath.dirname(folder) === semesterDir;
+	const placementOk = comparePaths(nodePath.dirname(folder), semesterDir) === 0;
 
 	const existing = findManifest(folder);
 	let doc: TomlDocument | undefined;
@@ -164,7 +169,7 @@ export async function adopt(root: string, request: AdoptOptions, hooks: AdoptHoo
 	let manifestPath = existing;
 	if (manifestPath === undefined && code !== undefined && request.apply && needs.length === 0) {
 		checkCode(code);
-		manifestPath = nodePath.join(folder, `${code}.toml`);
+		manifestPath = rustJoin(folder, `${code}.toml`);
 	}
 
 	if (request.apply) {
@@ -196,7 +201,7 @@ export async function adopt(root: string, request: AdoptOptions, hooks: AdoptHoo
 	hooks.onEvent?.(countEvent("scan", walk.files.length, walk.files.length));
 
 	hooks.onEvent?.(phaseEvent("index"));
-	const outcome = index(working, walk, hooks);
+	const outcome = await index(working, walk, hooks);
 
 	let added: AdoptResult["added"];
 	let finalBase = base ?? null;
@@ -205,6 +210,7 @@ export async function adopt(root: string, request: AdoptOptions, hooks: AdoptHoo
 		const newSections = outcome.sections.filter((s) => s.new).length;
 		added = { sections: newSections, items: outcome.items.length };
 		if (created || newSections > 0 || outcome.items.length > 0) {
+			await setImmediate();
 			if (hooks.signal?.aborted === true) throw cancelledError("index");
 			hooks.onEvent?.(phaseEvent("commit"));
 			refreshProgress(working);

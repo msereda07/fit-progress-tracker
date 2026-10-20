@@ -23,7 +23,7 @@ import {
 	semesterDir,
 	subjectManifests,
 } from "@fpt/core/src/storage/subjects";
-import { checkCode, ensureDir, ioError, lastSemester, safePath, saveSemester, slug } from "@fpt/core/src/storage/workspace";
+import { checkCode, comparePaths, ensureDir, ioError, lastSemester, rustJoin, safePath, saveSemester, slug } from "@fpt/core/src/storage/workspace";
 import type { Table } from "@fpt/core/src/toml/document";
 import {
 	allowed,
@@ -46,6 +46,13 @@ function need(options: Options, key: string): string {
 	const value = options.get(key);
 	if (value === undefined) throw new Error(`missing ${key}`);
 	return value;
+}
+
+/** Rust `selected_manifest`: `--semester` is required and validated before `--subject` is required. */
+function selected(root: string, options: Options): string {
+	const semester = need(options, "--semester");
+	semesterDir(root, semester);
+	return selectedManifest(root, semester, need(options, "--subject"));
 }
 
 const RATING_MESSAGE = "--rating must be an integer from 1 to 10";
@@ -189,12 +196,12 @@ async function execute(root: string, command: string, options: Options, out: Out
 		}
 		case "links": {
 			allowed(options, ["--semester", "--subject"]);
-			selectedManifest(root, need(options, "--semester"), need(options, "--subject"));
+			selected(root, options);
 			throw notPorted(command);
 		}
 		case "import-links": {
 			allowed(options, ["--semester", "--subject", "--urls", "--max-file-mib"]);
-			selectedManifest(root, need(options, "--semester"), need(options, "--subject"));
+			selected(root, options);
 			need(options, "--urls");
 			liveLimits(options);
 			if (out.sessionStdin) out.sessionPayload(command);
@@ -298,11 +305,11 @@ function createSubject(root: string, options: Options, out: Out): void {
 			throw new Error(`subject code already exists: ${code}`);
 		}
 	}
-	const subject = nodePath.join(dir, `${code}-${folderSlug}`);
+	const subject = rustJoin(dir, `${code}-${folderSlug}`);
 	safePath(subject);
 	if (fs.existsSync(subject)) throw new Error(`subject path already exists: ${subject}`);
 	ensureDir(subject);
-	const path = nodePath.join(subject, `${code}.toml`);
+	const path = rustJoin(subject, `${code}.toml`);
 	publishNew(path, newSubject(code, title));
 	out.line(path);
 	out.result = { manifest: absolute(path), folder: absolute(subject) };
@@ -338,7 +345,7 @@ const STUDY_OPTIONS: Readonly<Record<string, readonly string[]>> = {
 
 function studyCommand(root: string, command: string, options: Options, out: Out): void {
 	allowed(options, STUDY_OPTIONS[command] ?? []);
-	const path = selectedManifest(root, need(options, "--semester"), need(options, "--subject"));
+	const path = selected(root, options);
 	const { doc, bytes } = loadSubject(path);
 	const subject = options.get("--subject") ?? "";
 	switch (command) {
@@ -363,7 +370,7 @@ function studyCommand(root: string, command: string, options: Options, out: Out)
 			const title = need(options, "--title");
 			const filename = kind === "note" ? `${slug(title).toLowerCase()}.md` : undefined;
 			const id = addItem(doc, section, kind, title, filename);
-			const note = filename === undefined ? undefined : nodePath.join(nodePath.dirname(path), filename);
+			const note = filename === undefined ? undefined : rustJoin(nodePath.dirname(path), filename);
 			const initial = Buffer.from(`# ${title}\n`, "utf8");
 			if (note !== undefined) createNote(note, initial);
 			try {
@@ -399,7 +406,7 @@ function studyCommand(root: string, command: string, options: Options, out: Out)
 				throw ioError(file, error);
 			}
 			if (!isFile) throw new Error(`not a regular file: ${file}`);
-			if (file === path) throw new Error("cannot register subject manifest");
+			if (comparePaths(file, path) === 0) throw new Error("cannot register subject manifest");
 			const section = need(options, "--section");
 			const title = need(options, "--title");
 			const id = addItem(doc, section, "note", title, relative);
@@ -487,7 +494,7 @@ async function adoptCommand(root: string, options: Options, out: Out): Promise<v
 
 function projectNotes(root: string, options: Options, out: Out): void {
 	allowed(options, ["--semester", "--subject"]);
-	const path = selectedManifest(root, need(options, "--semester"), need(options, "--subject"));
+	const path = selected(root, options);
 	const { doc } = loadSubject(path);
 	const report = project(nodePath.dirname(path), doc);
 	for (const written of report.written) out.line(`written ${written}`);
