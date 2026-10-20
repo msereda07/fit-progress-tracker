@@ -1,0 +1,27 @@
+{
+  "diagnostics": [
+    {
+      "code": "cyclic-note-link",
+      "message": "keeping source link to https://moodle.vut.cz/mod/folder/view.php?id=712821",
+      "source_id": "https://moodle.vut.cz/course/view.php?id=302503"
+    },
+    {
+      "code": "cyclic-note-link",
+      "message": "keeping source link to https://moodle.vut.cz/course/view.php?id=302503",
+      "source_id": "https://moodle.vut.cz/mod/folder/view.php?id=712821"
+    }
+  ],
+  "graph": {
+    "https://moodle.vut.cz/course/view.php?id=302503": [
+      "https://moodle.vut.cz/mod/folder/view.php?id=712821"
+    ],
+    "https://moodle.vut.cz/mod/folder/view.php?id=712821": [
+      "https://moodle.vut.cz/course/section.php?id=136698",
+      "https://moodle.vut.cz/course/section.php?id=141188",
+      "https://moodle.vut.cz/course/section.php?id=141189",
+      "https://moodle.vut.cz/course/section.php?id=141190",
+      "https://moodle.vut.cz/course/section.php?id=141192",
+      "https://moodle.vut.cz/course/view.php?id=302503"
+    ]
+  }
+}

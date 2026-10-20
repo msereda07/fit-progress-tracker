@@ -1,0 +1,3027 @@
+[
+  {
+    "a": "<h3 id='one'>A</h3><h3 id='two'>B</h3>",
+    "b": "<h3 id='two'>A</h3><h3 id='one'>B</h3>",
+    "fragment_equal": true,
+    "group": "same-display",
+    "name": "same-display authored anchor order",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:288"
+  },
+  {
+    "a": "<table><tr><td colspan='2'>A</td></tr></table>",
+    "b": "<table><tr><td>A</td></tr></table>",
+    "fragment_equal": true,
+    "group": "same-display",
+    "name": "same-display meaningful cell spans",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "A"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "A"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:293"
+  },
+  {
+    "a": "<p>Read <em>carefully</em> now</p>",
+    "b": "<p class='x' style='color:red'>Read <strong>carefully</strong> now</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "class/style/emphasis",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:306"
+  },
+  {
+    "a": "<p> Read  carefully\n now </p>",
+    "b": "<p>Read carefully now</p>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "ordinary whitespace",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Read carefully now"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Read carefully now"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:312"
+  },
+  {
+    "a": "<p>a <em>b</em> c</p>",
+    "b": "<p>a b c</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "decorative boundary",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:318"
+  },
+  {
+    "a": "<p>a<em>b</em>c</p>",
+    "b": "<p>abc</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "no invented word boundary",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:324"
+  },
+  {
+    "a": "<p>Read</p>",
+    "b": "<p>read</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "case",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Read"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Read"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:329"
+  },
+  {
+    "a": "<p>Read!</p>",
+    "b": "<p>Read?</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "punctuation",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Read!"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Read!"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:330"
+  },
+  {
+    "a": "<p>Study 12</p>",
+    "b": "<p>Study 13</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "numbers",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Study 12"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Study 12"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:331"
+  },
+  {
+    "a": "<p>one two</p>",
+    "b": "<p>two one</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "word order",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "one two"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "one two"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:332"
+  },
+  {
+    "a": "<p>one</p><p>two</p>",
+    "b": "<p>two</p><p>one</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "block order",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "one"
+              }
+            ],
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:1": [
+              {
+                "Text": "two"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "one"
+              }
+            ],
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:1": [
+              {
+                "Text": "two"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:334"
+  },
+  {
+    "a": "<h2>Read</h2>",
+    "b": "<h3>Read</h3>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "heading depth",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:339"
+  },
+  {
+    "a": "<pre><code>a  b\n</code></pre>",
+    "b": "<pre><code class='language-rust'>a  b\n</code></pre>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "known no language to rust",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "a  b"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "a  b"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:341"
+  },
+  {
+    "a": "<pre><code class='language-rust'>a  b\n</code></pre>",
+    "b": "<pre><code class='language-python'>a  b\n</code></pre>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "known rust to python",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "a  b"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "a  b"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:347"
+  },
+  {
+    "a": "<pre><code lang='rust'>x</code></pre>",
+    "b": "<pre><code class='language-rust'>x</code></pre>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "language declaration parity",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:353"
+  },
+  {
+    "a": "<pre><code>a  b\n</code></pre>",
+    "b": "<pre><code>a b\n</code></pre>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "code spaces",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "a  b"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "a  b"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:359"
+  },
+  {
+    "a": "<pre><code>x\n</code></pre>",
+    "b": "<pre><code>x</code></pre>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "code terminal newline",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:365"
+  },
+  {
+    "a": "<pre><code>a&amp;<span>b</span>\n</code></pre>",
+    "b": "<pre><code>a&amp;b\n</code></pre>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "decoded code descendants",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "a&b"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "a&b"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:371"
+  },
+  {
+    "a": "<p><code>a  b</code></p>",
+    "b": "<p><code>a b</code></p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "inline code",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:377"
+  },
+  {
+    "a": "<pre><code>```a````b`</code></pre>",
+    "b": "<pre><code>```a````c`</code></pre>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "backticks",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:383"
+  },
+  {
+    "a": "<h3>Read</h3>",
+    "b": "<h3 id='one'>Read</h3>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "absent authored ID",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:389"
+  },
+  {
+    "a": "<h3 id='one'>Read</h3>",
+    "b": "<h3 id='two'>Read</h3>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "authored heading ID",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:395"
+  },
+  {
+    "a": "<a name='one'></a><p>Read</p>",
+    "b": "<p>Read</p><a name='one'></a>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "anchor position",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Read"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Read"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:401"
+  },
+  {
+    "a": "<a name='one'></a>",
+    "b": "<a id='one'></a>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "anchor name/id parity",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:407"
+  },
+  {
+    "a": "<ol start='2'><li>a</li></ol>",
+    "b": "<ol start='3'><li>a</li></ol>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "explicit ordered start",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "2. a"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "2. a"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:413"
+  },
+  {
+    "a": "<div>2. a</div><div>3. b</div>",
+    "b": "<div>1. a</div><div>2. b</div>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "numbered div start",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "2. a 3. b"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "2. a 3. b"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:419"
+  },
+  {
+    "a": "<div>2. a</div><div>3. b</div>",
+    "b": "<ol start='2'><li>a</li><li>b</li></ol>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "numbered div parity",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "2. a 3. b"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "2. a 3. b"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:425"
+  },
+  {
+    "a": "<ul><li>a</li><li>b</li></ul>",
+    "b": "<ul><li>b</li><li>a</li></ul>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "list order",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:431"
+  },
+  {
+    "a": "<table><tr><td>a</td><td>b</td></tr></table>",
+    "b": "<table><tr><td>ab</td><td></td></tr></table>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "table cells",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "a"
+              }
+            ],
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:1": [
+              {
+                "Text": "b"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "a"
+              }
+            ],
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:1": [
+              {
+                "Text": "b"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:437"
+  },
+  {
+    "a": "<table><tr><td colspan='2'>a</td></tr></table>",
+    "b": "<table><tr><td>a</td></tr></table>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "table colspan",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "a"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "a"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:443"
+  },
+  {
+    "a": "<table><tr><th rowspan='2'>a</th></tr></table>",
+    "b": "<table><tr><th>a</th></tr></table>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "table rowspan",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:449"
+  },
+  {
+    "a": "<table><tr><td>a</td></tr></table>",
+    "b": "<table><tbody><tr><td>a</td></tr></tbody></table>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "table wrapper parity",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "a"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "a"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:455"
+  },
+  {
+    "a": "<img src='https://external.example/a' alt='Proof'>",
+    "b": "<img src='https://external.example/b' alt='Proof'>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "image target",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:461"
+  },
+  {
+    "a": "<img src='https://external.example/a' alt='Proof'>",
+    "b": "<img src='https://external.example/a' alt='Other'>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "image alt",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:467"
+  },
+  {
+    "a": "<iframe src='https://www.youtube.com/embed/videoseries?list=A'></iframe>",
+    "b": "<iframe src='https://www.youtube.com/embed/videoseries?list=B'></iframe>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "playlist target",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:473"
+  },
+  {
+    "a": "<iframe src='https://www.youtube.com/embed/videoseries?list=A' title='One'></iframe>",
+    "b": "<iframe src='https://www.youtube.com/embed/videoseries?list=A' title='Two'></iframe>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "playlist label",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:479"
+  },
+  {
+    "a": "<a href='https://external.example/a'>Read</a>",
+    "b": "<a href='https://external.example/a'>Study</a>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "authored link label",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:485"
+  },
+  {
+    "a": "<a href='https://external.example/a?q=1'>Read</a>",
+    "b": "<a href='https://external.example/a?q=2'>Read</a>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "external query",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:491"
+  },
+  {
+    "a": "<a href='https://external.example/a#one'>Read</a>",
+    "b": "<a href='https://external.example/a#two'>Read</a>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "external fragment",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:497"
+  },
+  {
+    "a": "<a href='https://external.example/a'>Read</a>",
+    "b": "<a href='https://external.example/a#'>Read</a>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "fragment absent vs empty",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:503"
+  },
+  {
+    "a": "<p>[a] *b* _c_ \\ d &amp; e</p>",
+    "b": "<p>[a] *b* _c_ \\ d &amp; f</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "escaped punctuation",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:509"
+  },
+  {
+    "a": "<p>č &#269; &amp; 😺</p>",
+    "b": "<p>č č &amp; 😺</p>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "entity Unicode parity",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "č č & 😺"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "č č & 😺"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:515"
+  },
+  {
+    "a": "<p>č 😺</p>",
+    "b": "<p>c 😺</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "Unicode intact",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "č 😺"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "č 😺"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:520"
+  },
+  {
+    "a": "<blockquote>Read</blockquote>",
+    "b": "<p>Read</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "quote",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:522"
+  },
+  {
+    "a": "<del>Read</del>",
+    "b": "Read",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "deleted",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Read"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Read"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:527"
+  },
+  {
+    "a": "<p>a<br>b</p>",
+    "b": "<p>ab</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "line break",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "a b"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "a b"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "verdict": "Changed"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:528"
+  },
+  {
+    "a": "<p>a</p><hr><p>b</p>",
+    "b": "<p>a</p><p>b</p>",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "rule",
+    "probe": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:529"
+  },
+  {
+    "a": "",
+    "b": "",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "known empty",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Same"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:530"
+  },
+  {
+    "a": "<pre lang='rust'><code class='language-python'>x</code></pre>",
+    "b": "<pre><code>x</code></pre>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "conflicting language",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:532"
+  },
+  {
+    "a": "<ol reversed><li>a</li></ol>",
+    "b": "<ol><li>a</li></ol>",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "meaningful unsupported attr",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "1. a"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "1. a"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:540"
+  },
+  {
+    "a": "<table><tr><td rowspan='0'>a</td></tr></table>",
+    "b": "",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "invalid spans",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "a"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "a"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:548"
+  },
+  {
+    "a": "<video src='https://external.example/a'></video>",
+    "b": "",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "unsupported media",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:556"
+  },
+  {
+    "a": "<img src='javascript:evil()'>",
+    "b": "",
+    "fragment_equal": true,
+    "group": "matrix",
+    "name": "unsafe image",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:564"
+  },
+  {
+    "a": "<h3 id='one' id='two'>Read</h3>",
+    "b": "",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "malformed duplicate attr",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {}
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:572"
+  },
+  {
+    "a": "<pre><code><span id='one'>x</span></code></pre>",
+    "b": "",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "nested code meaningful attr",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:580"
+  },
+  {
+    "a": "<pre><code><script>SECRET_SENTINEL</script>x</code></pre>",
+    "b": "",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "code secret DOM refused",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:588"
+  },
+  {
+    "a": "<pre><code lang='rust&#10;python'>x</code></pre>",
+    "b": "",
+    "fragment_equal": false,
+    "group": "matrix",
+    "name": "unsafe language control",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "x"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "unknown:UnsupportedSyntax",
+      "verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "rendered_activity_equal": false,
+    "source": "tests/moodle_markdown.rs:596"
+  },
+  {
+    "a": "<pre><code class='language-rust'>a  b\n</code></pre>",
+    "b": "<pre><code class='language-python'>a  b\n</code></pre>",
+    "fragment_equal": true,
+    "group": "legacy-loss",
+    "name": "legacy code language",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "a  b"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/code:0": [
+              {
+                "Code": {
+                  "block": true,
+                  "language": null,
+                  "text": "a  b"
+                }
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:656"
+  },
+  {
+    "a": "<h3 id='authored-one'>Study</h3><p>Text</p>",
+    "b": "<h3 id='authored-two'>Study</h3><p>Text</p>",
+    "fragment_equal": true,
+    "group": "legacy-loss",
+    "name": "legacy authored anchor",
+    "probe": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Text"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "prod": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Text"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "LostAttributes",
+          "verdict": "Unknown"
+        }
+      },
+      "new": "known",
+      "old": "known",
+      "verdict": {
+        "verdict": "Changed"
+      }
+    },
+    "rendered_activity_equal": true,
+    "source": "tests/moodle_markdown.rs:661"
+  }
+]

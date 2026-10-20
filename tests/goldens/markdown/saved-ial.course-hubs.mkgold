@@ -1,0 +1,86 @@
+# Algoritmy (IAL 26/27Z)
+
+<a id="section-136698"></a>
+
+## Úvod
+
+Section hub: [Úvod](Hubs/136698.md)
+
+Vážené studentky, vážení studenti,  
+  
+najdete zde **studijní materiály**.
+
+<a id="cm-712820"></a>
+
+### [Oznámení](https://moodle.vut.cz/mod/forum/view.php?id=712820)
+
+
+
+<a id="section-141188"></a>
+
+## Přednášky
+
+Section hub: [Přednášky](Hubs/141188.md)
+
+
+
+<a id="cm-712821"></a>
+
+### [Prezentace k přednáškám](Notes/712821.md)
+
+Níže najdete očekávaný rozpis témat.
+
+1.  Organizační informace. Úvod do algoritmů. Asymptotická časová složitost. ([pdf](P%C5%99edn%C3%A1%C5%A1ky/Prezentace%20k%20p%C5%99edn%C3%A1%C5%A1k%C3%A1m/01_2026_Uvod_a_slozitost.pdf))
+2.  Abstraktní datový typ a jeho specifikace. ([pdf](P%C5%99edn%C3%A1%C5%A1ky/Prezentace%20k%20p%C5%99edn%C3%A1%C5%A1k%C3%A1m/02_2026_ADT_seznamy.pdf))
+3.  Specifikace, implementace a použití ADT zásobník, fronta. ([pdf](P%C5%99edn%C3%A1%C5%A1ky/Prezentace%20k%20p%C5%99edn%C3%A1%C5%A1k%C3%A1m/03_2026_Zasobnik_fronta.pdf))
+4.  Binární strom.
+5.  Vyhledávání.
+6.  *Půlsemestrální zkouška.*
+7.  AVL strom.
+8.  Řazení.
+9.  Metody řazení polí II.
+10. Vyhledávání v textu.
+11. Techniky řešení problémů.
+12. Grafové algoritmy, tvorba dokázaných programů.
+
+Středeční přednášky se budou streamovat.[youtube-IAL playlist](https://www.youtube.com/playlist?list=PLZ_Q5Euh9Kd8)
+
+<a id="cm-712822"></a>
+
+### [Samostudium](Notes/712822.md)
+
+Tato složka obsahuje doplňující materiály.
+
+<a id="section-141189"></a>
+
+## Domácí úlohy
+
+Section hub: [Domácí úlohy](Hubs/141189.md)
+
+
+
+<a id="cm-712824"></a>
+
+### 1\. domácí úloha
+
+<a id="cm-712826"></a>
+
+### [Zadání 1. domácí úlohy](Notes/712826.md)
+
+Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu.
+
+<a id="section-141190"></a>
+
+## Náhradní projekty
+
+Section hub: [Náhradní projekty](Hubs/141190.md)
+
+Organizace: [Daniel Dolejška](https://www.fit.vut.cz/person/dolejska/)
+
+<a id="section-141192"></a>
+
+## Organizace zkoušek
+
+Section hub: [Organizace zkoušek](Hubs/141192.md)
+
+Rozdělení studentů do místností.

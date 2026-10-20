@@ -1,0 +1,50 @@
+{
+  "readers": {
+    "apply_activity_html": [
+      {
+        "base": "ial",
+        "result": {
+          "direct_files": {},
+          "ok": {
+            "capture": null,
+            "detail_html": "<p>Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu.</p><p>Do hlavičkových souborů nezasahujte!</p>",
+            "files": [],
+            "inline_html": "<p>Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu.</p>",
+            "kind": "assignment",
+            "source": {
+              "id": "moodle:https://moodle.vut.cz:course:302503:cm:712826",
+              "url": "https://moodle.vut.cz/mod/folder/view.php?id=712826"
+            },
+            "title": "Zadání 1. domácí úlohy"
+          }
+        }
+      }
+    ],
+    "apply_section_html": [
+      {
+        "base": "ial",
+        "result": {
+          "skipped": "no section markers"
+        }
+      }
+    ],
+    "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+    "markers": {
+      "cmid": "712826",
+      "course": "302503",
+      "sections": []
+    },
+    "read_course_html": [
+      {
+        "code": null,
+        "result": {
+          "error": "missing course heading"
+        }
+      }
+    ],
+    "read_frontpage": {
+      "error": "missing-customfrontpage"
+    }
+  },
+  "templated": false
+}

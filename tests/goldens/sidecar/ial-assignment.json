@@ -1,0 +1,57 @@
+{
+  "course": null,
+  "synthetic": {
+    "activity": {
+      "extra": {
+        "sidecar": null
+      },
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu."
+              }
+            ],
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:1": [
+              {
+                "Text": "Do hlavičkových souborů nezasahujte!"
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "UnsupportedSyntax",
+          "verdict": "Unknown"
+        }
+      },
+      "projection": {
+        "unknown": "UnsupportedSyntax"
+      },
+      "self_verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "root": {
+      "extra": {
+        "sidecar": null
+      },
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "projection": {
+        "unknown": "UnsupportedSyntax"
+      },
+      "self_verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    }
+  },
+  "templated": false
+}

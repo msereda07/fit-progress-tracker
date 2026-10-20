@@ -1,0 +1,39 @@
+{
+  "pub(crate) not callable from outside the crate": [
+    {
+      "function": "moodle::clean_url(base, href)",
+      "gap": "none for http(s)-joinable input; base is restricted to section URLs (route A) or arbitrary (route B)",
+      "observed_via": "route A/B (see urls/clean_url.json)"
+    },
+    {
+      "function": "moodle::url_key(url)",
+      "gap": "url_key of a string that is not a clean_url output, and of unparseable strings (identity), cannot be fed directly",
+      "observed_via": "route A (key of a cleaned URL) and route C (localisation)"
+    },
+    {
+      "function": "moodle::endpoint_id(input, path)",
+      "gap": "result for the other paths (e.g. a /mod/*/view.php path that does not match the activity class gate) and the raw Some(id) value; only equality with candidate ids 0-9 and digit runs is observable",
+      "observed_via": "course/view.php, course/section.php and /mod/*/view.php gates"
+    },
+    {
+      "function": "markdown::decode(s)",
+      "gap": "completely unreachable; only used inside the crate",
+      "observed_via": null
+    },
+    {
+      "function": "moodle::selector, moodle::text, moodle::resource_download_url",
+      "gap": "pub(crate); resource_download_url is exercised only by the live importer",
+      "observed_via": null
+    }
+  ],
+  "refresh": [
+    {
+      "function": "refresh::HistoricalProof / bound_history",
+      "gap": "bound_history is pub(crate): project_legacy(.., Some(proof)) is unreachable for the production refresh module; the test-only semantic_probe::qualify_history path is dumped in probe/functions.json"
+    },
+    {
+      "function": "refresh private helpers (valid_ref, inert, limit, ...)",
+      "gap": "observable only through encode/decode/observe verdicts"
+    }
+  ]
+}

@@ -1,0 +1,1107 @@
+{
+  "cases": [
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "7",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "007",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:007",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=007"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=007"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "7",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7&extra=1"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=7&extra=1"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "7",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:1",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?extra=1&id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?extra=1&id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7&id=8"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=7&id=8"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:0",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id="
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id="
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:0",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=abc"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=abc"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7#frag"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=7#frag"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7#"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=7#"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "7",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:37",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=%37"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=%37"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=+7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=+7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?ID=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?ID=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:0",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:0",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php/?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php/?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course//view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course//view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/Course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/Course/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "HTTPS://MOODLE.VUT.CZ/course/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:443",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz:443/course/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "7",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:8443:course:7:cm:8443",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz:8443/course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz:8443/course/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "7",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:http://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "http://moodle.vut.cz/course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "http://moodle.vut.cz/course/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "7",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:http://[::1]:8080:course:7:cm:1",
+          "kind": "link-only",
+          "url": "http://[::1]:8080/course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "http://[::1]:8080/course/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7#module-7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=7&sesskey=abc"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7#module-7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://user@moodle.vut.cz/course/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=7 "
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": " https://moodle.vut.cz/course/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/./view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/x/../course/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:0",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=%D9%A7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=٧"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "7",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7&x=a+b"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=7&x=a+b"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "7",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7&x=~"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=7&x=~"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7&x=%C4%8D"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=7&x=č"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": "12345678901234567890",
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:12345678901234567890",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=12345678901234567890"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/view.php?id=12345678901234567890"
+    },
+    {
+      "course_section": {
+        "updated_section_ids": [
+          "5"
+        ]
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:5",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/section.php?id=5"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/section.php?id=5"
+    },
+    {
+      "course_section": {
+        "updated_section_ids": [
+          "005"
+        ]
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:005",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/section.php?id=005"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/section.php?id=005"
+    },
+    {
+      "course_section": {
+        "updated_section_ids": [
+          "5"
+        ]
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:5",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/section.php?id=5&extra=1"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/section.php?id=5&extra=1"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:5",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/section.php?id=5#section-5"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/section.php?id=5#section-5"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:5",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/section.php?id=5&id=6"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/section.php?id=5&id=6"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:0",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/section.php?id="
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/section.php?id="
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:0",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/section.php?id=x"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/section.php?id=x"
+    },
+    {
+      "course_section": {
+        "updated_section_ids": [
+          "5"
+        ]
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:35",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/section.php?id=%35"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/section.php?id=%35"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:0",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/section.php"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/section.php"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:443",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/section.php?id=5"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz:443/course/section.php?id=5"
+    },
+    {
+      "course_section": {
+        "updated_section_ids": [
+          "5"
+        ]
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:8443:course:7:cm:8443",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz:8443/course/section.php?id=5"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz:8443/course/section.php?id=5"
+    },
+    {
+      "course_section": {
+        "updated_section_ids": [
+          "5"
+        ]
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:http://[::1]:8080:course:7:cm:1",
+          "kind": "link-only",
+          "url": "http://[::1]:8080/course/section.php?id=5"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "http://[::1]:8080/course/section.php?id=5"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:5",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7#module-5"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/course/section.php?id=5&token=abc"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "page",
+          "url": "https://moodle.vut.cz/mod/page/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "7"
+        ]
+      },
+      "url": "https://moodle.vut.cz/mod/page/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "page",
+          "url": "https://moodle.vut.cz/mod/page/view.php?id=7&forceview=1"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "7"
+        ]
+      },
+      "url": "https://moodle.vut.cz/mod/page/view.php?id=7&forceview=1"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": null,
+        "other_error": null,
+        "passing_ids": []
+      },
+      "url": "https://moodle.vut.cz/mod/page/view.php?id=7#module-7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": null,
+        "other_error": null,
+        "passing_ids": []
+      },
+      "url": "https://moodle.vut.cz/mod/page/view.php?id=7&id=8"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:007",
+          "kind": "page",
+          "url": "https://moodle.vut.cz/mod/page/view.php?id=007"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "007"
+        ]
+      },
+      "url": "https://moodle.vut.cz/mod/page/view.php?id=007"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": null,
+        "other_error": null,
+        "passing_ids": []
+      },
+      "url": "https://moodle.vut.cz/mod/page/view.php?id="
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": null,
+        "other_error": null,
+        "passing_ids": []
+      },
+      "url": "https://moodle.vut.cz/mod/page/view.php"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "resource",
+          "url": "https://moodle.vut.cz/mod/resource/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "7"
+        ]
+      },
+      "url": "https://moodle.vut.cz/mod/resource/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "folder",
+          "url": "https://moodle.vut.cz/mod/folder/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "7"
+        ]
+      },
+      "url": "https://moodle.vut.cz/mod/folder/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "assignment",
+          "url": "https://moodle.vut.cz/mod/assign/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "7"
+        ]
+      },
+      "url": "https://moodle.vut.cz/mod/assign/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/mod/forum/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "7"
+        ]
+      },
+      "url": "https://moodle.vut.cz/mod/forum/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/mod/url/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "7"
+        ]
+      },
+      "url": "https://moodle.vut.cz/mod/url/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": null,
+        "other_error": "invalid-activity-type",
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/mod/page/index.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "page",
+          "url": "https://moodle.vut.cz/mod/page/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "7"
+        ]
+      },
+      "url": "https://moodle.vut.cz:443/mod/page/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:8443:course:7:cm:7",
+          "kind": "page",
+          "url": "https://moodle.vut.cz:8443/mod/page/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "7"
+        ]
+      },
+      "url": "https://moodle.vut.cz:8443/mod/page/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": true,
+        "first_success": {
+          "id": "moodle:https://external.example:course:7:cm:7",
+          "kind": "page",
+          "url": "https://external.example/mod/page/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": [
+          "7"
+        ]
+      },
+      "url": "https://external.example/mod/page/view.php?id=7"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/course/view.php?id=7#module-7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/mod/page/view.php?id=7&sesskey=abc"
+    },
+    {
+      "course_section": {
+        "error": "unknown-section"
+      },
+      "course_view": null,
+      "module_view_after_clean_url": {
+        "checked": false,
+        "first_success": {
+          "id": "moodle:https://moodle.vut.cz:course:7:cm:7",
+          "kind": "link-only",
+          "url": "https://moodle.vut.cz/MOD/page/view.php?id=7"
+        },
+        "other_error": null,
+        "passing_ids": null
+      },
+      "url": "https://moodle.vut.cz/MOD/page/view.php?id=7"
+    }
+  ],
+  "note": "endpoint_id observed via readers; see src/urls.rs header. course_view = id value accepted for body class course-N (null: foreign-course for all candidates 0-9 and digit runs in the URL)."
+}

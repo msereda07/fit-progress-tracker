@@ -1,0 +1,7520 @@
+{
+  "http-L1386": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no activity with this cmid in the base course"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": "12",
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "http-L1399": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "http-L1400": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_frontpage-L0019": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "ok": [
+          {
+            "courses": [
+              {
+                "code": null,
+                "title": "Unknown title",
+                "url": "https://moodle.vut.cz/course/view.php?id=1"
+              }
+            ],
+            "title": "Term"
+          }
+        ]
+      }
+    },
+    "templated": false
+  },
+  "moodle_http-L0042": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0243": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0243-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0304": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        },
+        {
+          "base": "self",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "direct_files": {},
+            "ok": {
+              "activities": [
+                {
+                  "capture": null,
+                  "detail_html": null,
+                  "files": [],
+                  "inline_html": "<h3>1. domácí úloha</h3>",
+                  "kind": "label",
+                  "source": {
+                    "id": "moodle:https://moodle.vut.cz:course:302503:cm:712824",
+                    "url": "https://moodle.vut.cz/course/view.php?id=302503#module-712824"
+                  },
+                  "title": "1. domácí úloha"
+                },
+                {
+                  "capture": null,
+                  "detail_html": null,
+                  "files": [],
+                  "inline_html": "<p>Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu.</p>",
+                  "kind": "assignment",
+                  "source": {
+                    "id": "moodle:https://moodle.vut.cz:course:302503:cm:712826",
+                    "url": "https://moodle.vut.cz/mod/folder/view.php?id=712826"
+                  },
+                  "title": "Zadání 1. domácí úlohy"
+                }
+              ],
+              "capture_dir": null,
+              "source": {
+                "id": "moodle:https://moodle.vut.cz:course:302503:section:141189",
+                "url": "https://moodle.vut.cz/course/section.php?id=141189"
+              },
+              "summary_html": "",
+              "title": "Domácí úlohy"
+            }
+          },
+          "section": "141189"
+        },
+        {
+          "base": "self",
+          "result": {
+            "error": "module-id-mismatch"
+          },
+          "section": "141189"
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": "302503",
+        "sections": [
+          "141189"
+        ]
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "ok": {
+              "code": "IAL",
+              "diagnostics": [],
+              "direct_files": {},
+              "input_dir": null,
+              "sections": [
+                {
+                  "activities": [
+                    {
+                      "capture": null,
+                      "detail_html": null,
+                      "files": [],
+                      "inline_html": "",
+                      "kind": "link-only",
+                      "source": {
+                        "id": "moodle:https://moodle.vut.cz:course:302503:cm:712824",
+                        "url": "https://moodle.vut.cz/course/view.php?id=302503#module-712824"
+                      },
+                      "title": "{title}"
+                    }
+                  ],
+                  "capture_dir": null,
+                  "source": {
+                    "id": "moodle:https://moodle.vut.cz:course:302503:section:141189",
+                    "url": "https://moodle.vut.cz/course/section.php?id=141189"
+                  },
+                  "summary_html": "",
+                  "title": "Section"
+                }
+              ],
+              "source": {
+                "id": "moodle:https://moodle.vut.cz:course:302503",
+                "url": "https://moodle.vut.cz/course/view.php?id=302503"
+              },
+              "title": "Algoritmy (IAL 26/27Z)"
+            }
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_import-L0308": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_import-L0311": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_import-L0424": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0425": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0431": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0432": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0438": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0439": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0445": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0446": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0452": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0461": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        },
+        {
+          "base": "self",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "direct_files": {},
+            "ok": {
+              "activities": [
+                {
+                  "capture": null,
+                  "detail_html": null,
+                  "files": [],
+                  "inline_html": "<h3>1. domácí úloha</h3>",
+                  "kind": "label",
+                  "source": {
+                    "id": "moodle:https://moodle.vut.cz:course:302503:cm:712824",
+                    "url": "https://moodle.vut.cz/course/view.php?id=302503#module-712824"
+                  },
+                  "title": "1. domácí úloha"
+                },
+                {
+                  "capture": null,
+                  "detail_html": null,
+                  "files": [],
+                  "inline_html": "<p>Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu.</p>",
+                  "kind": "assignment",
+                  "source": {
+                    "id": "moodle:https://moodle.vut.cz:course:302503:cm:712826",
+                    "url": "https://moodle.vut.cz/mod/folder/view.php?id=712826"
+                  },
+                  "title": "Zadání 1. domácí úlohy"
+                }
+              ],
+              "capture_dir": null,
+              "source": {
+                "id": "moodle:https://moodle.vut.cz:course:302503:section:141189",
+                "url": "https://moodle.vut.cz/course/section.php?id=141189"
+              },
+              "summary_html": "",
+              "title": "Domácí úlohy"
+            }
+          },
+          "section": "141189"
+        },
+        {
+          "base": "self",
+          "result": {
+            "error": "module-id-mismatch"
+          },
+          "section": "141189"
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": "302503",
+        "sections": [
+          "141189"
+        ]
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "ok": {
+              "code": "IAL",
+              "diagnostics": [],
+              "direct_files": {},
+              "input_dir": null,
+              "sections": [
+                {
+                  "activities": [
+                    {
+                      "capture": null,
+                      "detail_html": null,
+                      "files": [],
+                      "inline_html": "",
+                      "kind": "link-only",
+                      "source": {
+                        "id": "moodle:https://moodle.vut.cz:course:302503:cm:712824",
+                        "url": "https://moodle.vut.cz/course/view.php?id=302503#module-712824"
+                      },
+                      "title": "{title}"
+                    }
+                  ],
+                  "capture_dir": null,
+                  "source": {
+                    "id": "moodle:https://moodle.vut.cz:course:302503:section:141189",
+                    "url": "https://moodle.vut.cz/course/section.php?id=141189"
+                  },
+                  "summary_html": "",
+                  "title": "Section"
+                }
+              ],
+              "source": {
+                "id": "moodle:https://moodle.vut.cz:course:302503",
+                "url": "https://moodle.vut.cz/course/view.php?id=302503"
+              },
+              "title": "Algoritmy (IAL 26/27Z)"
+            }
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_import-L0464": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_import-L0467": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_import-L0644": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0645": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_import-L0652": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0653": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0749": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_import-L0749-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live-L0012": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_live_dom-L0008": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_dom-L0052": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_dom-L0063": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_dom-L0064": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_dom-L0067": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_dom-L0068": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_dom-L0099": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "direct_files": {},
+            "ok": {
+              "activities": [
+                {
+                  "capture": null,
+                  "detail_html": null,
+                  "files": [
+                    {
+                      "label": "pdf",
+                      "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+                      "source": {
+                        "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf",
+                        "url": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf?time=1789480235749"
+                      }
+                    },
+                    {
+                      "label": "pdf",
+                      "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+                      "source": {
+                        "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf",
+                        "url": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf"
+                      }
+                    },
+                    {
+                      "label": "pdf",
+                      "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+                      "source": {
+                        "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf",
+                        "url": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf"
+                      }
+                    }
+                  ],
+                  "inline_html": "<p>Níže najdete očekávaný rozpis témat.</p>\n<div>1. Organizační informace. Úvod do algoritmů. Asymptotická časová složitost. (<a href=\"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf?time=1789480235749\">pdf</a>)</div>\n<div>2. Abstraktní datový typ a jeho specifikace. (<a href=\"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf\">pdf</a>)</div>\n<div>3. Specifikace, implementace a použití ADT zásobník, fronta. (<a href=\"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf\">pdf</a>)</div>\n<div>4. Binární strom.</div><div>5. Vyhledávání.</div><div>6. <em>Půlsemestrální zkouška.</em></div>\n<div>7. AVL strom.</div><div>8. Řazení.</div><div>9. Metody řazení polí II.</div><div>10. Vyhledávání v textu.</div>\n<div>11. Techniky řešení problémů.</div><div>12. Grafové algoritmy, tvorba dokázaných programů.</div>\n<p>Středeční přednášky se budou streamovat.<iframe src=\"https://www.youtube.com/embed/videoseries?list=PLZ_Q5Euh9Kd8\" title=\"youtube-IAL playlist\"></iframe></p>\n",
+                  "kind": "folder",
+                  "source": {
+                    "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+                    "url": "https://moodle.vut.cz/mod/folder/view.php?id=712821"
+                  },
+                  "title": "Prezentace k přednáškám"
+                },
+                {
+                  "capture": null,
+                  "detail_html": null,
+                  "files": [],
+                  "inline_html": "<p>Tato složka obsahuje doplňující materiály.</p>",
+                  "kind": "folder",
+                  "source": {
+                    "id": "moodle:https://moodle.vut.cz:course:302503:cm:712822",
+                    "url": "https://moodle.vut.cz/mod/folder/view.php?id=712822"
+                  },
+                  "title": "Samostudium"
+                }
+              ],
+              "capture_dir": null,
+              "source": {
+                "id": "moodle:https://moodle.vut.cz:course:302503:section:141188",
+                "url": "https://moodle.vut.cz/course/section.php?id=141188"
+              },
+              "summary_html": "",
+              "title": "Přednášky"
+            }
+          },
+          "section": "141188"
+        },
+        {
+          "base": "ial",
+          "result": {
+            "error": "unknown-section"
+          },
+          "section": "150001"
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": "302503",
+        "sections": [
+          "141188",
+          "150001"
+        ]
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing course heading"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_dom-L0133": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "error": "unknown-module"
+          },
+          "section": "141188"
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": "302503",
+        "sections": [
+          "141188"
+        ]
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing course heading"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_dom-L0153": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_dom-L0153-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_dom-L0178": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "error": "module-id-mismatch"
+          },
+          "section": "141188"
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": "302503",
+        "sections": [
+          "141188"
+        ]
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing course heading"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_live_publish-L0029": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0092": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0093": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0094": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0095": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0115": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0126": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0246": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L0289": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0290": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0294": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0295": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0307": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0308": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0313": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0314": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0319": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0320": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0325": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0326": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0329": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0330": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0330-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0331": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0331-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0332": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0332-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0335": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0336": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0339": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0339-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0342": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0354": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0355": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0361": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0366": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0367": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0372": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0373": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0378": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0379": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0384": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0385": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0402": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0403": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0408": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0409": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0414": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0415": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0420": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0421": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0427": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0432": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0433": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0438": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0439": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0444": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0445": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0450": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0451": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0457": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0462": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0463": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0469": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0474": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0475": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0480": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0481": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0486": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0487": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0492": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0493": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0498": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0499": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0505": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0510": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0511": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0516": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0517": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0520": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0520-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0523": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0527": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0528": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0528-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0529": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0529-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0533": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0541": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0542": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0549": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0557": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0565": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0573": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0581": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0589": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0597": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0640": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L0858": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L0930": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L0931": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L1050": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L1070": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L1071": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L1073": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L1091": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L1091-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L1106": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L1120": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L1180": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L1277": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L1280": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L1386": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L1433": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_markdown-L1455": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_markdown-L1524": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_storage-L0077": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0078": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0086": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0090": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0108": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0127": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0127-2": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0481": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0499": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0504": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0505": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0508": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0509": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L0714": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_storage-L0905": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_storage-L0947": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "moodle_storage-L1117": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L1279": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L1302": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L1309": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L1368": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L1541": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L1549": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L1585": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L1600": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "moodle_storage-L1656": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "saved-L1348": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "saved-L1349": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "web-L2238": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "web-L2249": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "web-L2255": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "web-L2264": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": false
+  },
+  "web-L2457": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "web-L2693": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  },
+  "web-L2695": {
+    "readers": {
+      "apply_activity_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no cmid body marker"
+          }
+        }
+      ],
+      "apply_section_html": [
+        {
+          "base": "ial",
+          "result": {
+            "skipped": "no section markers"
+          }
+        }
+      ],
+      "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+      "markers": {
+        "cmid": null,
+        "course": null,
+        "sections": []
+      },
+      "read_course_html": [
+        {
+          "code": null,
+          "result": {
+            "error": "missing-course-context"
+          }
+        }
+      ],
+      "read_frontpage": {
+        "error": "missing-customfrontpage"
+      }
+    },
+    "templated": true
+  }
+}

@@ -1,0 +1,5421 @@
+{
+  "cases": [
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz/",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/",
+            "label": "x",
+            "url": "https://moodle.vut.cz/"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "http://moodle.vut.cz/",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "http://moodle.vut.cz/",
+            "label": "x",
+            "url": "http://moodle.vut.cz/"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](http://moodle.vut.cz/)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "HTTPS://MOODLE.VUT.CZ/Path",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/Path",
+            "label": "x",
+            "url": "https://moodle.vut.cz/Path"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/Path)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz:443/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "http://moodle.vut.cz:80/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "http://moodle.vut.cz/a",
+            "label": "x",
+            "url": "http://moodle.vut.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](http://moodle.vut.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz:8443/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz:8443/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz:8443/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz:8443/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "http://moodle.vut.cz:443/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "http://moodle.vut.cz:443/a",
+            "label": "x",
+            "url": "http://moodle.vut.cz:443/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](http://moodle.vut.cz:443/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz./a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz./a",
+            "label": "x",
+            "url": "https://moodle.vut.cz./a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz./a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/",
+            "label": "x",
+            "url": "https://moodle.vut.cz/"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz?x=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/?x=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/?x=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/?x=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz#f",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/",
+            "label": "x",
+            "url": "https://moodle.vut.cz/#f"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/#f)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/#f)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://external.example/a/b.pdf",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://external.example/a/b.pdf",
+            "label": "x",
+            "url": "https://external.example/a/b.pdf"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://external.example/a/b.pdf)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://EXTERNAL.example/%7Euser/",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://external.example/%7Euser/",
+            "label": "x",
+            "url": "https://external.example/%7Euser/"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://external.example/%7Euser/)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://127.0.0.1/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://127.0.0.1/a",
+            "label": "x",
+            "url": "https://127.0.0.1/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://127.0.0.1/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://127.0.0.1:3000/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://127.0.0.1:3000/a",
+            "label": "x",
+            "url": "https://127.0.0.1:3000/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://127.0.0.1:3000/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://0x7f.1/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://127.0.0.1/a",
+            "label": "x",
+            "url": "https://127.0.0.1/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://127.0.0.1/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://[::1]/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://[::1]/a",
+            "label": "x",
+            "url": "https://[::1]/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://[::1]/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://[::1]:8443/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://[::1]:8443/a",
+            "label": "x",
+            "url": "https://[::1]:8443/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://[::1]:8443/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://[2001:db8::1]/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://[2001:db8::1]/a",
+            "label": "x",
+            "url": "https://[2001:db8::1]/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://[2001:db8::1]/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://[2001:DB8:0:0:0:0:0:1]/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://[2001:db8::1]/a",
+            "label": "x",
+            "url": "https://[2001:db8::1]/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://[2001:db8::1]/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "http://[::ffff:192.0.2.1]/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "http://[::ffff:c000:201]/a",
+            "label": "x",
+            "url": "http://[::ffff:c000:201]/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](http://[::ffff:c000:201]/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://xn--hkyrky-ptac70bc.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://xn--hkyrky-ptac70bc.cz/a",
+            "label": "x",
+            "url": "https://xn--hkyrky-ptac70bc.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://xn--hkyrky-ptac70bc.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://háčky.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://xn--hky-ela4t.cz/a",
+            "label": "x",
+            "url": "https://xn--hky-ela4t.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://xn--hky-ela4t.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://a.b/%",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://a.b/%",
+            "label": "x",
+            "url": "https://a.b/%"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://a.b/%)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz//a//b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz//a//b",
+            "label": "x",
+            "url": "https://moodle.vut.cz//a//b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz//a//b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz/a/./b/../c",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a/c",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a/c"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/c)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz/a/%2e%2e/b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "absolute",
+      "href": "https://moodle.vut.cz/a/%2E/b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a/b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a/b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "https://user@moodle.vut.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "https://user:pw@moodle.vut.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "https://:pw@moodle.vut.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "ftp://moodle.vut.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "javascript:alert(1)",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "JavaScript:alert(1)",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "mailto:a@b.cz",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "data:text/plain,hi",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "file:///etc/passwd",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "blob:https://moodle.vut.cz/uuid",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "tel:+420123",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "about:blank",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "ws://moodle.vut.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "wss://moodle.vut.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "http:",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "https://",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "http://:80/",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "https://exa mple.com/",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "https://moodle.vut.cz:99999/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "https://moodle.vut.cz:abc/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "https://[::1/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "//external.example/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://external.example/a",
+            "label": "x",
+            "url": "https://external.example/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://external.example/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "///a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "http:/moodle.vut.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "http://moodle.vut.cz/a",
+            "label": "x",
+            "url": "http://moodle.vut.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](http://moodle.vut.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "https:moodle.vut.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/moodle.vut.cz/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/moodle.vut.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/moodle.vut.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "rejected-or-odd-scheme",
+      "href": "https:a/b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/a/b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/a/b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/a/b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "https://moodle.vut.cz/a\tb",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "https://moodle.vut.cz/a\nb",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "https://moodle.vut.cz/a\rb",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "https://moodle.vut.cz/ab",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "https://moodle.vut.cz/ab",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "https://moodle.vut.cz/a​b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a%E2%80%8Bb",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a%E2%80%8Bb"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a%E2%80%8Bb)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "https://moodle.vut.cz/a b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a%C2%A0b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a%C2%A0b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a%C2%A0b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": " https://moodle.vut.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "https://moodle.vut.cz/a ",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "\thttps://moodle.vut.cz/a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "https://moodle.vut.cz/a b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a%20b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a%20b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a%20b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "https://moodle.vut.cz/a%20b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a%20b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a%20b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a%20b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md#section-5)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": " ",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md#section-5)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "whitespace-control",
+      "href": "   #f",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5#f"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#f)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#f)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "./a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "../a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "../../a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "../../../a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "/abs/x",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/abs/x",
+            "label": "x",
+            "url": "https://moodle.vut.cz/abs/x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/abs/x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "/",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/",
+            "label": "x",
+            "url": "https://moodle.vut.cz/"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "//other.example/x",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://other.example/x",
+            "label": "x",
+            "url": "https://other.example/x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://other.example/x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "//other.example",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://other.example/",
+            "label": "x",
+            "url": "https://other.example/"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://other.example/)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "?q=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?q=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?q=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?q=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "#frag",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5#frag"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#frag)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#frag)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": ".",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "..",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/",
+            "label": "x",
+            "url": "https://moodle.vut.cz/"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "a/../b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "a/./b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/a/b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/a/b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/a/b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "a//b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/a//b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/a//b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/a//b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "%2e%2e/x",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/x",
+            "label": "x",
+            "url": "https://moodle.vut.cz/x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "%2E/x",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/x",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "a\\b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/a/b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/a/b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/a/b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "\\\\host\\x",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://host/x",
+            "label": "x",
+            "url": "https://host/x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://host/x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "/a\\b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a/b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a/b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "a?x=1#y",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/a?x=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/a?x=1#y"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/a?x=1#y)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/a?x=1#y)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "../section.php?id=9",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/section.php?id=9",
+            "label": "x",
+            "url": "https://moodle.vut.cz/section.php?id=9"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/section.php?id=9)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "../mod/page/view.php?id=5",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "/mod/page/view.php?id=5",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "view.php?id=3",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=3",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=3"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=3)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "section.php?id=5#section-5",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5#section-5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#section-5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#section-5)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "#section-5",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5#section-5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#section-5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#section-5)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "#module-1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5#module-1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#module-1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#module-1)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "relative",
+      "href": "?id=5",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md#section-5)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/course/view.php?id=7#",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7#"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/course/view.php?id=7#frag",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7#frag"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#frag)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#frag)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/course/view.php?id=7#a b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7#a%20b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#a%20b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#a%20b)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/course/view.php?id=7#%41",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7#%41"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#%41)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#%41)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/course/view.php?id=7#ü",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7#%C3%BC"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#%C3%BC)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#%C3%BC)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/course/view.php?id=7#module-12",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7#module-12"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#module-12)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#module-12)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://x.example/a#a#b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a",
+            "label": "x",
+            "url": "https://x.example/a#a#b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a#a#b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://x.example/a#a#b)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://x.example/a#/path?q",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a",
+            "label": "x",
+            "url": "https://x.example/a#/path?q"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a#/path?q)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://x.example/a#/path?q)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://x.example/#!hash",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/",
+            "label": "x",
+            "url": "https://x.example/#!hash"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/#!hash)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://x.example/#!hash)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://x.example/a#\"q\"",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a",
+            "label": "x",
+            "url": "https://x.example/a#%22q%22"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a#%22q%22)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://x.example/a#%22q%22)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://x.example/a#`x`",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a",
+            "label": "x",
+            "url": "https://x.example/a#%60x%60"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a#%60x%60)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://x.example/a#%60x%60)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://x.example/a#<b>",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a",
+            "label": "x",
+            "url": "https://x.example/a#%3Cb%3E"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a#%3Cb%3E)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://x.example/a#%3Cb%3E)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/mod/page/view.php?id=712821#module-712821",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=712821",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=712821#module-712821"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=712821#module-712821)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md#cm-712821)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/mod/page/view.php?id=712821#cm-712821",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=712821",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=712821#cm-712821"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=712821#cm-712821)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md#cm-712821)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/mod/page/view.php?id=712821#module-999",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=712821",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=712821#module-999"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=712821#module-999)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=712821#module-999)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/mod/page/view.php?id=712821#section-712821",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=712821",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=712821#section-712821"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=712821#section-712821)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=712821#section-712821)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/mod/page/view.php?id=712821#module-",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=712821",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=712821#module-"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=712821#module-)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=712821#module-)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/mod/page/view.php?id=712821#module-12a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=712821",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=712821#module-12a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=712821#module-12a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=712821#module-12a)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/course/section.php?id=5",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md#section-5)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/course/section.php?id=5#section-5",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5#section-5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#section-5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#section-5)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "fragment",
+      "href": "https://moodle.vut.cz/course/section.php?id=5#x",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5#x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5#x)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?sesskey=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?token=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?wstoken=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?access_token=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?client_secret=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?client_token=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?password=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?signature=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?sig=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?SESSKEY=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?TOKEN=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?Sig=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?x=1&sesskey=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?sesskey",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?sesskey=",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?se%73skey=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?%73ig=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?tokens=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a?tokens=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a?tokens=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a?tokens=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?mytoken=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a?mytoken=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a?mytoken=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a?mytoken=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?x=token",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a?x=token",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a?x=token"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a?x=token)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?x=sesskey&y=2",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a?x=sesskey&y=2",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a?x=sesskey&y=2"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a?x=sesskey&y=2)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?a=1&wstoken=zzz&b=2",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": ""
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?pass=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a?pass=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a?pass=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a?pass=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?sig%3D=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a?sig%3D=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a?sig%3D=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a?sig%3D=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?sig+x=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a?sig+x=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a?sig+x=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a?sig+x=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a#sesskey=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a#sesskey=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a#sesskey=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/a#sesskey=1)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "secret-key",
+      "href": "https://moodle.vut.cz/a?x=1#token=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a?x=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a?x=1#token=abc"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a?x=1#token=abc)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/a?x=1#token=abc)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?time=123",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?time=123"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?time=123)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1&time=5",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1&time=5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1&time=5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?time=5&forcedownload=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?time=5&forcedownload=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?time=5&forcedownload=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=0&x=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?x=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=0&x=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=0&x=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?x=1&forcedownload=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?x=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?x=1&forcedownload=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?x=1&forcedownload=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?FORCEDOWNLOAD=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?FORCEDOWNLOAD=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?FORCEDOWNLOAD=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?FORCEDOWNLOAD=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1&forcedownload=2",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1&forcedownload=2"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1&forcedownload=2)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1#page=2",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1#page=2"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1#page=2)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/mod_resource/content/1/a.pdf?forcedownload=1#page=2)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/webservice/pluginfile.php/1/a.pdf?forcedownload=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/webservice/pluginfile.php/1/a.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/webservice/pluginfile.php/1/a.pdf?forcedownload=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/webservice/pluginfile.php/1/a.pdf?forcedownload=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php?forcedownload=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php?forcedownload=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php?forcedownload=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/x/pluginfile.php/y?time=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/x/pluginfile.php/y",
+            "label": "x",
+            "url": "https://moodle.vut.cz/x/pluginfile.php/y?time=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/x/pluginfile.php/y?time=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.phpx/y?time=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.phpx/y",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.phpx/y?time=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.phpx/y?time=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/a.pdf?forcedownload=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/a.pdf?forcedownload=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/a.pdf?forcedownload=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/a.pdf?forcedownload=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/draftfile.php/1/a.pdf?forcedownload=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/draftfile.php/1/a.pdf?forcedownload=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/draftfile.php/1/a.pdf?forcedownload=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/draftfile.php/1/a.pdf?forcedownload=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/a%20b.pdf?forcedownload=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/a%20b.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/a%20b.pdf?forcedownload=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/a%20b.pdf?forcedownload=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/č.pdf?time=1&x=a b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/%C4%8D.pdf?x=a+b",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/%C4%8D.pdf?time=1&x=a%20b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/%C4%8D.pdf?time=1&x=a%20b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/a.pdf?time",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/a.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/a.pdf?time"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/a.pdf?time)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/pluginfile.php/1/a.pdf?time=",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/pluginfile.php/1/a.pdf",
+            "label": "x",
+            "url": "https://moodle.vut.cz/pluginfile.php/1/a.pdf?time="
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/pluginfile.php/1/a.pdf?time=)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/theme/image.php/boost/core/1/f/pdf",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/theme/image.php/boost/core/1/f/pdf)"
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "pluginfile",
+      "href": "https://moodle.vut.cz/theme/image.php/boost/core/1/f/pdf?x=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": []
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/theme/image.php/boost/core/1/f/pdf?x=1)"
+      },
+      "route_c_fragment_localised": null
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=7",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=007",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=007",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=007"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=007)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=7&sectionid=3",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7&sectionid=3"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7&sectionid=3)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?sectionid=3&id=7",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?sectionid=3&id=7"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?sectionid=3&id=7)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=7&id=8",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7&id=8"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7&id=8)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id="
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=abc",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=abc",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=abc"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=abc)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=7a",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7a",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=-1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=-1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=-1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=-1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=%37",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=%37"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=%37)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=+7",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=+7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=+7"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=+7)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?id=7%00",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?id=7%00",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?id=7%00"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7%00)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?ID=7",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?ID=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?ID=7"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?ID=7)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php?name=x",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php?name=x",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php?name=x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?name=x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php/extra?id=7",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php/extra?id=7",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php/extra?id=7"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php/extra?id=7)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/view.php#id=7",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/view.php",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/view.php#id=7"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php#id=7)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php#id=7)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/section.php?id=5&extra=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id=5&extra=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5&extra=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md#section-5)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/section.php?extra=1&id=5",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=5",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?extra=1&id=5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?extra=1&id=5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md#section-5)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/course/section.php?id=",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/course/section.php?id=",
+            "label": "x",
+            "url": "https://moodle.vut.cz/course/section.php?id="
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md#section-)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/page/view.php?id=123&forceview=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=123",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=123&forceview=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=123&forceview=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/page/view.php?forceview=1&id=123",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=123",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?forceview=1&id=123"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?forceview=1&id=123)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/resource/view.php?id=1&redirect=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/resource/view.php?id=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/resource/view.php?id=1&redirect=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/resource/view.php?id=1&redirect=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/folder/view.php?id=2",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/folder/view.php?id=2",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/folder/view.php?id=2"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/folder/view.php?id=2)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/assign/view.php?id=3&action=view",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/assign/view.php?id=3",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/assign/view.php?id=3&action=view"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/assign/view.php?id=3&action=view)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/forum/view.php?id=4",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/forum/view.php?id=4",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/forum/view.php?id=4"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/forum/view.php?id=4)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/forum/view.php?id=4&id=5",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/forum/view.php?id=4",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/forum/view.php?id=4&id=5"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/forum/view.php?id=4&id=5)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/page/index.php?id=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/index.php?id=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/index.php?id=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/index.php?id=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/view.php?id=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/view.php?id=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/view.php?id=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/view.php?id=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod//view.php?id=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod//view.php?id=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod//view.php?id=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod//view.php?id=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/page/view.php?id=0123",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=0123",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=0123"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=0123)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/page/view.php",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/MOD/page/view.php?id=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/MOD/page/view.php?id=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/MOD/page/view.php?id=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/MOD/page/view.php?id=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/page/view.php/?id=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php/?id=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php/?id=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php/?id=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://moodle.vut.cz/mod/page/view.php?id=1&x=a+b&y=~z",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=1&x=a+b&y=~z"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=1&x=a+b&y=~z)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://external.example/mod/page/view.php?id=1&x=2",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://external.example/mod/page/view.php?id=1",
+            "label": "x",
+            "url": "https://external.example/mod/page/view.php?id=1&x=2"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://external.example/mod/page/view.php?id=1&x=2)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "moodle-ids",
+      "href": "https://external.example/course/view.php?id=7&x=2",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://external.example/course/view.php?id=7",
+            "label": "x",
+            "url": "https://external.example/course/view.php?id=7&x=2"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://external.example/course/view.php?id=7&x=2)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=a+b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=a+b",
+            "label": "x",
+            "url": "https://x.example/a?q=a+b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=a+b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=a%20b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=a+b",
+            "label": "x",
+            "url": "https://x.example/a?q=a%20b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=a%20b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=a%2Bb",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=a%2Bb",
+            "label": "x",
+            "url": "https://x.example/a?q=a%2Bb"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=a%2Bb)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=~x",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%7Ex",
+            "label": "x",
+            "url": "https://x.example/a?q=~x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=~x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=%7Ex",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%7Ex",
+            "label": "x",
+            "url": "https://x.example/a?q=%7Ex"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%7Ex)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=č",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%C4%8D",
+            "label": "x",
+            "url": "https://x.example/a?q=%C4%8D"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%C4%8D)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=%C4%8D",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%C4%8D",
+            "label": "x",
+            "url": "https://x.example/a?q=%C4%8D"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%C4%8D)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=%c4%8d",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%C4%8D",
+            "label": "x",
+            "url": "https://x.example/a?q=%c4%8d"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%c4%8d)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/č.pdf",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/%C4%8D.pdf",
+            "label": "x",
+            "url": "https://x.example/p/%C4%8D.pdf"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/%C4%8D.pdf)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/%C4%8D.pdf",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/%C4%8D.pdf",
+            "label": "x",
+            "url": "https://x.example/p/%C4%8D.pdf"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/%C4%8D.pdf)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/%c4%8d.pdf",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/%c4%8d.pdf",
+            "label": "x",
+            "url": "https://x.example/p/%c4%8d.pdf"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/%c4%8d.pdf)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a%20b",
+            "label": "x",
+            "url": "https://x.example/a%20b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a%20b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=a b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=a+b",
+            "label": "x",
+            "url": "https://x.example/a?q=a%20b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=a%20b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=a%2",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=a%252",
+            "label": "x",
+            "url": "https://x.example/a?q=a%2"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=a%2)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=%zz",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%25zz",
+            "label": "x",
+            "url": "https://x.example/a?q=%zz"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%zz)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=%",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%25",
+            "label": "x",
+            "url": "https://x.example/a?q=%"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?a=1&a=2",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?a=1&a=2",
+            "label": "x",
+            "url": "https://x.example/a?a=1&a=2"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?a=1&a=2)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?a=&b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?a=&b=",
+            "label": "x",
+            "url": "https://x.example/a?a=&b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?a=&b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?=x",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?=x",
+            "label": "x",
+            "url": "https://x.example/a?=x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?=x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?&&a=1&&",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?a=1",
+            "label": "x",
+            "url": "https://x.example/a?&&a=1&&"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?&&a=1&&)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?a=1;b=2",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?a=1%3Bb%3D2",
+            "label": "x",
+            "url": "https://x.example/a?a=1;b=2"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?a=1;b=2)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=*",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=*",
+            "label": "x",
+            "url": "https://x.example/a?q=*"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=*)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q='\"<>",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%27%22%3C%3E",
+            "label": "x",
+            "url": "https://x.example/a?q=%27%22%3C%3E"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%27%22%3C%3E)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=a=b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=a%3Db",
+            "label": "x",
+            "url": "https://x.example/a?q=a=b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=a=b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=😺",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%F0%9F%98%BA",
+            "label": "x",
+            "url": "https://x.example/a?q=%F0%9F%98%BA"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%F0%9F%98%BA)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=%F0%9F%98%BA",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%F0%9F%98%BA",
+            "label": "x",
+            "url": "https://x.example/a?q=%F0%9F%98%BA"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%F0%9F%98%BA)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=\\",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%5C",
+            "label": "x",
+            "url": "https://x.example/a?q=\\"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=\\)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=!$()*,-./:;@_",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%21%24%28%29*%2C-.%2F%3A%3B%40_",
+            "label": "x",
+            "url": "https://x.example/a?q=!$()*,-./:;@_"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=!$\\(\\)*,-./:;@_)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=[]{}|^`",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%5B%5D%7B%7D%7C%5E%60",
+            "label": "x",
+            "url": "https://x.example/a?q=[]{}|^`"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=[]{}|^`)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=%25",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%25",
+            "label": "x",
+            "url": "https://x.example/a?q=%25"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%25)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=%2525",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%2525",
+            "label": "x",
+            "url": "https://x.example/a?q=%2525"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%2525)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=a%26b&r=c%3Dd",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=a%26b&r=c%3Dd",
+            "label": "x",
+            "url": "https://x.example/a?q=a%26b&r=c%3Dd"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=a%26b&r=c%3Dd)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=a%23b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=a%23b",
+            "label": "x",
+            "url": "https://x.example/a?q=a%23b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=a%23b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a%2Fb",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a%2Fb",
+            "label": "x",
+            "url": "https://x.example/p/a%2Fb"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a%2Fb)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a%252Fb",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a%252Fb",
+            "label": "x",
+            "url": "https://x.example/p/a%252Fb"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a%252Fb)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a;b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a;b",
+            "label": "x",
+            "url": "https://x.example/p/a;b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a;b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a,b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a,b",
+            "label": "x",
+            "url": "https://x.example/p/a,b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a,b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/(a)",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/(a)",
+            "label": "x",
+            "url": "https://x.example/p/(a)"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/\\(a\\))"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/[a]",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/[a]",
+            "label": "x",
+            "url": "https://x.example/p/[a]"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/[a])"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/{a}",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/%7Ba%7D",
+            "label": "x",
+            "url": "https://x.example/p/%7Ba%7D"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/%7Ba%7D)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a|b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a|b",
+            "label": "x",
+            "url": "https://x.example/p/a|b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a|b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a^b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a^b",
+            "label": "x",
+            "url": "https://x.example/p/a^b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a^b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a`b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a%60b",
+            "label": "x",
+            "url": "https://x.example/p/a%60b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a%60b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a\"b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a%22b",
+            "label": "x",
+            "url": "https://x.example/p/a%22b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a%22b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a'b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a'b",
+            "label": "x",
+            "url": "https://x.example/p/a'b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a'b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a<b>",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a%3Cb%3E",
+            "label": "x",
+            "url": "https://x.example/p/a%3Cb%3E"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a%3Cb%3E)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/a\\b",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/a/b",
+            "label": "x",
+            "url": "https://x.example/p/a/b"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/a/b)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/~user/+plus",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/~user/+plus",
+            "label": "x",
+            "url": "https://x.example/p/~user/+plus"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/~user/+plus)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/%7euser",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/%7euser",
+            "label": "x",
+            "url": "https://x.example/p/%7euser"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/%7euser)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/é́",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/%C3%A9%CC%81",
+            "label": "x",
+            "url": "https://x.example/p/%C3%A9%CC%81"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/%C3%A9%CC%81)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/%e9",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/%e9",
+            "label": "x",
+            "url": "https://x.example/p/%e9"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/%e9)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/p/%E9%FF",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/p/%E9%FF",
+            "label": "x",
+            "url": "https://x.example/p/%E9%FF"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/p/%E9%FF)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=%E9%FF",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%EF%BF%BD%EF%BF%BD",
+            "label": "x",
+            "url": "https://x.example/a?q=%E9%FF"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%E9%FF)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=a+b+c&r=d+e",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=a+b+c&r=d+e",
+            "label": "x",
+            "url": "https://x.example/a?q=a+b+c&r=d+e"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=a+b+c&r=d+e)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?+=+",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?+=+",
+            "label": "x",
+            "url": "https://x.example/a?+=+"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?+=+)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=%2b%2B+%20",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=%2B%2B++",
+            "label": "x",
+            "url": "https://x.example/a?q=%2b%2B+%20"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=%2b%2B+%20)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?k%20ey=v",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?k+ey=v",
+            "label": "x",
+            "url": "https://x.example/a?k%20ey=v"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?k%20ey=v)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?k+ey=v",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?k+ey=v",
+            "label": "x",
+            "url": "https://x.example/a?k+ey=v"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?k+ey=v)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?%C4%8D=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?%C4%8D=1",
+            "label": "x",
+            "url": "https://x.example/a?%C4%8D=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?%C4%8D=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?č=1",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?%C4%8D=1",
+            "label": "x",
+            "url": "https://x.example/a?%C4%8D=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?%C4%8D=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "encoding",
+      "href": "https://x.example/a?q=A-Z_a.z~0*9",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://x.example/a?q=A-Z_a.z%7E0*9",
+            "label": "x",
+            "url": "https://x.example/a?q=A-Z_a.z~0*9"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://x.example/a?q=A-Z_a.z~0*9)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "http://moodle.vut.cz/course/section.php?id=5",
+      "group": "origin-variant",
+      "href": "a/b?x=1",
+      "origin": "http://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "http://moodle.vut.cz/course/a/b?x=1",
+            "label": "x",
+            "url": "http://moodle.vut.cz/course/a/b?x=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](http://moodle.vut.cz/course/a/b?x=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz:8443/course/section.php?id=5",
+      "group": "origin-variant",
+      "href": "/a",
+      "origin": "https://moodle.vut.cz:8443",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz:8443/a",
+            "label": "x",
+            "url": "https://moodle.vut.cz:8443/a"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz:8443/a)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz:8443/course/section.php?id=5",
+      "group": "origin-variant",
+      "href": "../x",
+      "origin": "https://moodle.vut.cz:8443",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz:8443/x",
+            "label": "x",
+            "url": "https://moodle.vut.cz:8443/x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz:8443/x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz:8443/course/section.php?id=5",
+      "group": "origin-variant",
+      "href": "?q=1",
+      "origin": "https://moodle.vut.cz:8443",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz:8443/course/section.php?q=1",
+            "label": "x",
+            "url": "https://moodle.vut.cz:8443/course/section.php?q=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz:8443/course/section.php?q=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "http://[::1]:8080/course/section.php?id=5",
+      "group": "origin-variant",
+      "href": "x",
+      "origin": "http://[::1]:8080",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "http://[::1]:8080/course/x",
+            "label": "x",
+            "url": "http://[::1]:8080/course/x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](http://[::1]:8080/course/x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "http://[::1]:8080/course/section.php?id=5",
+      "group": "origin-variant",
+      "href": "//other.example/x",
+      "origin": "http://[::1]:8080",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "http://other.example/x",
+            "label": "x",
+            "url": "http://other.example/x"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](http://other.example/x)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "http://[::1]:8080/course/section.php?id=5",
+      "group": "origin-variant",
+      "href": "/pluginfile.php/1/a.pdf?forcedownload=1",
+      "origin": "http://[::1]:8080",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "http://[::1]:8080/pluginfile.php/1/a.pdf",
+            "label": "x",
+            "url": "http://[::1]:8080/pluginfile.php/1/a.pdf?forcedownload=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](http://[::1]:8080/pluginfile.php/1/a.pdf?forcedownload=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "http://127.0.0.1/course/section.php?id=5",
+      "group": "origin-variant",
+      "href": "/pluginfile.php/1/a.pdf?time=1",
+      "origin": "http://127.0.0.1",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "http://127.0.0.1/pluginfile.php/1/a.pdf",
+            "label": "x",
+            "url": "http://127.0.0.1/pluginfile.php/1/a.pdf?time=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](http://127.0.0.1/pluginfile.php/1/a.pdf?time=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.example.org/course/section.php?id=5",
+      "group": "origin-variant",
+      "href": "pluginfile.php/1/x.pdf?x=1&time=1",
+      "origin": "https://moodle.example.org",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.example.org/course/pluginfile.php/1/x.pdf?x=1",
+            "label": "x",
+            "url": "https://moodle.example.org/course/pluginfile.php/1/x.pdf?x=1&time=1"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.example.org/course/pluginfile.php/1/x.pdf?x=1&time=1)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md)"
+      }
+    },
+    {
+      "base": "https://moodle.vut.cz/course/section.php?id=5",
+      "group": "origin-variant",
+      "href": "/mod/page/view.php?id=9&forceview=1#module-9",
+      "origin": "https://moodle.vut.cz",
+      "route_a_direct_files": {
+        "files": [
+          {
+            "key": "https://moodle.vut.cz/mod/page/view.php?id=9",
+            "label": "x",
+            "url": "https://moodle.vut.cz/mod/page/view.php?id=9&forceview=1#module-9"
+          }
+        ]
+      },
+      "route_b_fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=9&forceview=1#module-9)"
+      },
+      "route_c_fragment_localised": {
+        "ok": "[x](dir/note.md#cm-9)"
+      }
+    }
+  ],
+  "routes": {
+    "route_a_direct_files": "read_course_html: <a download href> in a section summary; files[0].url = clean_url(base, href), files[0].key = url_key(clean_url)",
+    "route_b_fragment": "markdown::fragment(<a href>x</a>, base, IAL.md, {}); dropped link text means clean_url returned None",
+    "route_c_fragment_localised": "same with LinkMap {url_key: dir/note.md}; null when route A produced no file"
+  }
+}
