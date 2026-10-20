@@ -3,9 +3,9 @@
 
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import * as fs from "node:fs";
-import { StringDecoder } from "node:string_decoder";
+import { parse } from "smol-toml";
 import { describe, expect, it } from "vitest";
-import { finished, FixtureDir, runCli, spawnCli, type CliOutput } from "../src/index.js";
+import { finished, FixtureDir, readText, runCli, spawnCli, strictUtf8, type CliOutput } from "../src/index.js";
 
 // ---------------------------------------------------------------------------------------------
 // Helpers mirroring the Rust file's `Workspace`, `cli`, `shell`, `manual_subject`, `manual_command`
@@ -45,127 +45,47 @@ function failure(output: CliOutput, message?: string): void {
 	expect(output.status, message ?? output.stdout).not.toBe(0);
 }
 
-const read = (file: string): string => fs.readFileSync(file, "utf8");
+const read = (file: string): string => readText(file);
 const readBytes = (file: string): Buffer => fs.readFileSync(file);
 const bytesOf = (text: string): Buffer => Buffer.from(text, "utf8");
 
 /**
- * Minimal TOML reader for the assertions that use `toml_edit::DocumentMut` in Rust. It handles the
- * subset the CLI writes and the tests hand-edit: bare keys, literal/basic strings, integers,
- * booleans, flat arrays, `[table]` and `[[array.of.tables]]` headers and trailing comments.
- * (The harness has no TOML dependency; the production parser lives in packages/core.)
+ * Rust `text.parse::<toml_edit::DocumentMut>().unwrap()`: the whole text must be valid TOML 1.0.
+ * Integers come back as bigint, so compare with `6n` (`as_integer()` is exact).
  */
 function parseToml(text: string): any {
-	const root: any = {};
-	let current: any = root;
-	const open = (segments: string[], array: boolean): any => {
-		let node = root;
-		segments.forEach((segment, index) => {
-			const last = index === segments.length - 1;
-			if (!last) {
-				const existing = node[segment];
-				node = Array.isArray(existing) ? existing[existing.length - 1] : (node[segment] ??= {});
-				return;
-			}
-			if (array) {
-				const list: any[] = (node[segment] ??= []);
-				const table = {};
-				list.push(table);
-				node = table;
-			} else {
-				node = node[segment] ??= {};
-			}
-		});
-		return node;
-	};
-	const value = (source: string, start: number): [unknown, number] => {
-		let i = start;
-		while (source[i] === " " || source[i] === "\t") i++;
-		const c = source[i];
-		if (c === "'") {
-			const end = source.indexOf("'", i + 1);
-			if (end < 0) throw new Error(`unterminated literal string: ${source}`);
-			return [source.slice(i + 1, end), end + 1];
-		}
-		if (c === '"') {
-			let out = "";
-			for (i++; i < source.length; i++) {
-				const ch = source[i];
-				if (ch === '"') return [out, i + 1];
-				if (ch === "\\") {
-					const esc = source[++i];
-					if (esc === "n") out += "\n";
-					else if (esc === "t") out += "\t";
-					else if (esc === "r") out += "\r";
-					else if (esc === "u") {
-						out += String.fromCodePoint(Number.parseInt(source.slice(i + 1, i + 5), 16));
-						i += 4;
-					} else out += esc;
-				} else out += ch;
-			}
-			throw new Error(`unterminated basic string: ${source}`);
-		}
-		if (c === "[") {
-			const items: unknown[] = [];
-			i++;
-			for (;;) {
-				while (source[i] === " " || source[i] === "\t") i++;
-				if (source[i] === "]") return [items, i + 1];
-				const [item, next] = value(source, i);
-				items.push(item);
-				i = next;
-				while (source[i] === " " || source[i] === "\t") i++;
-				if (source[i] === ",") i++;
-			}
-		}
-		const rest = /^[^\s,\]#]+/.exec(source.slice(i));
-		if (!rest) throw new Error(`bad TOML value: ${source}`);
-		const token = rest[0];
-		const end = i + token.length;
-		if (token === "true") return [true, end];
-		if (token === "false") return [false, end];
-		if (/^[+-]?\d[\d_]*$/.test(token)) return [Number.parseInt(token.replaceAll("_", ""), 10), end];
-		throw new Error(`unsupported TOML value: ${token}`);
-	};
-	for (const raw of text.split("\n")) {
-		const line = raw.trim();
-		if (line === "" || line.startsWith("#")) continue;
-		let m = /^\[\[\s*([A-Za-z0-9_.-]+)\s*\]\]\s*(#.*)?$/.exec(line);
-		if (m) {
-			current = open(m[1]!.split("."), true);
-			continue;
-		}
-		m = /^\[\s*([A-Za-z0-9_.-]+)\s*\]\s*(#.*)?$/.exec(line);
-		if (m) {
-			current = open(m[1]!.split("."), false);
-			continue;
-		}
-		const eq = /^([A-Za-z0-9_-]+)\s*=/.exec(line);
-		if (!eq) throw new Error(`unsupported TOML line: ${line}`);
-		const [parsed, end] = value(line, eq[0].length);
-		const tail = line.slice(end).trim();
-		if (tail !== "" && !tail.startsWith("#")) throw new Error(`trailing TOML content: ${line}`);
-		current[eq[1]!] = parsed;
-	}
-	return root;
+	return parse(text, { integersAsBigInt: true });
+}
+
+/**
+ * Rust `doc["items"].as_array_of_tables()` / `["subtasks"].as_array_of_tables()` rejects inline
+ * arrays: `items = [...]` or `subtasks = [...]` at the start of a line would be an inline form.
+ */
+function expectArrayOfTables(text: string): void {
+	expect(text, "items/subtasks must be arrays of tables, not inline arrays").not.toMatch(/^\s*(items|subtasks)\s*=\s*\[/m);
+}
+
+/** Parses the whole text and asserts the array-of-tables shape Rust's `as_array_of_tables()` unwraps need. */
+function parseChecked(text: string): any {
+	expectArrayOfTables(text);
+	return parseToml(text);
 }
 
 /** Line-at-a-time stdout reader (Rust `BufReader::read_line`), bounded by a timeout per line. */
 class LineReader {
-	private buffer = "";
+	private buffer: Buffer = Buffer.alloc(0);
 	private readonly lines: string[] = [];
 	private waiter: { resolve: (line: string) => void; reject: (error: Error) => void } | undefined;
 	private ended = false;
 
 	constructor(child: ChildProcessWithoutNullStreams) {
-		const decoder = new StringDecoder("utf8");
 		child.stdout.on("data", (chunk: Buffer) => {
-			this.buffer += decoder.write(chunk);
-			let newline = this.buffer.indexOf("\n");
+			this.buffer = Buffer.concat([this.buffer, chunk]);
+			let newline = this.buffer.indexOf(0x0a);
 			while (newline >= 0) {
-				this.lines.push(this.buffer.slice(0, newline + 1));
-				this.buffer = this.buffer.slice(newline + 1);
-				newline = this.buffer.indexOf("\n");
+				this.lines.push(strictUtf8(this.buffer.subarray(0, newline + 1)));
+				this.buffer = this.buffer.subarray(newline + 1);
+				newline = this.buffer.indexOf(0x0a);
 			}
 			this.flush();
 		});
@@ -185,7 +105,7 @@ class LineReader {
 		} else if (this.ended) {
 			const { reject } = this.waiter;
 			this.waiter = undefined;
-			reject(new Error(`stdout closed before a full line (partial: ${JSON.stringify(this.buffer)})`));
+			reject(new Error(`stdout closed before a full line (partial: ${JSON.stringify(this.buffer.toString("utf8"))})`));
 		}
 	}
 
@@ -193,7 +113,7 @@ class LineReader {
 		return new Promise((resolve, reject) => {
 			const timer = setTimeout(() => {
 				this.waiter = undefined;
-				reject(new Error(`timed out waiting for a stdout line (buffered: ${JSON.stringify(this.buffer)})`));
+				reject(new Error(`timed out waiting for a stdout line (buffered: ${JSON.stringify(this.buffer.toString("utf8"))})`));
 			}, timeoutMs);
 			this.waiter = {
 				resolve: (line) => {
@@ -798,13 +718,13 @@ describe("local_cli", () => {
 		expect(saved, saved).toContain("[[items.subtasks]] # planned work");
 		expect(saved, saved).toContain("rating = 6 # my weight");
 		expect(saved, saved).toContain("done = false # my status");
-		const doc = parseToml(saved);
+		const doc = parseChecked(saved);
 		const parent = doc.items[0];
-		expect(parent.rating).toBe(6);
+		expect(parent.rating).toBe(6n);
 		expect(parent.done).toBe(false);
 		const child = parent.subtasks[0];
 		expect(child.title).toBe("Read");
-		expect(child.rating).toBe(6);
+		expect(child.rating).toBe(6n);
 		expect(child.done).toBe(false);
 		const listed = manualCommand(root, "list-items", []);
 		success(listed);
@@ -830,11 +750,11 @@ describe("local_cli", () => {
 		expect(text, text).toContain("[[items.subtasks]]");
 		expect(text, text).toContain("rating = 6 # my weight");
 		expect(text, text).toContain("private = 'mine'");
-		let doc = parseToml(text);
+		let doc = parseChecked(text);
 		const parent = doc.items[0];
 		expect(parent.done).toBe(false);
-		expect(parent.rating).toBe(6);
-		expect(parent.subtasks[0].rating).toBe(6);
+		expect(parent.rating).toBe(6n);
+		expect(parent.subtasks[0].rating).toBe(6n);
 
 		for (const [item, title, rating] of [
 			["Project/Read", "Chapter", "3"],
@@ -850,12 +770,12 @@ describe("local_cli", () => {
 		expect(listed.status).toBe(0);
 		expect(output, output).toContain("Project/Read");
 		expect(output, output).toContain("Project/Read/Chapter/Exercise");
-		doc = parseToml(read(manifest));
+		doc = parseChecked(read(manifest));
 		const readItem = doc.items[0].subtasks[0];
 		const chapter = readItem.subtasks[0];
-		expect(chapter.rating).toBe(3);
-		expect(chapter.subtasks[0].rating).toBe(3);
-		expect(readItem.rating).toBe(6);
+		expect(chapter.rating).toBe(3n);
+		expect(chapter.subtasks[0].rating).toBe(3n);
+		expect(readItem.rating).toBe(6n);
 
 		const before = readBytes(manifest);
 		const duplicate = manualCommand(root, "add-subtask", ["--section", "week-one", "--item", "Project", "--title", "Read"]);
@@ -923,15 +843,15 @@ describe("local_cli", () => {
 		fs.writeFileSync(manifest, edited);
 		success(manualCommand(root, "add-subtask", ["--section", "week-one", "--item", "Zero", "--title", "Child"]));
 		success(manualCommand(root, "add-subtask", ["--section", "week-one", "--item", "Rated", "--title", "Child", "--rating", "7"]));
-		const doc = parseToml(read(manifest));
+		const doc = parseChecked(read(manifest));
 		const items = doc.items;
 		for (const [index, expected] of [
 			[0, 0],
 			[1, 7],
 		] as const) {
-			expect(items[index].subtasks[0].rating).toBe(expected);
+			expect(items[index].subtasks[0].rating).toBe(BigInt(expected));
 		}
-		expect(items[1].rating).toBe(0);
+		expect(items[1].rating).toBe(0n);
 		expect(read(manifest)).toContain("rating = 0 # zero");
 	});
 
@@ -953,7 +873,7 @@ describe("local_cli", () => {
 		}
 		success(manualCommand(root, "done", ["--section", "week", "--item", "2"]));
 		success(manualCommand(root, "done", ["--section", "week", "--item", "legacy-id"]));
-		const doc = parseToml(read(manifest));
+		const doc = parseChecked(read(manifest));
 		const items = doc.items;
 		expect(items[0].done).toBe(false);
 		expect(items[1].done).toBe(true);
@@ -978,10 +898,10 @@ describe("local_cli", () => {
 		success(manualCommand(root, "done", ["--section", "week", "--item", "1/Read"]));
 		success(manualCommand(root, "rate", ["--section", "week", "--item", "1.2 Notes", "--rating", "6"]));
 		success(manualCommand(root, "done", ["--section", "week", "--item", "3"]));
-		const doc = parseToml(read(manifest));
+		const doc = parseChecked(read(manifest));
 		const items = doc.items;
 		expect(items[0].subtasks[0].done).toBe(true);
-		expect(items[1].rating).toBe(6);
+		expect(items[1].rating).toBe(6n);
 		expect(items[1].done).toBe(false);
 		expect(items[2].done).toBe(true);
 	});
@@ -1007,12 +927,12 @@ describe("local_cli", () => {
 		success(rated);
 		const done = manualCommand(root, "done", ["--section", "week-one", "--item", "Project/Research/Read"]);
 		success(done);
-		const doc = parseToml(read(manifest));
+		const doc = parseChecked(read(manifest));
 		const items = doc.items;
 		const readOf = (rootIndex: number, child: number): any => items[rootIndex].subtasks[child].subtasks[0];
 		expect(readOf(0, 1).done).toBe(true);
 		expect(readOf(1, 0).done).toBe(false);
-		expect(readOf(1, 0).rating).toBe(7);
+		expect(readOf(1, 0).rating).toBe(7n);
 		const next = manualCommand(root, "done", ["--section", "week-two", "--item", "1.1.1"]);
 		success(next);
 		const added = manualCommand(root, "add-subtask", ["--section", "week-two", "--item", "1.1", "--title", "Review"]);

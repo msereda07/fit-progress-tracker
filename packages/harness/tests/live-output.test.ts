@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -8,9 +9,13 @@ const NOTICE = "Complete VUT SSO/MFA in the dedicated Chrome window. Close the w
 /** Installs the fake browser, which exits at once so login fails after the notice. */
 function liveUrlImport(json: boolean): CliOutput {
 	const dir = new FixtureDir();
-	const browser = dir.join("fake-browser");
+	const browser = dir.join("fake-browser.mjs");
 	fs.copyFileSync(path.join(REPO, "packages/harness/fixtures/fake-browser.mjs"), browser);
 	fs.chmodSync(browser, 0o755);
+	// The fake itself must work, otherwise the CLI failure below would prove nothing.
+	const probe = spawnSync(browser, [], { env: { ...process.env, FPT_FAKE_EXIT: "1" } });
+	expect(probe.error, "fake browser must be executable").toBeUndefined();
+	expect(probe.status, `fake browser stderr: ${probe.stderr?.toString()}`).toBe(0);
 	return runCli(
 		[
 			"--root",

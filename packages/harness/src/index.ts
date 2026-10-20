@@ -14,6 +14,16 @@ export const FIXTURES = path.join(REPO, "tests/fixtures");
 /** CLI under test; defaults to the Rust debug build. */
 export const BIN = process.env.FPT_BIN ?? path.join(REPO, "target/debug/fit-progress-tracker");
 
+/** Rust `String::from_utf8(..).unwrap()`: throws on invalid UTF-8 instead of substituting U+FFFD. */
+export function strictUtf8(buf: Uint8Array): string {
+	return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+}
+
+/** Rust `fs::read_to_string(..).unwrap()`. */
+export function readText(file: string): string {
+	return strictUtf8(fs.readFileSync(file));
+}
+
 export interface CliOutput {
 	status: number | null;
 	stdout: string;
@@ -39,8 +49,8 @@ export function runCli(args: readonly string[], options: RunOptions = {}): CliOu
 	if (result.error) throw result.error;
 	return {
 		status: result.status,
-		stdout: result.stdout.toString("utf8"),
-		stderr: result.stderr.toString("utf8"),
+		stdout: strictUtf8(result.stdout),
+		stderr: strictUtf8(result.stderr),
 		stdoutBytes: result.stdout,
 		stderrBytes: result.stderr,
 	};
@@ -66,16 +76,21 @@ export function finished(child: ChildProcessWithoutNullStreams): Promise<CliOutp
 		child.once("close", (status) => {
 			const stdoutBytes = Buffer.concat(out);
 			const stderrBytes = Buffer.concat(err);
-			resolve({ status, stdout: stdoutBytes.toString("utf8"), stderr: stderrBytes.toString("utf8"), stdoutBytes, stderrBytes });
+			try {
+				resolve({ status, stdout: strictUtf8(stdoutBytes), stderr: strictUtf8(stderrBytes), stdoutBytes, stderrBytes });
+			} catch (error) {
+				reject(error);
+			}
 		});
 	});
 }
 
 /** JSON-mode contract shared by every `--json` call: one stdout line, empty stderr, ok matches the exit code. */
 export function envelope(output: CliOutput): any {
-	expect(output.stderr, "stderr must be empty in JSON mode").toBe("");
-	const lines = output.stdout.endsWith("\n") ? output.stdout.slice(0, -1).split("\n") : output.stdout.split("\n");
-	expect(lines.length, output.stdout).toBe(1);
+	const stdout = strictUtf8(output.stdoutBytes);
+	expect(strictUtf8(output.stderrBytes), "stderr must be empty in JSON mode").toBe("");
+	const lines = stdout.endsWith("\n") ? stdout.slice(0, -1).split("\n") : stdout.split("\n");
+	expect(lines.length, stdout).toBe(1);
 	const value = JSON.parse(lines[0] ?? "");
 	expect(value.v).toBe(1);
 	expect(value.ok, JSON.stringify(value)).toBe(output.status === 0);
@@ -106,7 +121,7 @@ export class FixtureDir {
 
 /** Reads a checked-in fixture, e.g. `fixture("moodle/ial-course.html")`. */
 export function fixture(relative: string): string {
-	return fs.readFileSync(path.join(FIXTURES, relative), "utf8");
+	return readText(path.join(FIXTURES, relative));
 }
 
 /** The saved IAL Moodle collection used by the Rust tests (`tests/support/mod.rs` `collection()`). */
@@ -132,8 +147,8 @@ export function withDeadline<T>(promise: Promise<T>, ms: number, what: string): 
 }
 
 /** Splits NDJSON stdout into parsed values (Rust `stdout.lines().map(serde_json::from_str)`). */
-export function ndjson(stdout: string): any[] {
-	const lines = stdout.split("\n");
+export function ndjson(stdout: string | Uint8Array): any[] {
+	const lines = (typeof stdout === "string" ? stdout : strictUtf8(stdout)).split("\n");
 	if (lines[lines.length - 1] === "") lines.pop();
 	return lines.map((line) => {
 		try {

@@ -71,8 +71,13 @@ function snapshot(dir: string): Map<string, Buffer> {
 	return found;
 }
 
-function paths(items: any[]): string[] {
-	return items.map((i) => i.path);
+/** Rust `i["path"].as_str().unwrap()` over `items.as_array().unwrap()`. */
+function paths(items: any): string[] {
+	expect(Array.isArray(items), JSON.stringify(items)).toBe(true);
+	return (items as any[]).map((i) => {
+		expect(typeof i.path, JSON.stringify(i)).toBe("string");
+		return i.path;
+	});
 }
 
 function populate(root: Root, folder: string): void {
@@ -107,6 +112,11 @@ describe("adopt", () => {
 		expect(plan.base_sha256).toBeNull();
 		expect(plan).not.toHaveProperty("added");
 		expect(plan.existing).toEqual({ items: 0, rated: 0, done: 0 });
+		expect(Array.isArray(plan.sections), JSON.stringify(plan)).toBe(true);
+		for (const s of plan.sections) {
+			expect(typeof s.title, JSON.stringify(s)).toBe("string");
+			expect(typeof s.new, JSON.stringify(s)).toBe("boolean");
+		}
 		const sections = plan.sections.map((s: any) => [s.title, s.new]);
 		expect(sections).toEqual([
 			["labs", true],
@@ -128,6 +138,8 @@ describe("adopt", () => {
 		expect(items[0].kind).toBe("note");
 		expect(items[2].kind).toBe("file");
 		expect(items[4].companions).toEqual(["intro.pdf"]);
+		expect(Array.isArray(plan.skipped), JSON.stringify(plan.skipped)).toBe(true);
+		for (const s of plan.skipped) expect(typeof s.path, JSON.stringify(s)).toBe("string");
 		const skipped: string[] = plan.skipped.map((s: any) => s.path);
 		expect(skipped).toContain(".obsidian");
 		expect(skipped).toContain(".fit-state.toml");
@@ -162,6 +174,7 @@ describe("adopt", () => {
 		expect(intro.section).toBe("general");
 		expect(intro.companions).toEqual(["intro.pdf"]);
 		expect(intro.status).toBe("TRACKED");
+		expect(Array.isArray(listed.untracked), JSON.stringify(listed.untracked)).toBe(true);
 		const untracked: string[] = listed.untracked;
 		expect(untracked.includes("intro.pdf"), JSON.stringify(untracked)).toBe(false);
 
@@ -206,6 +219,7 @@ describe("adopt", () => {
 			{ title: "Week", new: false },
 			{ title: "General", new: true },
 		]);
+		expect(typeof plan.base_sha256, JSON.stringify(plan)).toBe("string");
 		const hash: string = plan.base_sha256;
 		const manifest = fs.readFileSync(plan.manifest);
 		expect(hash.length).toBe(64);
@@ -284,13 +298,13 @@ describe("adopt", () => {
 		);
 		child.stdin.on("error", () => {});
 		// Keep stdin open until the envelope arrives: EOF means cancel.
-		let pending = Buffer.alloc(0);
+		let pending: Buffer = Buffer.alloc(0);
 		let seenEnvelope!: () => void;
 		const envelopeSeen = new Promise<void>((resolve) => (seenEnvelope = resolve));
 		child.stdout.on("data", (chunk: Buffer) => {
 			pending = Buffer.concat([pending, chunk]);
 			if (pending.includes(0x0a)) {
-				const complete = pending.subarray(0, pending.lastIndexOf(0x0a) + 1).toString("utf8");
+				const complete = pending.subarray(0, pending.lastIndexOf(0x0a) + 1);
 				if (ndjson(complete).some((value) => "ok" in value)) seenEnvelope();
 			}
 		});
@@ -301,7 +315,12 @@ describe("adopt", () => {
 		expect(output.status, output.stderr).toBe(0);
 		const lines = ndjson(output.stdout);
 		const envelopeIndex = lines.findIndex((l) => "ok" in l);
-		const events: [string, string][] = lines.slice(0, envelopeIndex).map((e) => [e.event, e.phase]);
+		const preEnvelope = lines.slice(0, envelopeIndex);
+		for (const e of preEnvelope) {
+			expect(typeof e.event, JSON.stringify(e)).toBe("string");
+			expect(typeof e.phase, JSON.stringify(e)).toBe("string");
+		}
+		const events: [string, string][] = preEnvelope.map((e) => [e.event, e.phase]);
 		const first = (wanted: [string, string]): number => {
 			const index = events.findIndex((e) => e[0] === wanted[0] && e[1] === wanted[1]);
 			expect(index, `event ${wanted}`).toBeGreaterThanOrEqual(0);

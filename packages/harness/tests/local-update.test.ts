@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
+import { parse } from "smol-toml";
 import { describe, expect, it } from "vitest";
-import { collection, envelope, fixture, FixtureDir, runCli } from "../src/index";
+import { collection, envelope, fixture, FixtureDir, readText, runCli, strictUtf8 } from "../src/index";
 
 const SEM = "2026-2027/winter";
 
@@ -27,10 +28,10 @@ function isUtcStamp(s: string): boolean {
 	return /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/.test(s);
 }
 
-/** `doc["sync"]["last_local_update"]` of the manifest text. */
-function syncLastLocalUpdate(manifest: string): string | undefined {
-	const table = /^\[sync\]\n((?:(?!\[).*\n?)*)/m.exec(manifest);
-	return table ? /^last_local_update = "([^"]*)"$/m.exec(table[1]!)?.[1] : undefined;
+/** `doc["sync"]["last_local_update"]`: the whole manifest must parse as TOML (Rust `DocumentMut`). */
+function syncLastLocalUpdate(manifest: string): unknown {
+	const doc: any = parse(manifest, { integersAsBigInt: true });
+	return doc.sync.last_local_update;
 }
 
 describe("local_update", () => {
@@ -45,7 +46,7 @@ describe("local_update", () => {
 		expect(typeof firstValue, "set by first import").toBe("string");
 		const first: string = firstValue;
 		expect(isUtcStamp(first), first).toBe(true);
-		expect(syncLastLocalUpdate(fs.readFileSync(manifest, "utf8"))).toBe(first);
+		expect(syncLastLocalUpdate(readText(manifest))).toBe(first);
 
 		// Study commands never move the timestamp.
 		const item = json(root, ["list-items", "--semester", SEM, "--subject", "IAL"]).result.items[0];
@@ -71,7 +72,7 @@ describe("local_update", () => {
 		expect(lastUpdate(root)).toBe(first);
 
 		// Backdate the stamp so a rewrite is observable within the same second.
-		const backdated = before.toString("utf8").replaceAll(first, "2000-01-01T00:00:00Z");
+		const backdated = strictUtf8(before).replaceAll(first, "2000-01-01T00:00:00Z");
 		fs.writeFileSync(manifest, backdated);
 		input.write(
 			"Domácí úlohy/Zadání_1_domácí_úlohy/activity.html",

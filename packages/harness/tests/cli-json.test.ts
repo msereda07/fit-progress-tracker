@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
+import { parse } from "smol-toml";
 import { describe, expect, it } from "vitest";
-import { collection, envelope, FixtureDir, runCli } from "../src/index";
+import { collection, envelope, FixtureDir, readText, runCli } from "../src/index";
 
 const SEM = "2026-2027/winter";
 
@@ -27,15 +28,6 @@ function subjectWithSubtasks(root: FixtureDir): string {
 		expect(sub.result.address).toBe(`Study/${title}`);
 	}
 	return created.result.manifest;
-}
-
-/** The `[[items.subtasks]]` tables of the first item (`doc["items"][0]["subtasks"]`). */
-function firstItemSubtasks(manifest: string): string[] {
-	const item = manifest.split(/^\[\[items\]\]\n/m)[1] ?? "";
-	return item
-		.split(/^\[\[items\.subtasks\]\]\n/m)
-		.slice(1)
-		.map((block) => block.split(/^\[\[/m)[0]!);
 }
 
 describe("cli_json", () => {
@@ -68,10 +60,15 @@ describe("cli_json", () => {
 
 		const rated = study(root, "rate", ["--section", "week", "--item", "1.2", "--rating", "5"]);
 		expect(rated.result.progress.total_weight).toBe(8);
-		const subtasks = firstItemSubtasks(fs.readFileSync(manifest, "utf8"));
+		// Rust parses the whole manifest and unwraps `doc["items"][0]["subtasks"].as_array_of_tables()`.
+		const text = readText(manifest);
+		const doc: any = parse(text, { integersAsBigInt: true });
+		expect(text, "subtasks must be an array of tables, not inline").toMatch(/^\[\[items\.subtasks\]\]/m);
+		expect(text).not.toMatch(/^\s*subtasks\s*=/m);
+		const subtasks = doc.items[0].subtasks;
 		expect(subtasks.length).toBe(2);
-		expect(subtasks[0]).toMatch(/^done = true$/m);
-		expect(subtasks[1]).toMatch(/^rating = 5$/m);
+		expect(subtasks[0].done).toBe(true);
+		expect(subtasks[1].rating).toBe(5n);
 
 		const subjects = json(root, ["list-subjects", "--semester", SEM]).result;
 		expect(subjects.subjects[0].moodle_source_id).toBeNull();
@@ -120,6 +117,7 @@ describe("cli_json", () => {
 			const value = json(root, args);
 			expect(value.ok, JSON.stringify(args)).toBe(false);
 			expect(value.error.code, `${JSON.stringify(args)}: ${JSON.stringify(value)}`).toBe(code);
+			expect(typeof value.error.message, JSON.stringify(value)).toBe("string");
 			expect(value.error.message.length).toBeGreaterThan(0);
 		}
 	});
@@ -143,6 +141,7 @@ describe("cli_json", () => {
 			items.every((i) => typeof i.source_url === "string"),
 			JSON.stringify(listed),
 		).toBe(true);
+		for (const item of items) expect(Array.isArray(item.attachments), JSON.stringify(item)).toBe(true);
 		const attachments: any[] = items.flatMap((i) => i.attachments);
 		const published = attachments.find((a) => typeof a.path === "string" && a.path.endsWith("01_2026_Uvod_a_slozitost.pdf"));
 		expect(published, "published attachment").toBeDefined();
@@ -150,6 +149,7 @@ describe("cli_json", () => {
 		const missing = attachments.find((a) => a.status === "unavailable");
 		expect(missing, "unavailable attachment").toBeDefined();
 		expect(missing.path).toBeNull();
+		expect(typeof missing.diagnostic, JSON.stringify(missing)).toBe("string");
 		expect(missing.diagnostic.length).toBeGreaterThan(0);
 	});
 });
