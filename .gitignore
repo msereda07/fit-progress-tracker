@@ -4,3 +4,5 @@
 !/README.md
 !.planning/phases/*/*-SUMMARY.md
 .env
+node_modules/
+packages/*/dist/

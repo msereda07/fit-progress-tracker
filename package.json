@@ -1,0 +1,22 @@
+{
+	"name": "fit-progress-tracker-workspace",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@10.34.0",
+	"engines": {
+		"node": ">=22.19"
+	},
+	"scripts": {
+		"typecheck": "pnpm -r typecheck",
+		"test": "pnpm -r test",
+		"test:rust": "FPT_BIN=\"$PWD/target/debug/fit-progress-tracker\" pnpm --filter @fpt/harness test"
+	},
+	"pnpm": {
+		"onlyBuiltDependencies": ["esbuild"]
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.0",
+		"typescript": "^5.7.0",
+		"vitest": "^3.0.0"
+	}
+}
