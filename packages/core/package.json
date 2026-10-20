@@ -1,0 +1,13 @@
+{
+	"name": "@fpt/core",
+	"private": true,
+	"type": "module",
+	"main": "src/engine.ts",
+	"scripts": {
+		"typecheck": "tsc -p .",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"smol-toml": "^1.9.1"
+	}
+}

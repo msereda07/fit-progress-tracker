@@ -1,0 +1,13 @@
+[package]
+name = "toml-fuzz"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Dev-only differential fuzz helper for packages/core. Build outside the repo:
+#   CARGO_TARGET_DIR=/tmp/fpt-toml-fuzz-target cargo build --manifest-path tools/toml-fuzz/Cargo.toml
+[workspace]
+
+[dependencies]
+fit-progress-tracker = { path = "../.." }
+serde_json = "=1.0.151"
