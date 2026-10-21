@@ -135,16 +135,21 @@ export const DEFAULT_DEADLINES: Readonly<Deadlines> = {
 	total: 30 * 60_000,
 };
 
+/**
+ * Origins, the resolver and the fixture exemption are deliberately not options: they exist only for tests, through
+ * `testSession` in `./testing`, which `index.ts` does not export.
+ */
 export interface MoodleSessionOptions {
-	/** Moodle origin (default `https://moodle.vut.cz`); replaces the Rust `session.origin = ...` test hook. */
-	origin?: string;
-	/** FIT website origin (default `https://www.fit.vut.cz`). */
-	fitOrigin?: string;
 	deadlines?: Partial<Deadlines>;
-	/** Resolves a host name to IP address texts; default is the system resolver. */
-	lookup?: (host: string) => Promise<string[]>;
-	/** Skips the DNS and public-IP guard for URLs it accepts (replaces `fixture_public`); production leaves it unset. */
-	fixturePublic?: (url: URL) => boolean;
+}
+
+function validDeadlines(deadlines: Deadlines): Deadlines {
+	for (const value of Object.values(deadlines)) {
+		if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+			throw new LiveError("options", "invalid-deadline");
+		}
+	}
+	return deadlines;
 }
 
 interface Operation {
@@ -298,21 +303,19 @@ const HTML_MIMES = ["text/html", "application/xhtml+xml"];
  * this code and pinned to addresses that passed the public-IP guard.
  */
 export class MoodleSession {
-	private readonly origin: string;
-	private readonly fitOrigin: string;
+	/** Not options: only `testSession` (a subclass in `./testing`) replaces these. */
+	protected origin: string = MOODLE;
+	protected fitOrigin: string = FIT;
+	protected lookup: (host: string) => Promise<string[]> = systemLookup;
+	/** Mirrors Rust's `#[cfg(test)] fixture_public`: exactly `127.0.0.1` plus this one port skips the DNS guard. */
+	protected fixturePort: number | null = null;
 	private cookies: CookieJar;
 	private fit: CookieJar | null = null;
 	readonly deadlines: Deadlines;
-	private readonly lookup: (host: string) => Promise<string[]>;
-	private readonly fixturePublic: ((url: URL) => boolean) | undefined;
 
 	constructor(jar: CookieJar, options: MoodleSessionOptions = {}) {
 		this.cookies = jar;
-		this.origin = new URL(options.origin ?? MOODLE).origin;
-		this.fitOrigin = new URL(options.fitOrigin ?? FIT).origin;
-		this.deadlines = { ...DEFAULT_DEADLINES, ...options.deadlines };
-		this.lookup = options.lookup ?? systemLookup;
-		this.fixturePublic = options.fixturePublic;
+		this.deadlines = validDeadlines({ ...DEFAULT_DEADLINES, ...options.deadlines });
 	}
 
 	get jar(): CookieJar {
@@ -345,7 +348,9 @@ export class MoodleSession {
 		if (this.isMoodle(url)) return this.plainAgent();
 		const host = url.hostname;
 		if (host === "") throw new LiveError("http", "missing-host");
-		if (this.fixturePublic?.(url)) return this.plainAgent();
+		if (this.fixturePort !== null && host === "127.0.0.1" && url.port === String(this.fixturePort)) {
+			return this.plainAgent();
+		}
 		let timer: NodeJS.Timeout | undefined;
 		const limit = new Promise<"timeout">((resolve) => {
 			timer = setTimeout(() => resolve("timeout"), Math.min(remaining(deadline), this.deadlines.dns));
@@ -444,7 +449,9 @@ export class MoodleSession {
 			if (response.status < 300 || response.status > 399) return response;
 			try {
 				if (hops === MAX_REDIRECTS) throw new LiveError("http", "redirect-limit");
-				const location = response.headers.location;
+				// Duplicate Location headers arrive as an array; like reqwest's HeaderMap::get, the first one wins.
+				const rawLocation: string | string[] | undefined = response.headers.location;
+				const location = Array.isArray(rawLocation) ? rawLocation[0] : rawLocation;
 				if (typeof location !== "string" || !/^[\t\x20-\x7e]*$/.test(location)) {
 					throw new LiveError("http", "invalid-redirect");
 				}

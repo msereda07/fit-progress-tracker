@@ -6,7 +6,8 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CookieJar } from "tough-cookie";
 import { WebSocketServer } from "ws";
-import { MoodleSession, type MoodleSessionOptions, OwnedStage } from "../src/net";
+import { type MoodleSession, OwnedStage } from "../src/net";
+import { testSession, type TestSessionConfig } from "../src/net/testing";
 
 const cleanups: (() => Promise<void> | void)[] = [];
 
@@ -136,15 +137,18 @@ export class Server {
 	}
 }
 
-/** A session whose Moodle origin is `server` and which holds the fixture cookie `session=fixture-only`. */
-export function session(server: Server, pub?: Server, extra: MoodleSessionOptions = {}): MoodleSession {
+/**
+ * A session whose Moodle origin is `server` and which holds the fixture cookie `session=fixture-only`. `pub` is the
+ * one 127.0.0.1 port that skips the public-IP guard. Tests of idle timeouts pass their own short `idle`.
+ */
+export function session(server: Server, pub?: Server, extra: Partial<Omit<TestSessionConfig, "origin">> = {}): MoodleSession {
 	const jar = new CookieJar();
 	jar.setCookieSync("session=fixture-only; Path=/", server.url("/").href);
-	return new MoodleSession(jar, {
+	return testSession(jar, {
 		origin: server.url("/").href,
-		fixturePublic: pub ? (u) => u.hostname === "127.0.0.1" && u.port === String(pub.port) : undefined,
+		fixturePublicPort: pub?.port,
 		...extra,
-		deadlines: { headers: 500, idle: 50, total: 2000, ...extra.deadlines },
+		deadlines: { headers: 500, idle: 1000, total: 2000, ...extra.deadlines },
 	});
 }
 

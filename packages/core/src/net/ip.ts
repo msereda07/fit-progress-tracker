@@ -57,11 +57,22 @@ export function publicIp(ip: string): boolean {
 		return publicV4([hi >> 8, hi & 0xff, lo >> 8, lo & 0xff]);
 	}
 	const first = s[0] as number;
+	const second = s[1] as number;
+	// Stricter than Rust: NAT64 (64:ff9b::/96) and 6to4 (2002::/16) carry an IPv4 address that must itself be public.
+	if (first === 0x64 && second === 0xff9b && s.slice(2, 6).every((x) => x === 0)) {
+		const hi = s[6] as number;
+		const lo = s[7] as number;
+		return publicV4([hi >> 8, hi & 0xff, lo >> 8, lo & 0xff]);
+	}
+	if (first === 0x2002) return publicV4([second >> 8, second & 0xff, (s[2] as number) >> 8, (s[2] as number) & 0xff]);
 	return !(
 		(first & 0xff00) === 0xff00 ||
 		(first & 0xfe00) === 0xfc00 ||
 		(first & 0xffc0) === 0xfe80 ||
-		(first === 0x2001 && s[1] === 0xdb8)
+		// Stricter than Rust: deprecated site-local fec0::/10 and the discard-only prefix 100::/64.
+		(first & 0xffc0) === 0xfec0 ||
+		(first === 0x100 && s.slice(1, 4).every((x) => x === 0)) ||
+		(first === 0x2001 && second === 0xdb8)
 	);
 }
 

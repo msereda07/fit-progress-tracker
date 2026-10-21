@@ -65,15 +65,18 @@ export class Cdp {
 		wake?.();
 	}
 
+	/** Ids of calls that timed out; each is dropped when its late reply arrives, and all on `close`. */
 	private readonly abandoned = new Set<number>();
+	private turn: Promise<void> = Promise.resolve();
 
 	private async take(deadline: number): Promise<string | typeof BINARY> {
 		for (;;) {
+			// browser.rs `bounds(deadline)` runs before every read, even when a message is already queued.
+			const left = deadline - now();
+			if (left <= 0) throw new LiveError("browser", "cdp-timeout");
 			const message = this.queue.shift();
 			if (message !== undefined) return message;
 			if (this.closed) throw new LiveError("browser", "cdp-closed-or-invalid");
-			const left = deadline - now();
-			if (left <= 0) throw new LiveError("browser", "cdp-timeout");
 			await new Promise<void>((resolve) => {
 				const timer = setTimeout(resolve, left);
 				this.wake = () => {
@@ -85,7 +88,17 @@ export class Cdp {
 		}
 	}
 
-	async call(method: string, params: unknown, session?: string): Promise<Record<string, unknown>> {
+	/** One call at a time (Rust gets this from `&mut self`); the next call's deadline starts when it gets its turn. */
+	call(method: string, params: unknown, session?: string): Promise<Record<string, unknown>> {
+		const run = this.turn.then(() => this.exchange(method, params, session));
+		this.turn = run.then(
+			() => undefined,
+			() => undefined,
+		);
+		return run;
+	}
+
+	private async exchange(method: string, params: unknown, session?: string): Promise<Record<string, unknown>> {
 		const deadline = now() + this.timeout;
 		if (this.timeout <= 0) throw new LiveError("browser", "cdp-timeout");
 		this.next += 1;
@@ -149,6 +162,7 @@ export class Cdp {
 
 	/** Drops the connection without a closing handshake. */
 	close(): void {
+		this.abandoned.clear();
 		this.socket.terminate();
 	}
 }

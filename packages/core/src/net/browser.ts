@@ -12,7 +12,7 @@ import { courseTarget, FIT, MOODLE } from "./http";
 import { type Sink, consoleSink } from "./sink";
 import { OwnedStage } from "./stage";
 import { cleanUrl, hasFragment } from "./urls";
-import { jget, now, sleep } from "./util";
+import { jget, now, sleep, strictUtf8 } from "./util";
 
 /** Sign-in page of the FIT website; with a live VUT SSO session it redirects straight back. */
 export const FIT_LOGIN_URL = "https://www.fit.vut.cz/login/?referer=https%3A%2F%2Fwww.fit.vut.cz%2F";
@@ -157,10 +157,10 @@ export function debugUrl(value: string, port: number, path: string): URL {
 }
 
 /** `/json/version` of the owned browser: no redirects, no proxy, 64 KiB cap. */
-async function discover(port: number, path: string, waitMs: number): Promise<URL> {
+export async function discover(port: number, path: string, waitMs: number): Promise<URL> {
 	const agent = new Agent();
 	try {
-		let body: string;
+		let bytes: Buffer;
 		try {
 			const response = await request(`http://127.0.0.1:${port}/json/version`, {
 				method: "GET",
@@ -182,13 +182,16 @@ async function discover(port: number, path: string, waitMs: number): Promise<URL
 				size += part.length;
 				parts.push(part);
 			}
-			body = Buffer.concat(parts).toString("utf8");
+			bytes = Buffer.concat(parts);
 		} catch (error) {
 			if (error instanceof LiveError) throw error;
 			throw new LiveError("browser", "discovery-failed");
 		}
+		// serde_json::from_slice: invalid UTF-8 is a parse failure, not replacement characters.
 		let value: unknown;
 		try {
+			const body = strictUtf8(bytes);
+			if (body === null) throw new Error("invalid utf-8");
 			value = JSON.parse(body);
 		} catch {
 			throw new LiveError("browser", "discovery-json");

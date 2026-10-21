@@ -11,7 +11,7 @@ import {
 	validatePublicAddresses,
 	verifyFile,
 } from "../src/net";
-import { file, fixture, onCleanup, reply, Server, session, silent, stage as makeStage, runCleanups } from "./net-helpers";
+import { file, fixture, reply, Server, session, silent, stage as makeStage, runCleanups } from "./net-helpers";
 
 afterEach(runCleanups);
 
@@ -186,14 +186,15 @@ describe("src/import/http.rs tests", () => {
 	it("should_enforce_streamed_size_and_remove_partial_or_timed_out_files", async () => {
 		const huge = `%PDF-1.4\n${"x".repeat(80)}`;
 		const slow = pdf("%PDF-1.4\n");
-		slow.delay = 120;
+		slow.delay = 600;
 		for (const [r, limit, code] of [
 			[reply(200, "Content-Type: application/pdf\r\n", huge, false), 32n, "size-limit"],
 			[slow, 1024n, "body-timeout"],
 			[reply(200, "Content-Type: application/pdf\r\n", fixture("login.html"), true), 1024n, "login-or-error-page"],
 		] as const) {
 			const server = await Server.start([r]);
-			const s = session(server);
+			// This test is about the idle limit, so it injects a short one against the 600 ms body delay.
+			const s = session(server, undefined, { deadlines: { idle: 50 } });
 			const stage = makeStage();
 			const error = await failure(
 				s.download(file(server.url("/a.pdf")), stage, { depth: 1, maxFileBytes: limit }),
@@ -283,25 +284,27 @@ describe("src/import/http.rs tests", () => {
 	});
 
 	it("should_share_total_deadline_across_redirect_headers_and_protection_control", async () => {
-		// Real-time values are injected: total 200 ms, each delayed reply 120 ms.
+		// Real-time values are injected: total 1000 ms, each delayed reply 600 ms. One delayed reply fits with 400 ms
+		// of headroom; two of them cannot, whichever way the hops are timed.
+		const deadlines = { total: 1000, headers: 900 };
 		const first = reply(302, "Location: /r1\r\n", "", true);
-		first.beforeHeaders = 120;
+		first.beforeHeaders = 600;
 		const second = reply(302, "Location: /r2\r\n", "", true);
-		second.beforeHeaders = 120;
+		second.beforeHeaders = 600;
 		let server = await Server.start([first, second, pdf("%PDF-1.4")]);
-		let s = session(server, undefined, { deadlines: { total: 200, headers: 500, idle: 50 } });
-		await failure(s.download(file(server.url("/a.pdf")), makeStage(), limits()));
+		let s = session(server, undefined, { deadlines });
+		const error = await failure(s.download(file(server.url("/a.pdf")), makeStage(), limits()));
+		expect(["headers-timeout", "total-timeout"]).toContain(error.code);
 		expect(server.requests.length).toBeLessThanOrEqual(2);
 
 		const authenticated = pdf("%PDF-1.4");
-		authenticated.beforeHeaders = 120;
+		authenticated.beforeHeaders = 600;
 		const delayed = reply(403, "", "denied", true);
-		delayed.beforeHeaders = 120;
+		delayed.beforeHeaders = 600;
 		server = await Server.start([authenticated, delayed]);
-		s = session(server, undefined, { deadlines: { total: 200, headers: 500, idle: 50 } });
+		s = session(server, undefined, { deadlines });
 		const downloaded = await s.download(file(server.url("/a.pdf")), makeStage(), limits());
 		expect(downloaded.protectedMoodle).toBe(false);
 		expect(downloaded.protectionWarning).not.toBeNull();
-		onCleanup(() => {});
 	});
 });

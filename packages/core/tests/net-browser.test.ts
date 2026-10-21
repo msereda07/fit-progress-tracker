@@ -53,7 +53,13 @@ describe("src/import/browser.rs tests", () => {
 	});
 
 	it("should_refuse_wrong_ids_sessions_malformed_and_remote_errors_without_leaks", async () => {
-		for (const kind of ["id", "session", "json", "error"]) {
+		const expected = {
+			id: "unexpected-cdp-response",
+			session: "wrong-cdp-session",
+			json: "invalid-cdp-json",
+			error: "cdp-error",
+		} as const;
+		for (const kind of ["id", "session", "json", "error"] as const) {
 			const server = await CdpServer.start((request) => {
 				const text =
 					kind === "id"
@@ -66,14 +72,16 @@ describe("src/import/browser.rs tests", () => {
 				return [{ text }];
 			});
 			const cdp = await Cdp.connect(server.url(), 1000);
-			let message = "";
+			let failure: unknown;
 			try {
 				await cdp.call("test", {}, "owned");
 			} catch (error) {
-				message = (error as Error).message;
+				failure = error;
 			}
-			expect(message, kind).not.toBe("");
-			expect(message).not.toContain("secret");
+			expect(failure, kind).toBeInstanceOf(LiveError);
+			expect((failure as LiveError).code, kind).toBe(expected[kind]);
+			expect((failure as LiveError).message, kind).toBe(`browser: ${expected[kind]}`);
+			expect((failure as LiveError).message).not.toContain("secret");
 			cdp.close();
 		}
 	});
@@ -84,7 +92,8 @@ describe("src/import/browser.rs tests", () => {
 				flood ? Array.from({ length: 257 }, () => ({ text: '{"method":"Runtime.fixture"}' })) : [],
 			);
 			const cdp = await Cdp.connect(server.url(), 1000);
-			cdp.timeout = 80;
+			// The flood must be read in full to hit the event limit, so only the silent case gets a short timeout.
+			cdp.timeout = flood ? 10_000 : 80;
 			expect(await codeOf(cdp.call("test", {}))).toBe(flood ? "cdp-event-limit" : "cdp-timeout");
 			cdp.close();
 		}
@@ -314,11 +323,10 @@ describe("src/import/browser.rs tests", () => {
 		});
 		const cdp = await Cdp.connect(new URL(`ws://127.0.0.1:${port}/devtools/browser/fixture`), 1000);
 		cdp.timeout = 80;
-		const start = performance.now();
+		// Had the trickle been read to the end it would complete a frame without id or method: a different code.
 		const code = await codeOf(cdp.call("test", {}));
 		cdp.close();
 		expect(code).toBe("cdp-timeout");
-		expect(performance.now() - start).toBeLessThan(250);
 	});
 
 	it("should_stop_owned_child_before_profile_removal_when_waiting_output_fails", async () => {

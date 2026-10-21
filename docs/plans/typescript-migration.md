@@ -200,6 +200,17 @@ recorded after the Phase 2 review (2026-10-21).
 - **`list-semesters` order:** TS sorts. Rust prints raw `read_dir` order, which is undefined.
 - **JSON key order:** TS prints keys in insertion order; Rust's serde_json prints them sorted.
   Parsed results are identical, and goldens compare canonicalised JSON.
+- **Browser timeouts near the login deadline (Phase 5a):** a CDP call that times out because the
+  login deadline passed reports `login-timeout` / `fit-login-timeout`. Rust reports
+  `cdp-timeout` only when Chrome genuinely hangs in the last 30 s; TS cannot tell that apart
+  from Node's slower replies losing the race.
+- **Late CDP replies:** the reply to a call abandoned on timeout is dropped instead of failing the
+  next call. Any other mismatched reply id is still `unexpected-cdp-response`.
+- **Cookie prefixes:** tough-cookie enforces `__Host-`/`__Secure-` rules that reqwest's jar
+  (suspected) does not. Chrome never hands over such cookies, so TS is only stricter.
+- **Public-IP guard (stricter than Rust on purpose):** NAT64 `64:ff9b::/96` and 6to4 `2002::/16`
+  addresses are checked by their embedded IPv4 address, and `fec0::/10` and `100::/64` are
+  rejected. Rust accepts all of these; that is a Rust gap to fix later, not a parity target.
 - **Subject folders with non-UTF-8 names:** TS skips them; Rust still lists their manifest.
   Matching Rust would mean byte paths through all of core. Non-UTF-8 files inside a subject are
   handled like Rust (lossy listing, adopt skips them as `non-utf8-name`).
@@ -362,6 +373,10 @@ Gate:
 - `moodle_http` (2) and `moodle_browser` (2) pass.
 
 ### Phase 5b - Live and web import (after Phases 4 and 5a)
+
+Carry over from the Phase 5a review: call `sweepDeadSessions` where Rust does (`live.rs:520`,
+`session.rs:217`, `web.rs:2179`), and point the private URL helpers in `net/urls.ts` and
+`net/html.ts` at the Phase 3 `import/` versions.
 
 1. Port `live.rs` (the collector and `page_links`), `--live select` end to end, `session.rs`
    (`session_check`, `list_courses`, `import_course`, `check_course`), and `web.rs` (the crawl,
