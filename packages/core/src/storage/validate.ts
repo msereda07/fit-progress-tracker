@@ -3,19 +3,10 @@
 
 import type { Table, TomlDocument } from "../toml/document";
 import { relativeFile } from "./discovery";
+import { cleanUrl, urlKey } from "../shared/url";
 import { entries, field } from "./manifest";
 
-const SECRET_KEYS = new Set([
-	"sesskey",
-	"token",
-	"wstoken",
-	"access_token",
-	"client_secret",
-	"client_token",
-	"password",
-	"signature",
-	"sig",
-]);
+export { cleanUrl, urlKey };
 
 const COMPARISON_REASONS = new Set([
 	"missing-history",
@@ -29,50 +20,6 @@ const COMPARISON_REASONS = new Set([
 	"resource-limit",
 ]);
 
-const ASCII_UPPER = /[A-Z]/g;
-
-/** `import::moodle::clean_url`: an http(s) URL without credentials or secret query keys, else undefined. */
-export function cleanUrl(base: string, href: string): string | undefined {
-	if (/\p{Cc}/u.test(href)) return undefined;
-	let url: URL;
-	try {
-		url = new URL(href, base);
-	} catch {
-		return undefined;
-	}
-	if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
-	if (url.username !== "" || url.password !== "") return undefined;
-	for (const key of url.searchParams.keys()) {
-		if (SECRET_KEYS.has(key.replace(ASCII_UPPER, (c) => c.toLowerCase()))) return undefined;
-	}
-	return url.href;
-}
-
-/** `import::moodle::url_key`: the canonical identity of a source URL. */
-export function urlKey(input: string): string {
-	let url: URL;
-	try {
-		url = new URL(input);
-	} catch {
-		return input;
-	}
-	url.hash = "";
-	const path = url.pathname;
-	if (path === "/course/view.php" || path === "/course/section.php" || (path.startsWith("/mod/") && path.endsWith("/view.php"))) {
-		const id = [...url.searchParams].find(([k, v]) => k === "id" && /^[0-9]+$/.test(v))?.[1];
-		if (id !== undefined) {
-			url.search = "";
-			url.searchParams.append("id", id);
-			return url.href;
-		}
-	}
-	const pairs = [...url.searchParams].filter(
-		([k]) => !(path.includes("pluginfile.php") && (k === "forcedownload" || k === "time")),
-	);
-	url.search = "";
-	if (pairs.length > 0) url.search = new URLSearchParams(pairs).toString();
-	return url.href;
-}
 
 function validReason(reason: string): boolean {
 	return COMPARISON_REASONS.has(reason);

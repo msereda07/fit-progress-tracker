@@ -35,7 +35,7 @@ const context = await esbuild.context({
 		...builtins,
 	],
 	format: "cjs",
-	target: "es2018",
+	target: "es2020",
 	// packages/core is bundled from source; its dependencies must come from this package, not from packages/core/node_modules.
 	alias: { "smol-toml": fileURLToPath(import.meta.resolve("smol-toml")) },
 	logLevel: "info",

@@ -342,6 +342,20 @@ Gate:
 - Every Rust-written sidecar decodes, and the `compare_*` verdicts match.
 - Unit ports of `moodle_markdown` (10), `moodle_frontpage` (2) and `moodle_live_dom` (7) pass.
 
+Result (2026-10-22): 100% byte match on every golden category (markdown 1034/1034, sidecar
+11/11, model, probe, refresh, cycles, compare, saved, urls) and the 19 unit ports pass.
+- **Markdown engine:** the fallback, htmd's walker over the parse5 tree (`import/htmd.ts`).
+  turndown matched 188/197 fragment goldens; the misses were htmd conversion rules (block link
+  text, empty list items, inline-code spacing, fence length), not parsing. turndown is now a dev
+  dependency used only by the parse differential, which still passes.
+- **Fail-closed parsing:** parse5's `onParseError` reports tokenizer errors only, so
+  `import/treeerrors.ts` ports html5ever 0.39's tree-builder error checks for body-context
+  fragments. Without it 17 observations were `known` where Rust says `UnsupportedSyntax`.
+- **rust-url differences reproduced:** `^` stays literal in paths, and a relative `///a` is an
+  empty-host error. Known limit: a URL already containing U+E000 skips the `^` handling.
+- The pure URL and text helpers live in `src/shared/` so storage (and the plugin bundle) can use
+  them without pulling in `src/import`.
+
 ### Phase 4 - Publication and saved import
 
 1. Port the `storage/import.rs` pipeline: artifacts, versions, candidates, reviews, baselines,
