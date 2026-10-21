@@ -304,6 +304,9 @@ Gate:
 - a Rust import, then a TS study edit, then a Rust re-import gives no conflict and no false
   change.
 
+Result (2026-10-21): committed as 515a082. Plugin build ok, 90/90 tests with the Rust CLI for
+imports, cross test green. Manual Obsidian smoke test reported passing by the user.
+
 ### Phase 3 - Pure import layers (no I/O)
 
 1. **Model types.** Port `import/mod.rs`: `Source`, `Diagnostic`, `ActivityKind`, `Course`,

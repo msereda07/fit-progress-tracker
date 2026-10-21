@@ -8,6 +8,16 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"smol-toml": "^1.9.1"
+		"cheerio": "^1.2.0",
+		"parse5": "^8.0.1",
+		"smol-toml": "^1.9.1",
+		"tough-cookie": "^6.0.2",
+		"turndown": "^7.2.4",
+		"undici": "^8.12.3",
+		"ws": "^8.22.0"
+	},
+	"devDependencies": {
+		"@types/turndown": "^5.0.6",
+		"@types/ws": "^8.18.2"
 	}
 }
