@@ -29,7 +29,7 @@ import {
 	type Walk,
 	walkDir,
 } from "./adopt-scan";
-import { addItem } from "./edit";
+import { addItem, ItemIndex } from "./edit";
 import { trackedPaths } from "./discovery";
 import { entries, load, newSubject, publishNew, replaceChecked } from "./manifest";
 import { refreshProgress } from "./progress";
@@ -57,7 +57,13 @@ interface Outcome {
 	skipped: [string, string][];
 }
 
-/** Yields to the event loop every 50 files so a stdin `cancel` line is read while indexing. */
+/** Longest stretch of synchronous indexing before the event loop gets a turn (a stdin `cancel`, Obsidian's UI). */
+const YIELD_BUDGET_MS = 8;
+
+/**
+ * Yields to the event loop at the start, after every count event (50 files) and whenever the time budget is
+ * spent, so a stdin `cancel` line is read while indexing and a host UI stays responsive on big folders.
+ */
 async function index(doc: TomlDocument, walk: Walk, hooks: AdoptHooks): Promise<Outcome> {
 	const tracked = trackedPaths(doc);
 	const fresh = (f: Found): boolean => !tracked.has(f.path);
@@ -85,16 +91,22 @@ async function index(doc: TomlDocument, walk: Walk, hooks: AdoptHooks): Promise<
 	if (walk.rootFiles && !order.includes(GENERAL)) order.push(GENERAL);
 	const total = walk.files.filter((f) => fresh(f) && !absorbed.has(f.path)).length;
 	const outcome: Outcome = { sections: [], items: [], skipped: [...walk.skipped] };
+	const bySection = new Map<string, Found[]>();
+	for (const found of walk.files) {
+		const list = bySection.get(found.section);
+		if (list === undefined) bySection.set(found.section, [found]);
+		else list.push(found);
+	}
+	const items = new ItemIndex(doc);
 	let done = 0;
+	let sliceStart = performance.now();
+	await setImmediate();
+	sliceStart = performance.now();
 	for (const section of order) {
 		const { id, isNew } = ensureSection(doc, section);
 		outcome.sections.push({ title: section, new: isNew });
-		const used = new Set(
-			entries(doc, "items")
-				.filter((i) => i.str("section") === id)
-				.map((i) => i.str("title")),
-		);
-		for (const found of walk.files.filter((f) => f.section === section)) {
+		const used = items.titles(id);
+		for (const found of bySection.get(section) ?? []) {
 			if (tracked.has(found.path) || absorbed.has(found.path)) continue;
 			if (hooks.signal?.aborted === true) throw cancelledError("index");
 			const [dir, name] = splitName(found.path);
@@ -111,18 +123,19 @@ async function index(doc: TomlDocument, walk: Walk, hooks: AdoptHooks): Promise<
 			const isNote = ext.toLowerCase() === "md";
 			const extra = isNote ? [...(companions.get(JSON.stringify([dir, stem])) ?? [])].sort(natural) : [];
 			const kind = isNote ? "note" : "file";
-			addItem(doc, id, kind, title, found.path);
+			addItem(doc, id, kind, title, found.path, items);
 			if (extra.length > 0) {
 				const last = entries(doc, "items").at(-1);
 				if (last === undefined) throw new Error("item not found");
 				doc.setValue(last, "companions", extra);
 			}
-			used.add(title);
 			outcome.items.push({ path: found.path, title, kind, companions: extra });
 			done += 1;
-			if (done % 50 === 0) {
-				hooks.onEvent?.(countEvent("index", done, total));
+			const counted = done % 50 === 0;
+			if (counted) hooks.onEvent?.(countEvent("index", done, total));
+			if (counted || performance.now() - sliceStart >= YIELD_BUDGET_MS) {
 				await setImmediate();
+				sliceStart = performance.now();
 			}
 		}
 	}

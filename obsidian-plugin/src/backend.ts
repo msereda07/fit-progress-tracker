@@ -106,13 +106,16 @@ export class Backend {
 	readonly timeoutMs: number;
 	private readonly engine: Engine;
 	private readonly queue: WriterQueue;
+	private readonly onStudyChanged: BackendOptions["onStudyChanged"];
 
 	constructor(options: BackendOptions) {
 		this.binary = options.binary;
 		this.root = options.root;
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 		this.queue = options.queue ?? SHARED_QUEUE;
-		this.engine = new Engine({ root: options.root, onStudyChanged: options.onStudyChanged });
+		this.onStudyChanged = options.onStudyChanged;
+		// The view refresh is not given to the engine: it must run after the subject's key is released.
+		this.engine = new Engine({ root: options.root });
 	}
 
 	/** Run a one-shot CLI command (`--json`). Study commands do not go through here: they run in-process. */
@@ -363,7 +366,7 @@ export class Backend {
 		const work = (): Promise<AdoptResult> => this.engine.adoptEvents(request, emit, { signal: controller.signal });
 		// Deferred by a microtask so the caller holds the run (and can cancel it) before the first event fires.
 		const running = request.apply
-			? this.queue.run(resolve(this.root, request.folder), work, controller.signal)
+			? this.queue.run(resolve(this.root, request.folder), work, controller.signal, "adopt")
 			: Promise.resolve().then(work);
 		const done = running.then(
 			(result): RunResult<AdoptResult> => ({ result, warnings: [] }),
@@ -403,11 +406,11 @@ export class Backend {
 	}
 
 	listSections(semester: string, subject: string): Promise<ListSectionsResult> {
-		return this.guard("list-sections", () => this.engine.listSections(semester, subject));
+		return this.guard("list-sections", () => this.engine.listSections(semester, subject, { persist: this.mayPersist(semester, subject) }));
 	}
 
 	listItems(semester: string, subject: string): Promise<ListItemsResult> {
-		return this.guard("list-items", () => this.engine.listItems(semester, subject));
+		return this.guard("list-items", () => this.engine.listItems(semester, subject, { persist: this.mayPersist(semester, subject) }));
 	}
 
 	createSubject(semester: string, code: string, title: string): Promise<CreateSubjectResult> {
@@ -428,16 +431,16 @@ export class Backend {
 	}
 
 	addSubtask(ref: ItemRef & { section: string }, title: string, rating?: number): Promise<AddSubtaskResult> {
-		return this.study("add-subtask", ref.semester, ref.subject, () => this.engine.addSubtask(ref, title, rating));
+		return this.study("add-subtask", ref.semester, ref.subject, () => this.engine.addSubtask(ref, title, rating), true);
 	}
 
 	rate(ref: ItemRef, rating: number): Promise<RateResult> {
-		return this.study("rate", ref.semester, ref.subject, () => this.engine.rate(ref, rating));
+		return this.study("rate", ref.semester, ref.subject, () => this.engine.rate(ref, rating), true);
 	}
 
 	/** Idempotent: setting the current state again changes nothing. */
 	setDone(ref: ItemRef, done: boolean): Promise<DoneResult> {
-		return this.study("done", ref.semester, ref.subject, () => this.engine.setDone(ref, done));
+		return this.study("done", ref.semester, ref.subject, () => this.engine.setDone(ref, done), true);
 	}
 
 	projectNotes(semester: string, subject: string): Promise<ProjectNotesResult> {
@@ -462,10 +465,36 @@ export class Backend {
 		}
 	}
 
-	/** A subject write: waits for an import (or an earlier write) of the same subject folder. Engine retries a `conflict` once. */
-	private study<T>(command: string, semester: string, subject: string, task: () => Promise<T>): Promise<T> {
+	/**
+	 * Listing may rewrite the manifest's derived progress lines; it must not while an import (or adopt) holds the
+	 * subject, because that would make the import fail with `changed since read`.
+	 */
+	private mayPersist(semester: string, subject: string): boolean {
 		const key = this.subjectKey(semester, subject);
-		return this.guard(command, () => (key === null ? task() : this.queue.run(key, task)));
+		return key === null || !this.queue.isHeld(key);
+	}
+
+	/**
+	 * A subject write. It is rejected at once (`conflict`) while an import or adopt of the same subject is running or
+	 * queued, instead of waiting for it with no timeout and no way to cancel; it waits only for earlier study writes.
+	 * Engine retries a `conflict` of the manifest once. `notify` runs the view refresh after the key is released, and
+	 * a failing refresh is logged, never reported as a failed write.
+	 */
+	private async study<T>(command: string, semester: string, subject: string, task: () => Promise<T>, notify = false): Promise<T> {
+		const key = this.subjectKey(semester, subject);
+		const running = key === null ? undefined : this.queue.tags(key).find((tag) => tag === "import" || tag === "adopt");
+		if (running !== undefined) {
+			throw new BackendError("conflict", `${running} of ${subject} is running; try again when it finishes`, command);
+		}
+		const result = await this.guard(command, () => (key === null ? task() : this.queue.run(key, task, undefined, "study")));
+		if (notify) {
+			try {
+				await this.onStudyChanged?.(semester, subject);
+			} catch (error) {
+				console.error("fit-tracker: view refresh failed", error);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -474,7 +503,7 @@ export class Backend {
 	 */
 	private lockedEvents<T>(key: string | null, command: string, start: () => EventRun<T>): EventRun<T> {
 		if (key === null) return start();
-		const release = this.queue.tryAcquire(key);
+		const release = this.queue.tryAcquire(key, "import");
 		if (release) {
 			let run: EventRun<T>;
 			try {
@@ -487,7 +516,7 @@ export class Backend {
 		}
 		const waiting = new AbortController();
 		let started: EventRun<T> | null = null;
-		const done = this.queue.acquire(key, waiting.signal).then((granted) => {
+		const done = this.queue.acquire(key, waiting.signal, "import").then((granted) => {
 			try {
 				started = start();
 			} catch (error) {

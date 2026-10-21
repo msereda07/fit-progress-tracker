@@ -61,12 +61,20 @@ describe("Rust import, core study edits, Rust re-import", () => {
 
 		const manifest = join(root, SEMESTER, "IAL", "IAL.toml");
 		const before = await readFile(manifest, "utf8");
-		const again = await importPage(html);
-		expect(again.result.manifest).toBe(first.result.manifest);
+		// An edit attempted while the import runs is refused up front; it must not reach the manifest the import holds.
+		const running = backend.importSaved(html, join(root, SEMESTER, "IAL"), () => {}, { code: "IAL" });
+		await expect(backend.rate(refOf(rated), 9)).rejects.toMatchObject({ code: "conflict", command: "rate" });
+		await expect(backend.listItems(SEMESTER, "IAL")).resolves.toBeDefined();
+		const again = (await running.done).result;
+		expect(again.manifest).toBe(first.result.manifest);
 
 		// No conflict above, and no false change: nothing the user did was touched.
 		expect(await readFile(manifest, "utf8")).toBe(before);
 		expect(await viaCore()).toEqual(edited);
 		expect(await viaRust()).toEqual(edited);
+
+		// Once the import is over the same edit goes through.
+		await backend.rate(refOf(rated), 7);
+		expect(await readFile(manifest, "utf8")).toBe(before);
 	}, 120_000);
 });

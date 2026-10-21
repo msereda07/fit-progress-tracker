@@ -144,16 +144,79 @@ export function addSection(doc: TomlDocument, title: string): string {
 	return id;
 }
 
-export function addItem(doc: TomlDocument, section: string, kind: string, title: string, path?: string): string {
-	if (!entries(doc, "sections").some((s) => s.str("id") === section)) throw new Error(`unknown section: ${section}`);
-	const items = entries(doc, "items");
-	if (items.some((i) => i.str("section") === section && i.str("title") === title)) {
-		throw new Error(`item title already exists in section ${section}: ${title}`);
+/**
+ * Lookup tables over a manifest's root items, so a batch of `addItem` calls (adopt) does not rescan every item
+ * for each one. Pass the same index to every call of a batch; it is updated as items are added, and it is only
+ * valid while `doc`'s items change through `addItem`.
+ */
+export class ItemIndex {
+	private readonly ids = new Set<string>();
+	private readonly paths = new Set<string>();
+	private readonly bySection = new Map<string, Set<string>>();
+	private sectionIds = new Set<string>();
+	private sectionCount = -1;
+	private nextManual = 1;
+
+	constructor(private readonly doc: TomlDocument) {
+		for (const item of entries(doc, "items")) {
+			const id = item.str("id");
+			if (id !== undefined) this.ids.add(id);
+			const path = item.str("path");
+			if (path !== undefined) this.paths.add(path);
+			const section = item.str("section");
+			const title = item.str("title");
+			if (section !== undefined && title !== undefined) this.titles(section).add(title);
+		}
 	}
-	let number = 1;
-	while (items.some((i) => i.str("id") === `manual-${number}`)) number++;
-	const id = `manual-${number}`;
-	if (path !== undefined && items.some((i) => i.str("path") === path)) throw new Error(`path already tracked: ${path}`);
+
+	/** The titles of the root items in `section`; the live set, which `addItem` keeps current. */
+	titles(section: string): Set<string> {
+		let found = this.bySection.get(section);
+		if (found === undefined) {
+			found = new Set();
+			this.bySection.set(section, found);
+		}
+		return found;
+	}
+
+	hasSection(id: string): boolean {
+		const sections = entries(this.doc, "sections");
+		if (sections.length !== this.sectionCount) {
+			this.sectionIds = new Set(sections.map((s) => s.str("id")).filter((s): s is string => s !== undefined));
+			this.sectionCount = sections.length;
+		}
+		return this.sectionIds.has(id);
+	}
+
+	hasPath(path: string): boolean {
+		return this.paths.has(path);
+	}
+
+	/** Smallest `manual-N` (N >= 1) that no item uses; ids only ever get added, so the search resumes where it stopped. */
+	freeManualId(): string {
+		while (this.ids.has(`manual-${this.nextManual}`)) this.nextManual++;
+		return `manual-${this.nextManual}`;
+	}
+
+	added(id: string, section: string, title: string, path: string | undefined): void {
+		this.ids.add(id);
+		this.titles(section).add(title);
+		if (path !== undefined) this.paths.add(path);
+	}
+}
+
+export function addItem(
+	doc: TomlDocument,
+	section: string,
+	kind: string,
+	title: string,
+	path?: string,
+	index: ItemIndex = new ItemIndex(doc),
+): string {
+	if (!index.hasSection(section)) throw new Error(`unknown section: ${section}`);
+	if (index.titles(section).has(title)) throw new Error(`item title already exists in section ${section}: ${title}`);
+	const id = index.freeManualId();
+	if (path !== undefined && index.hasPath(path)) throw new Error(`path already tracked: ${path}`);
 	doc.pushTable(doc.root, "items", [
 		["id", id],
 		["section", section],
@@ -162,6 +225,7 @@ export function addItem(doc: TomlDocument, section: string, kind: string, title:
 		...(path === undefined ? [] : ([["path", path]] as const)),
 		["done", false],
 	]);
+	index.added(id, section, title, path);
 	return id;
 }
 

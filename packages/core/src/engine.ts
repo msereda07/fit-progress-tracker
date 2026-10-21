@@ -31,6 +31,15 @@ import { createNote, discardNote } from "./storage/notes";
 import { absolute, listSemesters, loadSubject, saveProgress, selectedManifest, semesterDir, subjectManifests } from "./storage/subjects";
 import { checkCode, comparePaths, ensureDir, ioError, rustJoin, safePath, slug } from "./storage/workspace";
 
+/** Options of the listing commands. */
+export interface ListOptions {
+	/**
+	 * Write the manifest when its derived progress lines are stale (default, like the Rust CLI). `false` computes
+	 * the same progress in memory and never writes, for callers that must not touch a manifest an import holds.
+	 */
+	persist?: boolean;
+}
+
 export class Engine {
 	readonly root: string;
 	private readonly onStudyChanged: EngineOptions["onStudyChanged"];
@@ -88,23 +97,23 @@ export class Engine {
 		);
 	}
 
-	listSections(semester: string, subject: string): Promise<ListSectionsResult> {
+	listSections(semester: string, subject: string, options: ListOptions = {}): Promise<ListSectionsResult> {
 		return this.run(() => {
 			const path = selectedManifest(this.root, semester, subject);
 			const { doc, bytes } = loadSubject(path);
-			const stats = saveProgress(path, doc, bytes);
+			const stats = options.persist === false ? refreshProgress(doc) : saveProgress(path, doc, bytes);
 			return { sections: sectionsJson(doc), progress: stats.toJSON() };
 		});
 	}
 
-	listItems(semester: string, subject: string): Promise<ListItemsResult> {
+	listItems(semester: string, subject: string, options: ListOptions = {}): Promise<ListItemsResult> {
 		return this.run(() => {
 			const path = selectedManifest(this.root, semester, subject);
 			const { doc, bytes } = loadSubject(path);
 			const found = statuses(nodePath.dirname(path), doc);
 			const roots = entries(doc, "items");
 			for (const entry of roots) for (const key of ["section", "kind", "title"]) field(entry, key);
-			const stats = saveProgress(path, doc, bytes);
+			const stats = options.persist === false ? refreshProgress(doc) : saveProgress(path, doc, bytes);
 			const numbers = new Map<string, number>();
 			const items = roots.map((entry, index) => {
 				const section = field(entry, "section");

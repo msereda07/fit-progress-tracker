@@ -1,15 +1,20 @@
-// Study writes and imports of one subject are serialised by the Backend's writer queue. The import is a stub
+// Study writes and imports of one subject are serialised by the Backend's writer queue: a study write is refused
+// while an import (or adopt) of its subject runs, and imports/adopts wait for study writes. The import is a stub
 // process that blocks until it is cancelled, so no test depends on timing: each step waits for an event.
 import { chmod, mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
-import { dirname, join, resolve } from "path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { dirname, join, relative } from "path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Backend, BackendError } from "../src/backend";
+import type { SessionPayload } from "../src/session-model";
+import { savedImportDestination } from "../src/views/start-model";
 import { WriterQueue } from "../src/writer-queue";
 import { put, SEMESTER } from "./support";
 
 const ENVELOPE =
 	'{"v":1,"ok":true,"command":"import-moodle","result":{"manifest":"m","root_note":null,"work_items":0,"mode":"offline","organisation":[]},"warnings":[]}';
+
+type Ref = { semester: string; subject: string; section: string; item: string };
 
 describe("writer queue in the Backend", () => {
 	let root: string;
@@ -17,18 +22,27 @@ describe("writer queue in the Backend", () => {
 	let stub: string;
 	let queue: WriterQueue;
 	let backend: Backend;
-	let ial: { ref: { semester: string; subject: string; section: string; item: string }; folder: string; manifest: string };
-	let other: { ref: { semester: string; subject: string; section: string; item: string }; folder: string };
+	let ial: { ref: Ref; folder: string; manifest: string };
+	let other: { ref: Ref; folder: string };
 
-	async function subject(code: string) {
-		const created = await backend.createSubject(SEMESTER, code, code);
-		const section = await backend.addSection(SEMESTER, code, "Week");
-		const item = await backend.addItem(SEMESTER, code, section.id, "note", "Spec");
+	async function subject(code: string, on: Backend = backend) {
+		const created = await on.createSubject(SEMESTER, code, code);
+		const section = await on.addSection(SEMESTER, code, "Week");
+		const item = await on.addItem(SEMESTER, code, section.id, "note", "Spec");
 		return {
 			ref: { semester: SEMESTER, subject: code, section: section.id, item: item.id },
 			folder: dirname(created.manifest),
 			manifest: created.manifest,
 		};
+	}
+
+	/** Starts a stub import of `folder` and resolves once it holds the subject. */
+	async function runningImport(folder: string) {
+		let started!: () => void;
+		const firstEvent = new Promise<void>((resolveEvent) => { started = resolveEvent; });
+		const run = backend.importSaved("page.html", folder, () => started());
+		await firstEvent;
+		return run;
 	}
 
 	beforeAll(async () => {
@@ -49,15 +63,20 @@ describe("writer queue in the Backend", () => {
 		await rm(tools, { recursive: true, force: true });
 	});
 
-	it("a study write waits for a running import of the same subject, other subjects are not blocked", async () => {
-		let started!: () => void;
-		const firstEvent = new Promise<void>((resolveEvent) => { started = resolveEvent; });
-		const run = backend.importSaved("page.html", ial.folder, () => started());
-		await firstEvent;
+	it("a study write is refused at once while an import of the same subject runs, other subjects are not blocked", async () => {
+		const run = await runningImport(ial.folder);
 		expect(queue.isHeld(ial.folder)).toBe(true);
 
-		const rated = backend.rate(ial.ref, 7);
-		expect(queue.waiters(ial.folder)).toBe(1);
+		const error = await backend.rate(ial.ref, 7).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(BackendError);
+		expect(error).toMatchObject({
+			code: "conflict",
+			command: "rate",
+			message: "import of IAL is running; try again when it finishes",
+		});
+		expect(queue.waiters(ial.folder)).toBe(0);
+		await expect(backend.setDone(ial.ref, true)).rejects.toMatchObject({ code: "conflict", command: "done" });
+		await expect(backend.addSection(SEMESTER, "IAL", "More")).rejects.toMatchObject({ code: "conflict", command: "add-section" });
 
 		await backend.rate(other.ref, 3);
 		expect(await readFile(other.folder + "/OTH.toml", "utf8")).toContain("rating = 3");
@@ -65,13 +84,43 @@ describe("writer queue in the Backend", () => {
 
 		run.cancel();
 		await run.done;
-		await rated;
+		expect(queue.isHeld(ial.folder)).toBe(false);
+		await backend.rate(ial.ref, 7);
 		expect(await readFile(ial.manifest, "utf8")).toContain("rating = 7");
+	});
+
+	it("a study write is refused while an import of its subject is queued behind a study write", async () => {
+		const held = queue.tryAcquire(ial.folder, "study");
+		const waiting = backend.importSaved("page.html", ial.folder, () => {});
+		expect(queue.waiters(ial.folder)).toBe(1);
+		await expect(backend.rate(ial.ref, 4)).rejects.toMatchObject({ code: "conflict" });
+		waiting.cancel();
+		await expect(waiting.done).rejects.toMatchObject({ code: "cancelled" });
+		held?.();
 		expect(queue.isHeld(ial.folder)).toBe(false);
 	});
 
+	it("a study write is refused while an adopt --apply of its subject holds it", async () => {
+		const held = queue.tryAcquire(ial.folder, "adopt");
+		await expect(backend.rate(ial.ref, 4)).rejects.toMatchObject({
+			code: "conflict",
+			message: "adopt of IAL is running; try again when it finishes",
+		});
+		held?.();
+	});
+
+	it("study writes of one subject still run one after another", async () => {
+		const edits = [backend.rate(ial.ref, 5), backend.setDone(ial.ref, true), backend.rate(ial.ref, 6)];
+		await Promise.all(edits);
+		const text = await readFile(ial.manifest, "utf8");
+		expect(text).toContain("rating = 6");
+		expect(text).toContain("done = true");
+		expect(queue.isHeld(ial.folder)).toBe(false);
+		await backend.setDone(ial.ref, false);
+	});
+
 	it("an import waits for a study write in progress and starts when it ends", async () => {
-		const held = queue.tryAcquire(ial.folder);
+		const held = queue.tryAcquire(ial.folder, "study");
 		expect(held).not.toBeNull();
 		let started!: () => void;
 		const firstEvent = new Promise<void>((resolveEvent) => { started = resolveEvent; });
@@ -97,14 +146,27 @@ describe("writer queue in the Backend", () => {
 		expect(queue.isHeld(ial.folder)).toBe(false);
 	});
 
-	it("adopt --apply waits for the folder's import and can be cancelled while it waits", async () => {
-		const held = queue.tryAcquire(resolve(root, ial.folder));
-		const run = backend.adoptEvents({ semester: SEMESTER, folder: ial.folder, apply: true, baseSha256: null }, () => {});
-		expect(queue.waiters(resolve(root, ial.folder))).toBe(1);
+	it("adopt --apply of a semester-relative folder waits for a running import of that subject, and cancel ends the wait", async () => {
+		const run = await runningImport(ial.folder);
+		const folder = relative(root, ial.folder);
+		expect(folder).not.toBe(ial.folder);
+		const adopt = backend.adoptEvents({ semester: SEMESTER, folder, apply: true, baseSha256: null }, () => {});
+		// Same key as the import's: had the adopt key drifted, it would not queue behind the import.
+		expect(queue.waiters(ial.folder)).toBe(1);
+		adopt.cancel();
+		await expect(adopt.done).rejects.toMatchObject({ code: "cancelled", command: "adopt" });
+		expect(queue.waiters(ial.folder)).toBe(0);
 		run.cancel();
-		await expect(run.done).rejects.toMatchObject({ code: "cancelled", command: "adopt" });
+		await run.done;
+		expect(queue.isHeld(ial.folder)).toBe(false);
+	});
+
+	it("a plan does not take the folder", async () => {
+		await put(root, join(SEMESTER, "NEW-Thing", "a.md"), "# a\n");
+		const held = queue.tryAcquire(join(root, SEMESTER, "NEW-Thing"));
+		const plan = await backend.adoptPlan(SEMESTER, join(SEMESTER, "NEW-Thing"));
+		expect(plan.mode).toBe("plan");
 		held?.();
-		expect(queue.isHeld(resolve(root, ial.folder))).toBe(false);
 	});
 
 	it("a failed study write reports a typed error and releases the subject", async () => {
@@ -114,11 +176,75 @@ describe("writer queue in the Backend", () => {
 		expect(queue.isHeld(ial.folder)).toBe(false);
 	});
 
-	it("a plan does not take the folder", async () => {
-		await put(root, join(SEMESTER, "NEW-Thing", "a.md"), "# a\n");
-		const held = queue.tryAcquire(resolve(root, SEMESTER, "NEW-Thing"));
-		const plan = await backend.adoptPlan(SEMESTER, join(SEMESTER, "NEW-Thing"));
-		expect(plan.mode).toBe("plan");
-		held?.();
+	describe("the key of an import is the key of its subject", () => {
+		// A study write is refused only if the import holds the same key as subjectKey(), so refusal proves equality.
+		it("holds for the destination the saved-page import builds", async () => {
+			const destination = savedImportDestination(root, SEMESTER, relative(join(root, SEMESTER), ial.folder));
+			if (!destination.ok) throw new Error(destination.message);
+			const run = await runningImport(destination.destination);
+			await expect(backend.rate(ial.ref, 2)).rejects.toMatchObject({ code: "conflict" });
+			run.cancel();
+			await run.done;
+		});
+
+		it("holds for the destination moodle-courses reports, however it is spelled", async () => {
+			// importLive writes the session to stdin, which the blocking stub reads as its cancel line: it ends at once,
+			// but the key is held synchronously from the call until the process settles.
+			const session = { cookies: [] } as unknown as SessionPayload;
+			for (const destination of [ial.folder, `${ial.folder}/`, join(ial.folder, "..", relative(join(root, SEMESTER), ial.folder))]) {
+				const run = backend.importLive(session, "https://moodle.vut.cz/course/view.php?id=1", destination, "IAL", () => {});
+				await expect(backend.rate(ial.ref, 2)).rejects.toMatchObject({ code: "conflict" });
+				await run.done;
+			}
+			expect(queue.isHeld(ial.folder)).toBe(false);
+		});
+	});
+
+	describe("listing while an import holds the subject", () => {
+		it("does not rewrite a manifest with stale progress lines, and does once the import is over", async () => {
+			const stale = await subject("STA");
+			// A hand edit: done, but the manifest's progress line still says otherwise.
+			await backend.rate(stale.ref, 5);
+			const text = await readFile(stale.manifest, "utf8");
+			expect(text.match(/done = false/g)).toHaveLength(1);
+			await writeFile(stale.manifest, text.replace("done = false", "done = true"));
+			const before = await readFile(stale.manifest);
+
+			const run = await runningImport(stale.folder);
+			const during = await backend.listItems(SEMESTER, "STA");
+			expect(during.progress.bar).toContain("100%");
+			await backend.listSections(SEMESTER, "STA");
+			expect((await readFile(stale.manifest)).equals(before)).toBe(true);
+			run.cancel();
+			await run.done;
+
+			await backend.listItems(SEMESTER, "STA");
+			expect((await readFile(stale.manifest)).equals(before)).toBe(false);
+		});
+	});
+
+	describe("the view refresh after a study write", () => {
+		it("runs after the subject is released, and its failure does not fail the write", async () => {
+			const seen: boolean[] = [];
+			const refreshing = new Backend({
+				binary: stub,
+				root,
+				queue,
+				onStudyChanged: async () => {
+					seen.push(queue.isHeld(other.folder));
+					throw new Error("view exploded");
+				},
+			});
+			const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+			try {
+				const rated = await refreshing.rate(other.ref, 9);
+				expect(rated.rating).toBe(9);
+				expect(seen).toEqual([false]);
+				expect(await readFile(other.folder + "/OTH.toml", "utf8")).toContain("rating = 9");
+				expect(logged).toHaveBeenCalledTimes(1);
+			} finally {
+				logged.mockRestore();
+			}
+		});
 	});
 });
