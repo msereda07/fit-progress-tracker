@@ -2,7 +2,8 @@
 // Input is the `list-items` snapshot (TOML-authoritative); output is a fixed,
 // deterministic, source-order radial tree: course hub -> section hubs -> items -> attachments.
 
-import type { CompletionState, Item, ListItemsResult } from "../contract";
+import type { CompletionState, Int, Item, ListItemsResult } from "../contract";
+import { toNumber } from "../num";
 
 export type GraphNodeKind = "course" | "section" | "item" | "attachment";
 export type GraphTone = "course" | "section" | "done" | "working" | "todo" | "unrated" | "attachment";
@@ -21,8 +22,8 @@ export interface GraphNode {
 	tone: GraphTone;
 	/** Unrated items: dashed outline. */
 	dashed: boolean;
-	/** Effective rating 1..10, null when unrated. */
-	rating: number | null;
+	/** Effective rating 1..10, null when unrated. A hand-edited manifest can hold any integer, kept exact. */
+	rating: Int | null;
 	state: CompletionState | null;
 	/** Section id for section/item/attachment nodes. */
 	section: string | null;
@@ -73,20 +74,20 @@ const LABEL_HALF_WIDTH = 64;
 const LABEL_HEIGHT = 26;
 
 /** Node radius: 10 + 2 * rating for rated items (12..30), fixed 12 when unrated. */
-export function nodeRadius(rating: number | null): number {
+export function nodeRadius(rating: Int | null): number {
 	if (rating === null) return UNRATED_RADIUS;
-	return 10 + 2 * Math.min(MAX_RATING, Math.max(MIN_RATING, Math.round(rating)));
+	return 10 + 2 * Math.min(MAX_RATING, Math.max(MIN_RATING, Math.round(toNumber(rating))));
 }
 
 /**
  * A parent item has no rating of its own; its size follows the mean of its rated
  * subtasks (progress.total_weight / progress.rated_items). Null when nothing is rated.
  */
-export function effectiveRating(item: Item): number | null {
+export function effectiveRating(item: Item): Int | null {
 	if (item.rating !== null) return item.rating;
 	const progress = item.progress;
 	if (progress && progress.rated_items > 0) {
-		const mean = Math.round(progress.total_weight / progress.rated_items);
+		const mean = Math.round(toNumber(progress.total_weight) / toNumber(progress.rated_items));
 		return Math.min(MAX_RATING, Math.max(MIN_RATING, mean));
 	}
 	return null;
@@ -133,12 +134,13 @@ function itemSpacing(item: Item): number {
 export function buildGraphLayout(data: ListItemsResult): GraphLayout {
 	const nodes: GraphNode[] = [];
 	const edges: GraphEdge[] = [];
-	const courseId = `course:${data.subject.code}`;
+	const code = data.subject.code ?? "";
+	const courseId = `course:${code}`;
 	nodes.push({
 		id: courseId,
 		kind: "course",
-		label: data.subject.code,
-		title: `${data.subject.code} ${data.subject.title}`.trim(),
+		label: code,
+		title: `${code} ${data.subject.title ?? ""}`.trim(),
 		x: 0,
 		y: 0,
 		r: COURSE_RADIUS,
@@ -224,12 +226,12 @@ export function buildGraphLayout(data: ListItemsResult): GraphLayout {
 				attachments.forEach((attachment, k) => {
 					const attachmentAngle = angle + (k - (attachments.length - 1) / 2) * ATTACHMENT_FAN;
 					const distance = r + ATTACHMENT_DISTANCE;
-					const attachmentId = `attachment:${itemNodeId}:${attachment.id}`;
+					const attachmentId = `attachment:${itemNodeId}:${attachment.id ?? `#${k}`}`;
 					nodes.push({
 						id: attachmentId,
 						kind: "attachment",
 						label: "",
-						title: attachment.path ?? attachment.source_url ?? attachment.id,
+						title: attachment.path ?? attachment.source_url ?? attachment.id ?? "",
 						x: round(x + distance * Math.cos(attachmentAngle)),
 						y: round(y + distance * Math.sin(attachmentAngle)),
 						r: ATTACHMENT_RADIUS,

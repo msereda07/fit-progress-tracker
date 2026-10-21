@@ -1,7 +1,14 @@
-// Typed bridge to the fit-progress-tracker CLI JSON mode.
+// Facade over the study engine and the import CLI.
+//
+// Study commands (list-*, create-subject, add*, register, rate, done, adopt, project-notes) run in-process
+// through packages/core's Engine and return the shapes the CLI's `--json` printed. Imports and Moodle session
+// commands (import-*, links, import-links, session-check, moodle-courses, check-moodle) still spawn the
+// configured CLI binary: a crash or hang stays out of Obsidian, and cancellation stays kill-based.
+//
 // Must not import "obsidian": it is unit-tested directly in Node.
 
 import { execFile, spawn } from "child_process";
+import { dirname, resolve } from "path";
 import type {
 	AddResult,
 	AddSectionResult,
@@ -17,15 +24,21 @@ import type {
 	ItemKind,
 	ListItemsResult,
 	ListSectionsResult,
-	ListSemestersResult,
 	ListSubjectsResult,
 	MoodleCoursesResult,
 	RateResult,
+	RegisterResult,
 	Warning,
 } from "./contract";
 import { CONTRACT_VERSION } from "./contract";
 import type { SessionPayload } from "./session-model";
 import type { LinksResult } from "./contract";
+import { Engine, EngineError } from "../../packages/core/src/engine";
+import type { AdoptRequest, ItemRef, ProjectNotesResult } from "../../packages/core/src/engine";
+import { selectedManifest } from "../../packages/core/src/storage/subjects";
+import { WriterQueue } from "./writer-queue";
+
+export type { AdoptRequest, ItemRef };
 
 /** CLI error codes plus bridge-side failures (process could not run, bad output, timeout). */
 export type BackendErrorCode = ErrorCode | "spawn" | "protocol" | "timeout";
@@ -49,6 +62,8 @@ export interface BackendOptions {
 	root: string;
 	timeoutMs?: number;
 	onStudyChanged?: (semester: string, subject: string) => Promise<void>;
+	/** Serialises study writes against imports per subject folder. Defaults to one queue shared by every Backend. */
+	queue?: WriterQueue;
 }
 
 export interface RunOptions {
@@ -59,26 +74,6 @@ export interface RunOptions {
 export interface RunResult<T> {
 	result: T;
 	warnings: Warning[];
-}
-
-/** Item selector: `item` is an id, title path (address) or numeric path. */
-export interface ItemRef {
-	semester: string;
-	subject: string;
-	section?: string;
-	item: string;
-}
-
-/** Request for `adopt`: a dry-run plan, or `apply` with the hash the plan reported. */
-export interface AdoptRequest {
-	semester: string;
-	/** Folder relative to the workspace root. */
-	folder: string;
-	apply: boolean;
-	/** Apply only: the plan's `base_sha256`; null (no manifest yet) is sent as `none`. */
-	baseSha256?: string | null;
-	code?: string;
-	title?: string;
 }
 
 /** A streaming command: progress events arrive via the callback, `done` settles with the final envelope. */
@@ -102,19 +97,25 @@ export const CANCEL_GRACE_MS = 15_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 const EVENT_NAMES: readonly string[] = ["phase", "count", "file"];
 
+/** Backends are created per call by the plugin, so the default queue must outlive them. */
+const SHARED_QUEUE = new WriterQueue();
+
 export class Backend {
 	readonly binary: string;
 	readonly root: string;
 	readonly timeoutMs: number;
-	private readonly onStudyChanged: BackendOptions["onStudyChanged"];
+	private readonly engine: Engine;
+	private readonly queue: WriterQueue;
 
 	constructor(options: BackendOptions) {
 		this.binary = options.binary;
 		this.root = options.root;
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-		this.onStudyChanged = options.onStudyChanged;
+		this.queue = options.queue ?? SHARED_QUEUE;
+		this.engine = new Engine({ root: options.root, onStudyChanged: options.onStudyChanged });
 	}
 
+	/** Run a one-shot CLI command (`--json`). Study commands do not go through here: they run in-process. */
 	async run<T>(command: string, args: string[] = [], options: RunOptions = {}): Promise<T> {
 		return (await this.runFull<T>(command, args, options)).result;
 	}
@@ -306,9 +307,10 @@ export class Backend {
 	}
 
 	importLive(session: SessionPayload, url: string, destination: string, code: string, onEvent: (event: ImportEvent) => void): EventRun<ImportResult> {
-		return this.runEvents<ImportResult>(
-			"import-moodle", ["--url", url, "--destination", destination, "--code", code], onEvent, { session },
-		);
+		return this.lockedEvents(resolve(destination), "import-moodle", () =>
+			this.runEvents<ImportResult>(
+				"import-moodle", ["--url", url, "--destination", destination, "--code", code], onEvent, { session },
+			));
 	}
 
 	/** Links in the subject's imported notes that are not stored locally yet. */
@@ -325,26 +327,58 @@ export class Backend {
 		onEvent: (event: ImportEvent) => void,
 	): EventRun<ImportResult> {
 		const args = ["--semester", semester, "--subject", code, "--urls", urls.join(" ")];
-		return this.runEvents<ImportResult>("import-links", args, onEvent, session ? { session } : {});
+		return this.lockedEvents(this.subjectKey(semester, code), "import-links", () =>
+			this.runEvents<ImportResult>("import-links", args, onEvent, session ? { session } : {}));
 	}
 
 	/** Dry-run `adopt`; writes nothing. `code`/`title` preview a folder without a manifest. */
-	adoptPlan(semester: string, folder: string, preview: { code?: string; title?: string } = {}): Promise<AdoptResult> {
-		return this.run<AdoptResult>("adopt", adoptArgs({ semester, folder, apply: false, ...preview }));
+	async adoptPlan(semester: string, folder: string, preview: { code?: string; title?: string } = {}): Promise<AdoptResult> {
+		return (await this.adoptEvents({ semester, folder, apply: false, ...preview }, () => {}).done).result;
 	}
 
 	/** `adopt --apply`. Not retried on `conflict`: the plan it was based on is stale, so re-plan instead. */
-	adoptApply(request: Omit<AdoptRequest, "apply">): Promise<AdoptResult> {
-		return this.run<AdoptResult>("adopt", adoptArgs({ ...request, apply: true }));
+	async adoptApply(request: Omit<AdoptRequest, "apply">): Promise<AdoptResult> {
+		return (await this.adoptEvents({ ...request, apply: true }, () => {}).done).result;
 	}
 
-	/** Streaming, cancellable `adopt` (plan or apply) with scan/index/commit events. */
-	adoptEvents(
-		request: AdoptRequest,
-		onEvent: (event: ImportEvent) => void,
-		options?: EventRunOptions,
-	): EventRun<AdoptResult> {
-		return this.runEvents<AdoptResult>("adopt", adoptArgs(request), onEvent, options);
+	/**
+	 * Streaming, cancellable `adopt` (plan or apply) with scan/index/commit events, in-process. `apply` writes the
+	 * folder's manifest, so it waits for an import of that folder to finish; `cancel()` also ends that wait.
+	 */
+	adoptEvents(request: AdoptRequest, onEvent: (event: ImportEvent) => void, options: EventRunOptions = {}): EventRun<AdoptResult> {
+		const command = "adopt";
+		const controller = new AbortController();
+		const timeoutMs = options.timeoutMs ?? EVENTS_TIMEOUT_MS;
+		const timer = setTimeout(() => {
+			controller.abort(new BackendError("timeout", `${command} timed out after ${timeoutMs} ms`, command));
+		}, timeoutMs);
+		const emit = (event: ImportEvent): void => {
+			try {
+				onEvent(event);
+			} catch (error) {
+				// A failing UI callback must not abort the operation.
+				console.error("fit-tracker: event handler failed", error);
+			}
+		};
+		const work = (): Promise<AdoptResult> => this.engine.adoptEvents(request, emit, { signal: controller.signal });
+		// Deferred by a microtask so the caller holds the run (and can cancel it) before the first event fires.
+		const running = request.apply
+			? this.queue.run(resolve(this.root, request.folder), work, controller.signal)
+			: Promise.resolve().then(work);
+		const done = running.then(
+			(result): RunResult<AdoptResult> => ({ result, warnings: [] }),
+			(error: unknown) => {
+				const reason: unknown = controller.signal.aborted ? controller.signal.reason : undefined;
+				if (reason instanceof BackendError && (error === reason || (error instanceof EngineError && error.code === "cancelled"))) {
+					throw reason;
+				}
+				throw toBackendError(command, error);
+			},
+		).finally(() => clearTimeout(timer));
+		const cancel = (): void => {
+			if (!controller.signal.aborted) controller.abort(new BackendError("cancelled", `${command} cancelled`, command));
+		};
+		return { done, cancel };
 	}
 
 	/** Import a saved Moodle page (`import-moodle --html`), streaming publish events. */
@@ -356,93 +390,124 @@ export class Backend {
 	): EventRun<ImportResult> {
 		const args = ["--html", html, "--destination", destination];
 		if (options.code) args.push("--code", options.code);
-		return this.runEvents<ImportResult>("import-moodle", args, onEvent, options);
+		return this.lockedEvents(resolve(destination), "import-moodle", () =>
+			this.runEvents<ImportResult>("import-moodle", args, onEvent, options));
 	}
 
 	listSemesters(): Promise<string[]> {
-		return this.run<ListSemestersResult>("list-semesters").then((r) => r.semesters);
+		return this.guard("list-semesters", () => this.engine.listSemesters());
 	}
 
 	listSubjects(semester: string): Promise<ListSubjectsResult["subjects"]> {
-		return this.run<ListSubjectsResult>("list-subjects", ["--semester", semester]).then((r) => r.subjects);
+		return this.guard("list-subjects", () => this.engine.listSubjects(semester));
 	}
 
 	listSections(semester: string, subject: string): Promise<ListSectionsResult> {
-		return this.run<ListSectionsResult>("list-sections", ["--semester", semester, "--subject", subject]);
+		return this.guard("list-sections", () => this.engine.listSections(semester, subject));
 	}
 
 	listItems(semester: string, subject: string): Promise<ListItemsResult> {
-		return this.run<ListItemsResult>("list-items", ["--semester", semester, "--subject", subject]);
+		return this.guard("list-items", () => this.engine.listItems(semester, subject));
 	}
 
 	createSubject(semester: string, code: string, title: string): Promise<CreateSubjectResult> {
-		return this.run<CreateSubjectResult>(
-			"create-subject",
-			["--semester", semester, "--code", code, "--title", title],
-			{ write: true },
-		);
+		return this.guard("create-subject", () => this.engine.createSubject(semester, code, title));
 	}
 
 	addSection(semester: string, subject: string, title: string): Promise<AddSectionResult> {
-		return this.run<AddSectionResult>(
-			"add-section",
-			["--semester", semester, "--subject", subject, "--title", title],
-			{ write: true },
-		);
+		return this.study("add-section", semester, subject, () => this.engine.addSection(semester, subject, title));
 	}
 
 	addItem(semester: string, subject: string, section: string, kind: ItemKind, title: string): Promise<AddResult> {
-		return this.run<AddResult>(
-			"add",
-			["--semester", semester, "--subject", subject, "--section", section, "--kind", kind, "--title", title],
-			{ write: true },
-		);
+		return this.study("add", semester, subject, () => this.engine.addItem(semester, subject, section, kind, title));
 	}
 
-	async addSubtask(ref: ItemRef & { section: string }, title: string, rating?: number): Promise<AddSubtaskResult> {
-		const args = [...refArgs(ref), "--title", title];
-		if (rating !== undefined) args.push("--rating", String(rating));
-		const result = await this.run<AddSubtaskResult>("add-subtask", args, { write: true });
-		await this.publishStudyChange(ref);
-		return result;
+	/** Register an existing subject-relative file as a note item. */
+	register(semester: string, subject: string, section: string, title: string, relative: string): Promise<RegisterResult> {
+		return this.study("register", semester, subject, () => this.engine.register(semester, subject, section, title, relative));
 	}
 
-	async rate(ref: ItemRef, rating: number): Promise<RateResult> {
-		const result = await this.run<RateResult>("rate", [...refArgs(ref), "--rating", String(rating)], { write: true });
-		await this.publishStudyChange(ref);
-		return result;
+	addSubtask(ref: ItemRef & { section: string }, title: string, rating?: number): Promise<AddSubtaskResult> {
+		return this.study("add-subtask", ref.semester, ref.subject, () => this.engine.addSubtask(ref, title, rating));
+	}
+
+	rate(ref: ItemRef, rating: number): Promise<RateResult> {
+		return this.study("rate", ref.semester, ref.subject, () => this.engine.rate(ref, rating));
 	}
 
 	/** Idempotent: setting the current state again changes nothing. */
-	async setDone(ref: ItemRef, done: boolean): Promise<DoneResult> {
-		const result = await this.run<DoneResult>("done", [...refArgs(ref), "--set", done ? "true" : "false"], { write: true });
-		await this.publishStudyChange(ref);
-		return result;
+	setDone(ref: ItemRef, done: boolean): Promise<DoneResult> {
+		return this.study("done", ref.semester, ref.subject, () => this.engine.setDone(ref, done));
 	}
 
-	projectNotes(semester: string, subject: string): Promise<unknown> {
-		return this.run("project-notes", ["--semester", semester, "--subject", subject]);
+	projectNotes(semester: string, subject: string): Promise<ProjectNotesResult> {
+		return this.study("project-notes", semester, subject, () => this.engine.projectNotes(semester, subject));
 	}
 
-	private async publishStudyChange(ref: ItemRef): Promise<void> {
-		await this.projectNotes(ref.semester, ref.subject);
-		await this.onStudyChanged?.(ref.semester, ref.subject);
+	/** Queue key of a subject: its folder, which is also the `--destination` of its imports. Null if it cannot be located. */
+	private subjectKey(semester: string, subject: string): string | null {
+		try {
+			return dirname(resolve(selectedManifest(this.root, semester, subject)));
+		} catch {
+			return null;
+		}
+	}
+
+	/** An in-process command that only reads (or creates something new), with engine errors mapped to BackendError. */
+	private async guard<T>(command: string, task: () => Promise<T>): Promise<T> {
+		try {
+			return await task();
+		} catch (error) {
+			throw toBackendError(command, error);
+		}
+	}
+
+	/** A subject write: waits for an import (or an earlier write) of the same subject folder. Engine retries a `conflict` once. */
+	private study<T>(command: string, semester: string, subject: string, task: () => Promise<T>): Promise<T> {
+		const key = this.subjectKey(semester, subject);
+		return this.guard(command, () => (key === null ? task() : this.queue.run(key, task)));
+	}
+
+	/**
+	 * Start a spawned import while holding `key`; the key is released when the process settles. If another
+	 * import or a study write holds it, the spawn waits its turn and `cancel()` ends the wait.
+	 */
+	private lockedEvents<T>(key: string | null, command: string, start: () => EventRun<T>): EventRun<T> {
+		if (key === null) return start();
+		const release = this.queue.tryAcquire(key);
+		if (release) {
+			let run: EventRun<T>;
+			try {
+				run = start();
+			} catch (error) {
+				release();
+				throw error;
+			}
+			return { done: run.done.finally(release), cancel: () => run.cancel() };
+		}
+		const waiting = new AbortController();
+		let started: EventRun<T> | null = null;
+		const done = this.queue.acquire(key, waiting.signal).then((granted) => {
+			try {
+				started = start();
+			} catch (error) {
+				granted();
+				throw error;
+			}
+			return started.done.finally(granted);
+		});
+		const cancel = (): void => {
+			if (started) started.cancel();
+			else waiting.abort(new BackendError("cancelled", `${command} cancelled`, command));
+		};
+		return { done, cancel };
 	}
 }
 
-function adoptArgs(request: AdoptRequest): string[] {
-	const args = ["--semester", request.semester, "--folder", request.folder];
-	if (request.apply) args.push("--apply", "--base-sha256", request.baseSha256 ?? "none");
-	if (request.code) args.push("--code", request.code);
-	if (request.title) args.push("--title", request.title);
-	return args;
-}
-
-function refArgs(ref: ItemRef): string[] {
-	const args = ["--semester", ref.semester, "--subject", ref.subject];
-	if (ref.section !== undefined) args.push("--section", ref.section);
-	args.push("--item", ref.item);
-	return args;
+/** Engine errors keep their contract code; anything else (a view refresh callback, say) passes through unchanged. */
+export function toBackendError(command: string, error: unknown): unknown {
+	if (error instanceof EngineError) return new BackendError(error.code, error.message, command, error.warnings);
+	return error;
 }
 
 const ERROR_CODES: readonly string[] = ["usage", "conflict", "partial", "failed", "cancelled", "auth_expired"];

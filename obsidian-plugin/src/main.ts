@@ -195,7 +195,7 @@ class FitTrackerSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("CLI binary")
-			.setDesc("Path to fit-progress-tracker (absolute path, or a name on PATH).")
+			.setDesc("Path to fit-progress-tracker (absolute path, or a name on PATH). Used for imports and Moodle sessions; study edits run inside the plugin.")
 			.addText((text) =>
 				text
 					.setPlaceholder("fit-progress-tracker")

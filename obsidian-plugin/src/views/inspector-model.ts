@@ -6,7 +6,8 @@
 import { posix, relative, sep } from "path";
 import type { Backend, ItemRef } from "../backend";
 import { BackendError } from "../backend";
-import type { Item, ListItemsResult, Progress, SubjectRef } from "../contract";
+import type { Int, Item, ListItemsResult, Progress, SubjectRef } from "../contract";
+import { toNumber, toNumberOrNull } from "../num";
 
 export const MIN_RATING = 1;
 export const MAX_RATING = 10;
@@ -54,7 +55,7 @@ export interface SubtaskModel {
 	address: string;
 	title: string;
 	done: boolean;
-	rating: number | null;
+	rating: Int | null;
 	ratingLabel: string;
 	ref: ItemRef;
 }
@@ -63,7 +64,7 @@ export interface ItemModel {
 	ref: ItemRef;
 	breadcrumb: string;
 	title: string;
-	rating: number | null;
+	rating: Int | null;
 	unrated: boolean;
 	slider: { min: number; max: number; value: number; fill: number };
 	/** "7 / 10", or "Unrated". */
@@ -139,13 +140,14 @@ function basename(path: string): string {
 export function summaryModel(snapshot: InspectorSnapshot, semester: string, now: Date): SummaryModel {
 	const { subject, progress } = snapshot;
 	const unrated = progress.unrated_items;
+	const percent = toNumberOrNull(progress.percent);
 	return {
 		semesterLabel: semesterLabel(semester),
-		code: subject.code,
-		title: subject.title,
-		percent: progress.percent,
-		percentLabel: progress.percent === null ? "Not rated" : formatPercent(progress.percent),
-		barPercent: Math.max(0, Math.min(100, progress.percent ?? 0)),
+		code: subject.code ?? "",
+		title: subject.title ?? "",
+		percent,
+		percentLabel: percent === null ? "Not rated" : formatPercent(percent),
+		barPercent: Math.max(0, Math.min(100, percent ?? 0)),
 		unratedNote: unrated > 0 ? `${unrated} unrated contributor${unrated === 1 ? "" : "s"} excluded` : null,
 		localUpdate: localUpdateModel(subject.last_local_update, now),
 		manifestName: basename(subject.manifest),
@@ -194,7 +196,7 @@ export function itemModel(snapshot: InspectorSnapshot, selection: Selection, ite
 		item: itemSelector(item),
 	};
 	const sectionTitle = snapshot.sections.find((s) => s.id === item.section)?.title ?? item.section;
-	const value = item.rating ?? DEFAULT_RATING;
+	const value = toNumber(item.rating ?? DEFAULT_RATING);
 	const subtasks: SubtaskModel[] = item.subtasks.map((sub) => ({
 		address: itemSelector(sub),
 		title: sub.title,
@@ -205,6 +207,7 @@ export function itemModel(snapshot: InspectorSnapshot, selection: Selection, ite
 	}));
 	const complete = subtasks.filter((s) => s.done).length;
 	const progress: Progress | null = item.progress;
+	const subtaskPercent = toNumberOrNull(progress?.percent ?? null);
 	return {
 		ref,
 		breadcrumb: `Selected item / ${sectionTitle}`,
@@ -221,18 +224,18 @@ export function itemModel(snapshot: InspectorSnapshot, selection: Selection, ite
 			subtasks.length === 0
 				? null
 				: {
-						percent: progress?.percent ?? null,
+						percent: subtaskPercent,
 						label:
-							progress?.percent == null
+							subtaskPercent === null
 								? "Rated subtask progress: no rated subtasks"
-								: `Rated subtask progress: ${formatPercent(progress.percent)}`,
+								: `Rated subtask progress: ${formatPercent(subtaskPercent)}`,
 					},
 		actions: { notePath: item.path, pdfPath: pdfPath(item), moodleUrl: moodleUrl(item) },
 		attention: {
 			missing: item.status === "MISSING",
 			pendingReviews: item.attachments.reduce((sum, attachment) => sum + attachment.pending_reviews, 0),
 			failedAttachments: item.attachments.filter((attachment) =>
-				["failed", "unavailable", "ambiguous"].includes(attachment.status)).length,
+				attachment.status !== null && ["failed", "unavailable", "ambiguous"].includes(attachment.status)).length,
 			recoveryAvailable: item.status === "MISSING" && moodleUrl(item) !== null,
 		},
 	};

@@ -409,11 +409,11 @@ function collectAttachments(items: Item[], into: { item: Item; attachment: Attac
 export function importOutcome(snapshot: ListItemsResult | null): ImportOutcome {
 	const attachments: { item: Item; attachment: Attachment }[] = [];
 	if (snapshot) collectAttachments(snapshot.items, attachments);
-	const ready = attachments.filter(({ attachment }) => OK_STATUSES.includes(attachment.status)).length;
+	const ready = attachments.filter(({ attachment }) => attachment.status !== null && OK_STATUSES.includes(attachment.status)).length;
 	const failures = attachments
-		.filter(({ attachment }) => ATTENTION_STATUSES.includes(attachment.status))
+		.filter(({ attachment }) => attachment.status !== null && ATTENTION_STATUSES.includes(attachment.status))
 		.map(({ item, attachment }): FailureRow => ({
-			id: attachment.id,
+			id: attachment.id ?? attachment.path ?? attachment.source_url ?? item.title,
 			name: attachment.path
 				? lastSegment(attachment.path)
 				: attachment.source_url
