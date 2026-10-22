@@ -1,7 +1,7 @@
 # Plan: migrate the CLI from Rust to TypeScript
 
 Branch: `typescript-migration` (from `graph-d3-force` @ 04ab886). Commit per phase, no push.
-Rust feature work is frozen until Phase 4 lands.
+Rust feature work was frozen until Phase 4 landed (2026-10-22); new features now go to TS.
 
 ## Progress log
 
@@ -14,11 +14,11 @@ One line per step; newest last. Read this first to know where the migration is.
 | 2 TS CLI (local) | done | fa8c196, b75e538 |
 | 2P Plugin in-process | done, smoke test passed | 515a082, 2d25b3e |
 | 3 Pure import layers | done, reviewed | 586f998 + review fix |
-| 4 Publication + saved import | in progress (Opus) | - |
 | 5a Network transport | done | 6b78e83, a18a166 |
 | 5b Live + web import | not started | needs 4 |
 | 6 Plugin imports + packaging | not started | needs 5b |
 | 7 Cutover | needs user approval | - |
+| 4 Publication + saved import | done, review pending | Phase 4 commit; 2026-10-22: core 335 + 1 skipped, ports 13+1s/10/4/4/4/2/3 plus cross 9/9, TS leg 72 + 6 pending (live/session), Rust 78/78, plugin 106/107 (links only) |
 
 Last gate numbers (2026-10-22): core 266/266, plugin 107/107, Rust leg 78/78,
 TS leg 62 passed + 16 pending (all import/session).

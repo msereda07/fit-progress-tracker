@@ -191,6 +191,12 @@ export function publishNew(path: string, doc: TomlDocument): void {
 export function publishBytes(path: string, bytes: Uint8Array): void {
 	safePath(path);
 	assertValidToml(Buffer.from(bytes).toString("utf8"));
+	publishFile(path, bytes);
+}
+
+/** Rust `manifest::publish_bytes` for any file (artifacts, baselines): atomic no-clobber publish, no TOML check. */
+export function publishFile(path: string, bytes: Uint8Array): void {
+	safePath(path);
 	const temp = writeTemp(path, bytes);
 	try {
 		fs.linkSync(temp, path);

@@ -166,13 +166,56 @@ function normalizeNewlines(text: string): string {
 }
 
 export class TomlDocument {
-	private readonly blocks: Table[];
-	private readonly blockSet: Set<Table>;
+	private rootTable: Table;
+	private blocks: Table[];
+	private blockSet: Set<Table>;
 	private cached: { text: string; data: Record<string, unknown> } | undefined;
 
-	private constructor(readonly root: Table, blocks: Table[]) {
+	private constructor(root: Table, blocks: Table[]) {
+		this.rootTable = root;
 		this.blocks = blocks;
 		this.blockSet = new Set(blocks);
+	}
+
+	get root(): Table {
+		return this.rootTable;
+	}
+
+	/**
+	 * Independent deep copy with the same text, key order and table placement (toml_edit `DocumentMut::clone`),
+	 * for provisional edits that are either kept with `assign` or dropped.
+	 */
+	clone(): TomlDocument {
+		const copies = new Map<Table, Table>();
+		const copy = (table: Table): Table => {
+			const made = new Table(table.path, table.isArray);
+			copies.set(table, made);
+			made.header = table.header;
+			made.lines = table.lines.map((line) => {
+				const copied: Line = { raw: line.raw, vStart: line.vStart, vEnd: line.vEnd };
+				if (line.path !== undefined) copied.path = [...line.path];
+				return copied;
+			});
+			made.order.push(...table.order);
+			// Key records are never mutated after creation, so both documents may share them.
+			for (const [key, info] of table.keys) made.keys.set(key, info);
+			made.chain = [...table.chain];
+			for (const [key, child] of table.children) made.children.set(key, Array.isArray(child) ? child.map(copy) : copy(child));
+			return made;
+		};
+		const root = copy(this.rootTable);
+		return new TomlDocument(
+			root,
+			this.blocks.map((block) => copies.get(block) ?? copy(block)),
+		);
+	}
+
+	/** Makes this document the given one (Rust `*doc = provisional`); `other` must not be used afterwards. */
+	assign(other: TomlDocument): void {
+		this.rootTable = other.rootTable;
+		this.blocks = other.blocks;
+		this.blockSet = other.blockSet;
+		this.cached = undefined;
 	}
 
 	/** Throws on invalid TOML. */
@@ -267,6 +310,41 @@ export class TomlDocument {
 		const text = this.toString();
 		if (this.cached?.text !== text) this.cached = { text, data: validate(text) };
 		return this.cached.data;
+	}
+
+	/**
+	 * Removes one element of the array of tables `parent[key]` with everything below it (toml_edit
+	 * `ArrayOfTables::retain`). An emptied collection stays as an empty array of tables.
+	 */
+	removeTable(parent: Table, key: string, element: Table): void {
+		const list = parent.aot(key);
+		if (list === undefined || !list.includes(element)) return;
+		this.dropTables(element);
+		parent.children.set(
+			key,
+			list.filter((table) => table !== element),
+		);
+	}
+
+	/**
+	 * Adds an empty `[parent.key]` table (toml_edit `parent[key] = Item::Table(Table::new())`) placed as
+	 * `pushTable` places a new array element; `key` must not hold anything yet.
+	 */
+	setTable(parent: Table, key: string): Table {
+		if (parent.has(key)) throw new Error(`${key} already exists`);
+		parent.touch(key);
+		const table = new Table([...parent.path, key], false);
+		let info = parent.keys.get(key);
+		if (info === undefined) {
+			info = { repr: formatKey(key), dotted: ["", ""] };
+			parent.keys.set(key, info);
+		}
+		table.chain = [...parent.chain, info];
+		const separated = this.blocks.length > 1 || this.root.endOfEntries > 0;
+		table.header = `${separated ? "\n" : ""}[${formatPath(table.chain)}]\n`;
+		this.insertBlock(parent, key, table);
+		parent.children.set(key, table);
+		return table;
 	}
 
 	/** Declares an empty array of tables without any source text (an empty `[[key]]` collection). */
@@ -412,6 +490,16 @@ export class TomlDocument {
 		const separated = this.blocks.length > 1 || this.root.endOfEntries > 0;
 		table.header = `${separated ? "\n" : ""}[[${formatPath(table.chain)}]]${headerSuffix}\n`;
 		table.lines = entries.map(([k, v]) => entryLine(k, v));
+		this.insertBlock(parent, key, table);
+		parent.children.set(key, [...siblings, table]);
+		return table;
+	}
+
+	/**
+	 * Places a new table's text where toml_edit prints a table without a position: after the table visited just
+	 * before the slot of `parent[key]` in the tree walk.
+	 */
+	private insertBlock(parent: Table, key: string, table: Table): void {
 		let previous: Table = this.root;
 		let found = false;
 		const walk = (t: Table): void => {
@@ -435,7 +523,5 @@ export class TomlDocument {
 		table.lines.push(...before.lines.splice(at));
 		this.blocks.splice(anchor + 1, 0, table);
 		this.blockSet.add(table);
-		parent.children.set(key, [...siblings, table]);
-		return table;
 	}
 }

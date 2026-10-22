@@ -5,6 +5,7 @@
 import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import { errorCode } from "@fpt/core/src/errors";
+import { countEvent, type ImportReport, type ImportSink, importSaved } from "@fpt/core/src/import/saved";
 import { itemJson, moodleSourceId, sectionsJson, subjectJson } from "@fpt/core/src/json";
 import { adopt } from "@fpt/core/src/storage/adopt";
 import { relativeFile, statuses } from "@fpt/core/src/storage/discovery";
@@ -253,7 +254,7 @@ async function execute(root: string, command: string, options: Options, out: Out
 	}
 }
 
-function importMoodle(root: string, options: Options, out: Out): void {
+async function importMoodle(root: string, options: Options, out: Out): Promise<void> {
 	const command = "import-moodle";
 	if (out.sessionStdin) {
 		if (["--html", "--live", "--browser"].some((k) => options.has(k)) || !options.has("--url")) {
@@ -288,9 +289,24 @@ function importMoodle(root: string, options: Options, out: Out): void {
 		throw notPorted(command);
 	}
 	allowed(options, ["--html", "--destination", "--code"]);
-	need(options, "--html");
-	need(options, "--destination");
-	throw notPorted(command);
+	const sink: ImportSink = { event: (event) => out.event(event), cancelled: () => out.abort.signal.aborted };
+	const report = await importSaved(need(options, "--html"), need(options, "--destination"), options.get("--code") ?? null, sink);
+	out.event(countEvent("publish", report.work_items, report.work_items));
+	for (const change of report.organisation) out.line(`organisation: ${change.title} (${change.reason})`);
+	reportImport(out, report, "offline");
+}
+
+function reportImport(out: Out, report: ImportReport, mode: string): void {
+	out.line(`${report.manifest} (${mode}; ${report.work_items} work items)`);
+	if (report.root_note !== null) out.line(`Markdown: ${report.root_note}`);
+	out.result = {
+		manifest: absolute(report.manifest),
+		root_note: report.root_note,
+		work_items: report.work_items,
+		mode,
+		organisation: report.organisation.map((c) => ({ source_id: c.source_id, work_item_id: c.work_item_id, title: c.title, reason: c.reason })),
+	};
+	out.diagnostics(report.diagnostics, mode === "offline");
 }
 
 function createSubject(root: string, options: Options, out: Out): void {

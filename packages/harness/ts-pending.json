@@ -1,18 +1,8 @@
 [
-	"cli_json saved_import_exposes_sections_sources_and_unavailable_attachments",
-	"import_events should_print_events_before_one_final_envelope_for_saved_import",
-	"import_events should_keep_json_without_events_to_exactly_one_line",
 	"live_output should_keep_json_url_import_to_one_envelope_line_and_empty_stderr",
 	"live_output should_print_login_notice_to_stdout_and_error_to_stderr_in_text_mode",
-	"local_update import_records_last_local_update_only_when_material_changes",
 	"moodle_live_cli should_validate_live_options_before_browser_start",
 	"moodle_live_cli should_keep_saved_live_only_options_rejected_and_live_browser_failure_clear",
-	"note_projection should_project_study_state_into_frontmatter_and_keep_body",
-	"note_projection should_write_nothing_on_second_projection",
-	"note_projection should_keep_user_frontmatter_and_body_edits_when_reprojecting",
-	"note_projection should_not_treat_projection_as_local_edit_on_reimport",
-	"note_projection should_still_report_conflict_for_body_edit_after_projection",
-	"note_projection should_skip_malformed_frontmatter_with_warning",
 	"session_bridge should_classify_payload_errors_without_echoing_cookie_values",
 	"session_bridge should_read_only_the_payload_line_while_events_stdin_stays_open"
 ]
