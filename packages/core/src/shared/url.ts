@@ -17,39 +17,58 @@ const SECRET_KEYS = new Set([
 	"sig",
 ]);
 
-// rust-url 2.5 leaves `^` unencoded in paths; WHATWG URL (Node) now percent-encodes it. A literal `^` in
-// the path part of the input is parsed as a private-use marker and restored by `hrefOf`/`pathOf`. Inputs
-// that already contain the marker (decoded or encoded) are parsed as they are.
-const CARET = "\uE000";
-const CARET_ENCODED = "%EE%80%80";
-const markCarets = (s: string) => {
+// rust-url 2.5 leaves `^` unencoded in paths; WHATWG URL (Node) now percent-encodes it. When the path part of
+// the input holds a literal `^`, `parseUrl` swaps it for a private-use code point that occurs nowhere in the
+// input (neither decoded nor percent-encoded) and records, per URL, the encoded sentinel. `hrefOf`/`pathOf`
+// restore `^` for those URLs only, so a genuine `U+E000`/`%EE%80%80` stays encoded as in rust-url.
+const markedUrls = new WeakMap<URL, string>();
+
+const pathPart = (s: string) => {
 	const end = s.search(/[?#]/);
-	const head = end < 0 ? s : s.slice(0, end);
-	return head.replaceAll("^", CARET) + (end < 0 ? "" : s.slice(end));
+	return end < 0 ? s : s.slice(0, end);
 };
 
+function freeSentinel(text: string): string | undefined {
+	const lower = text.toLowerCase();
+	for (let cp = 0xe000; cp <= 0xf8ff; cp++) {
+		const ch = String.fromCodePoint(cp);
+		if (!text.includes(ch) && !lower.includes(encodeURIComponent(ch).toLowerCase())) return ch;
+	}
+	return undefined;
+}
+
+const markCarets = (s: string, sentinel: string) => pathPart(s).replaceAll("^", sentinel) + s.slice(pathPart(s).length);
+
 export function parseUrl(input: string, base?: string): URL | undefined {
-	const plain = !`${input}${base ?? ""}`.includes(CARET) && !/%ee%80%80/i.test(`${input}${base ?? ""}`);
-	const i = plain ? markCarets(input) : input;
-	const b = plain && base !== undefined ? markCarets(base) : base;
+	const hasCaret = pathPart(input).includes("^") || (base !== undefined && pathPart(base).includes("^"));
+	const sentinel = hasCaret ? freeSentinel(`${input}${base ?? ""}`) : undefined;
+	const i = sentinel === undefined ? input : markCarets(input, sentinel);
+	const b = sentinel === undefined || base === undefined ? base : markCarets(base, sentinel);
+	let url: URL;
 	try {
-		return b === undefined ? new URL(i) : new URL(i, b);
+		url = b === undefined ? new URL(i) : new URL(i, b);
 	} catch {
 		return undefined;
 	}
+	if (sentinel !== undefined) markedUrls.set(url, encodeURIComponent(sentinel));
+	return url;
 }
+
+const unmark = (url: URL, s: string) => {
+	const encoded = markedUrls.get(url);
+	return encoded === undefined ? s : s.replaceAll(encoded, "^");
+};
 
 /** `Url::as_str()`: the serialization with rust-url's path encoding. */
 export function hrefOf(url: URL): string {
 	const s = url.href;
-	const end = s.search(/[?#]/);
-	const head = end < 0 ? s : s.slice(0, end);
-	return head.replaceAll(CARET_ENCODED, "^") + (end < 0 ? "" : s.slice(end));
+	const head = pathPart(s);
+	return unmark(url, head) + s.slice(head.length);
 }
 
 /** `Url::path()`. */
 export function pathOf(url: URL): string {
-	return url.pathname.replaceAll(CARET_ENCODED, "^");
+	return unmark(url, url.pathname);
 }
 
 /** `Url::fragment()`: `null` when absent, `""` for a bare `#`. */
@@ -86,9 +105,10 @@ export function cleanUrl(base: string, href: string): string | undefined {
 	if (hasControl(href)) return undefined;
 	const b = parseUrl(base);
 	if (b === undefined) return undefined;
-	// rust-url parses a scheme-relative href's host right after `//`; a third slash is an empty host
-	// (EmptyHost), where WHATWG URL skips it (`///a` -> `https://a/`).
-	if ((b.protocol === "http:" || b.protocol === "https:") && /^[\\/]{3}/.test(href.replace(/^[\u0000-\u0020]+/, ""))) return undefined;
+	// rust-url parses a scheme-relative href's host right after a literal `//`; a further `/` or `\` is an
+	// empty host (EmptyHost), where WHATWG URL skips it (`///a` -> `https://a/`). Other slash/backslash
+	// mixes (`/\/a`, `\//a`, `\\\a`) are no scheme-relative form in rust-url and resolve like WHATWG.
+	if ((b.protocol === "http:" || b.protocol === "https:") && /^\/\/[\\/]/.test(href.replace(/^[\u0000-\u0020]+/, ""))) return undefined;
 	const url = parseUrl(href, hrefOf(b));
 	if (url === undefined) return undefined;
 	if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;

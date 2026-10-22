@@ -8,7 +8,8 @@ import type { Activity, Course, Diagnostic, FileReference, Section, Source } fro
 import { byteCompare, sortedKeys } from "../src/shared/text";
 
 export const REPO = path.resolve(__dirname, "../../..");
-export const GOLDENS = path.join(REPO, "tests/goldens");
+/** `FPT_GOLDENS` points the golden tests at a (mutated) copy of tests/goldens. */
+export const GOLDENS = process.env.FPT_GOLDENS ?? path.join(REPO, "tests/goldens");
 export const FIXTURES = path.join(REPO, "tests/fixtures/moodle");
 export const ORIGIN = "https://moodle.vut.cz";
 export const COURSE = "302503";

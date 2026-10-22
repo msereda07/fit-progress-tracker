@@ -13,7 +13,7 @@ One line per step; newest last. Read this first to know where the migration is.
 | 1 Core storage | done | 440abb9, df35d21 |
 | 2 TS CLI (local) | done | fa8c196, b75e538 |
 | 2P Plugin in-process | done, smoke test passed | 515a082, 2d25b3e |
-| 3 Pure import layers | done, review pending | 586f998 |
+| 3 Pure import layers | done, reviewed | 586f998 + review fix |
 | 4 Publication + saved import | in progress (Opus) | - |
 | 5a Network transport | done | 6b78e83, a18a166 |
 | 5b Live + web import | not started | needs 4 |
@@ -24,6 +24,8 @@ Last gate numbers (2026-10-22): core 266/266, plugin 107/107, Rust leg 78/78,
 TS leg 62 passed + 16 pending (all import/session).
 
 - 2026-10-22: Phase 3 review (Sonnet, golden recheck) and Phase 4 (Opus) restarted after rate limits.
+- 2026-10-22: Phase 3 review fixed: U+E000/caret URLs, mixed-slash links (0/95 divergences vs
+  rust-url), trailing `\r` in lines(), probe goldens byte- and row-pinned. Core 286/286.
 
 ## Decision
 

@@ -57,12 +57,13 @@ export function splitAsciiWhitespace(s: string): string[] {
 	return s.split(/[ \t\n\f\r]+/).filter((p) => p !== "");
 }
 
-/** `str::lines`: splits on `\n`, drops one trailing `\r` per line and the empty tail. */
+/** `str::lines` (Rust 1.96): splits on `\n` and drops one `\r` before it; a final line without `\n` keeps its `\r`. */
 export function lines(s: string): string[] {
-	if (s === "") return [];
 	const parts = s.split("\n");
-	if (parts[parts.length - 1] === "") parts.pop();
-	return parts.map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+	const tail = parts.pop() ?? "";
+	const out = parts.map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+	if (tail !== "") out.push(tail);
+	return out;
 }
 
 export function trimStartMatches(s: string, chars: string): string {

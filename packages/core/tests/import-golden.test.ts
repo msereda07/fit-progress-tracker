@@ -3,27 +3,42 @@
 // the port does not produce, or a produced file with no golden, fails with its name.
 //
 // semantic_probe: probe/* records tests/support/semantic_probe.rs, a test-only model that is not ported.
-// Where its golden equals the production golden for the same input, the port must reproduce it byte for
-// byte; where semantic_probe itself diverges from production (PROBE_DIVERGENCES, derived from the goldens
-// and pinned), the port must reproduce production instead.
+// Where its golden equals the production golden for the same input, the port must reproduce the golden byte
+// for byte. Where semantic_probe itself diverges from production, the divergence is pinned per row and field
+// (PROBE_DIVERGENCES: `file#row.field` -> digest of the semantic_probe value) and the port must reproduce
+// production there instead. Any other differing row, or a changed pinned value, fails.
 
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { byteCompare } from "../src/shared/text";
 import { generate, type Out } from "./import-golden-gen";
 import { canon, GOLDENS, type Json } from "./import-golden-support";
 
 /** Non-behavioural files: the layout description and the generator's list of unreachable functions. */
 const METADATA = new Set(["LAYOUT.txt", "urls/unreachable.json"]);
 
-/** Entries where the semantic_probe golden differs from the production golden (semantic_probe-only behaviour). */
-const PROBE_DIVERGENCES = [
-	"compare/adjacent.json",
-	"probe/corpus.json#moodle_storage-L0078",
-	"probe/corpus.json#moodle_storage-L0108",
-	"probe/corpus.json#moodle_storage-L0127",
-	"probe/corpus.json#moodle_storage-L0127-2",
-];
+/**
+ * Row fields where the semantic_probe golden differs from the production golden (semantic_probe-only
+ * behaviour): `file#row.field` -> first 16 hex digits of sha256 over the canonical semantic_probe value.
+ */
+const PROBE_DIVERGENCES: { [key: string]: string } = {
+	"compare/adjacent.json#moodle_storage-L0077>moodle_storage-L0078.probe": "a06c257da789b0f7",
+	"compare/adjacent.json#moodle_storage-L0078>moodle_storage-L0078.probe": "5db0e9d682767d59",
+	"compare/adjacent.json#moodle_storage-L0078>moodle_storage-L0086.probe": "5db0e9d682767d59",
+	"compare/adjacent.json#moodle_storage-L0090>moodle_storage-L0108.probe": "03252c446a523e1a",
+	"compare/adjacent.json#moodle_storage-L0108>moodle_storage-L0108.probe": "fd12128b0f3b33da",
+	"compare/adjacent.json#moodle_storage-L0108>moodle_storage-L0127.probe": "fd12128b0f3b33da",
+	"compare/adjacent.json#moodle_storage-L0127-2>moodle_storage-L0127-2.probe": "e15ecc0b2b4ed8b3",
+	"compare/adjacent.json#moodle_storage-L0127-2>moodle_storage-L0481.probe": "0d0e84ce97b0f85b",
+	"compare/adjacent.json#moodle_storage-L0127>moodle_storage-L0127-2.probe": "e15ecc0b2b4ed8b3",
+	"compare/adjacent.json#moodle_storage-L0127>moodle_storage-L0127.probe": "e15ecc0b2b4ed8b3",
+	"probe/corpus.json#moodle_storage-L0078.synthetic": "29503ffa8fc6cf1c",
+	"probe/corpus.json#moodle_storage-L0108.synthetic": "2850fe9c1145c702",
+	"probe/corpus.json#moodle_storage-L0127-2.synthetic": "14b65b5dc0ab1276",
+	"probe/corpus.json#moodle_storage-L0127.synthetic": "14b65b5dc0ab1276",
+};
 
 function walk(dir: string, base: string, acc: string[]): void {
 	for (const name of fs.readdirSync(dir).sort()) {
@@ -47,53 +62,55 @@ function stripExtra(v: Json): Json {
 	return v;
 }
 
-/** The expected probe-category bytes, plus the divergences found, for one golden file. */
-function expectedProbe(rel: string, divergences: string[]): string | undefined {
-	const same = (a: Json, b: Json) => canon(a) === canon(b);
+const same = (a: Json, b: Json) => canon(a) === canon(b);
+const digest = (v: Json) => createHash("sha256").update(canon(v)).digest("hex").slice(0, 16);
+
+/**
+ * The bytes the port must produce for a probe-category golden file, or `undefined` for other files. Without
+ * a pinned divergence these are the golden file's own bytes; with one, the file is re-serialised with just
+ * the pinned fields set to production (`canonical` says whether that re-serialisation reproduces the golden
+ * file, i.e. whether the file is byte-canonical). `found` collects every differing `file#row.field`.
+ */
+function expectedProbe(rel: string, found: Map<string, string>): { text: string; canonical: boolean } | undefined {
+	const raw = fs.readFileSync(path.join(GOLDENS, rel), "utf8");
+	let changed = false;
+	/** Records the divergence of one row field; the pinned ones are replaced by production. */
+	const field = (key: string, probe: Json | undefined, prod: Json | undefined, set: (v: Json | undefined) => void) => {
+		if (probe !== undefined && prod !== undefined && same(probe, prod)) return;
+		found.set(key, probe === undefined ? "absent" : digest(probe));
+		if (key in PROBE_DIVERGENCES) {
+			changed = true;
+			set(prod);
+		}
+	};
+	let parsed: Json;
 	if (rel === "probe/corpus.json") {
-		const probe = obj(read(rel));
+		parsed = read(rel);
+		const rows = obj(parsed);
 		const prod = obj(read("sidecar/corpus.json"));
-		for (const k of Object.keys(probe)) {
-			const p = stripExtra(prod[k] as Json);
-			if (!same(probe[k] as Json, p)) {
-				divergences.push(`${rel}#${k}`);
-				probe[k] = p;
+		for (const id of Object.keys(rows)) {
+			const row = obj(rows[id] as Json);
+			const want = obj(stripExtra(prod[id] as Json));
+			for (const f of new Set([...Object.keys(row), ...Object.keys(want)])) {
+				field(`${rel}#${id}.${f}`, row[f], want[f], (v) => (v === undefined ? delete row[f] : (row[f] = v)));
 			}
 		}
-		return canon(probe);
-	}
-	if (rel.startsWith("probe/") && rel !== "probe/functions.json") {
-		const probe = read(rel);
-		const prod = stripExtra(read(`sidecar/${rel.slice("probe/".length)}`));
-		if (same(probe, prod)) return undefined;
-		divergences.push(rel);
-		return canon(prod);
-	}
-	if (rel === "saved/ial/semantic-probe.json") {
-		const prod = stripExtra(read("saved/ial/semantic-prod.json"));
-		if (same(read(rel), prod)) return undefined;
-		divergences.push(rel);
-		return canon(prod);
-	}
-	if (rel === "compare/adjacent.json" || rel === "compare/pairs.json") {
-		const rows = read(rel) as { [k: string]: Json }[];
-		let diverged = false;
-		for (const row of rows) {
-			if (!same(row.probe as Json, row.prod as Json)) {
-				diverged = true;
-				row.probe = row.prod as Json;
-			}
+	} else if (rel === "compare/adjacent.json" || rel === "compare/pairs.json") {
+		parsed = read(rel);
+		for (const row of parsed as { [k: string]: Json }[]) {
+			const id = rel === "compare/adjacent.json" ? `${row.old as string}>${row.new as string}` : (row.name as string);
+			field(`${rel}#${id}.probe`, row.probe, row.prod, (v) => (row.probe = v as Json));
 		}
-		if (!diverged) return undefined;
-		divergences.push(rel);
-		return canon(rows);
-	}
-	return undefined;
+	} else if ((rel.startsWith("probe/") && rel !== "probe/functions.json") || rel === "saved/ial/semantic-probe.json") {
+		parsed = read(rel);
+		const prodRel = rel === "saved/ial/semantic-probe.json" ? "saved/ial/semantic-prod.json" : `sidecar/${rel.slice("probe/".length)}`;
+		field(rel, parsed, stripExtra(read(prodRel)), (v) => (parsed = v as Json));
+	} else return undefined;
+	return changed ? { text: canon(parsed), canonical: canon(JSON.parse(raw) as Json) === raw } : { text: raw, canonical: true };
 }
 
 let out: Out;
 const golden: string[] = [];
-const divergences: string[] = [];
 const layout = fs.readFileSync(path.join(GOLDENS, "LAYOUT.txt"), "utf8");
 const categories = [...new Set([...layout.matchAll(/^([a-z]+)\//gm)].map((m) => m[1] as string))].filter((c) => c !== "corpus");
 
@@ -121,7 +138,9 @@ describe("rust goldens", () => {
 					failures.push(`MISSING ${rel}`);
 					continue;
 				}
-				const expected = expectedProbe(rel, divergences) ?? fs.readFileSync(path.join(GOLDENS, rel), "utf8");
+				const probe = expectedProbe(rel, new Map());
+				if (probe !== undefined && !probe.canonical) failures.push(`NONCANONICAL ${rel}`);
+				const expected = probe?.text ?? fs.readFileSync(path.join(GOLDENS, rel), "utf8");
 				const got = new TextDecoder().decode(actual);
 				if (got !== expected || Buffer.compare(Buffer.from(expected), Buffer.from(actual)) !== 0) failures.push(`DIFFERS ${rel}${firstLine(expected, got)}`);
 			}
@@ -131,10 +150,10 @@ describe("rust goldens", () => {
 		});
 	}
 
-	it("semantic_probe divergences from production are exactly the pinned ones", () => {
-		const found: string[] = [];
+	it("semantic_probe divergences from production are exactly the pinned rows and fields", () => {
+		const found = new Map<string, string>();
 		for (const rel of golden) expectedProbe(rel, found);
-		expect(found.sort()).toEqual(PROBE_DIVERGENCES);
+		expect(Object.fromEntries([...found].sort(([a], [b]) => byteCompare(a, b)))).toEqual(PROBE_DIVERGENCES);
 	});
 });
 
