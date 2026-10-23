@@ -26,6 +26,8 @@ TS leg 62 passed + 16 pending (all import/session).
 - 2026-10-22: Phase 3 review (Sonnet, golden recheck) and Phase 4 (Opus) restarted after rate limits.
 - 2026-10-22: Phase 3 review fixed: U+E000/caret URLs, mixed-slash links (0/95 divergences vs
   rust-url), trailing `\r` in lines(), probe goldens byte- and row-pinned. Core 286/286.
+- 2026-10-22: Phase 4 committed (a9369ee); Rust freeze lifted.
+- 2026-10-23: Phase 5b (Opus) and Phase 4 review (Sonnet) restarted after rate limits.
 
 ## Decision
 
