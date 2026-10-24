@@ -18,7 +18,7 @@ One line per step; newest last. Read this first to know where the migration is.
 | 5b Live + web import | not started | needs 4 |
 | 6 Plugin imports + packaging | not started | needs 5b |
 | 7 Cutover | needs user approval | - |
-| 4 Publication + saved import | done, review pending | Phase 4 commit; 2026-10-22: core 335 + 1 skipped, ports 13+1s/10/4/4/4/2/3 plus cross 9/9, TS leg 72 + 6 pending (live/session), Rust 78/78, plugin 106/107 (links only) |
+| 4 Publication + saved import | done, reviewed | Phase 4 commit; 2026-10-22: core 335 + 1 skipped, ports 13+1s/10/4/4/4/2/3 plus cross 9/9, TS leg 72 + 6 pending (live/session), Rust 78/78, plugin 106/107 (links only) |
 
 Last gate numbers (2026-10-22): core 266/266, plugin 107/107, Rust leg 78/78,
 TS leg 62 passed + 16 pending (all import/session).
@@ -28,6 +28,8 @@ TS leg 62 passed + 16 pending (all import/session).
   rust-url), trailing `\r` in lines(), probe goldens byte- and row-pinned. Core 286/286.
 - 2026-10-22: Phase 4 committed (a9369ee); Rust freeze lifted.
 - 2026-10-23: Phase 5b (Opus) and Phase 4 review (Sonnet) restarted after rate limits.
+- 2026-10-24: Phase 4 review: no data loss, 9 scenarios + 191 corpus pages identical both ways;
+  cross-test hardening (no silent skip in CI, 9 scenarios) in progress. Phase 5b running.
 
 ## Decision
 
