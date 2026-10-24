@@ -120,10 +120,9 @@ function lineFeeder(emit: (line: string | Error) => void): { write(chunk: Buffer
 }
 
 /** Aborts `out.abort` on a `cancel` line, EOF, a read error or a line that is not UTF-8. Only started for `--json --events`. */
-export function watchStdin(out: Out): void {
+export function watchStdin(out: Pick<Out, "abort">, stdin: NodeJS.ReadableStream = process.stdin): void {
 	const stop = (): void => out.abort.abort();
 	try {
-		const stdin = process.stdin;
 		let finished = false;
 		const feeder = lineFeeder((line) => {
 			if (finished) return;
@@ -139,6 +138,8 @@ export function watchStdin(out: Out): void {
 		stdin.once("end", stop);
 		stdin.once("error", stop);
 		stdin.once("close", stop);
+		// readPayload pauses stdin after the payload line; a paused stream never emits `data`, so resume it.
+		stdin.resume();
 	} catch {
 		stop();
 	}
