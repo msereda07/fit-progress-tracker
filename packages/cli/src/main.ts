@@ -5,7 +5,12 @@
 import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import { errorCode } from "@fpt/core/src/errors";
+import { runExplicit, runSelection } from "@fpt/core/src/import/live";
+import { endpointId } from "@fpt/core/src/import/moodle";
 import { countEvent, type ImportReport, type ImportSink, importSaved } from "@fpt/core/src/import/saved";
+import { checkCourse, importCourse, listCourses, sessionCheck } from "@fpt/core/src/import/session";
+import { importLinks, run as webRun, unresolvedLinks } from "@fpt/core/src/import/web";
+import { splitWhitespace } from "@fpt/core/src/shared/text";
 import { itemJson, moodleSourceId, sectionsJson, subjectJson } from "@fpt/core/src/json";
 import { adopt } from "@fpt/core/src/storage/adopt";
 import { relativeFile, statuses } from "@fpt/core/src/storage/discovery";
@@ -39,7 +44,10 @@ import {
 	shellWords,
 } from "./args";
 import { HELP } from "./help";
-import { drain, notPorted, Out, StdinLines, watchStdin, writeErr, writeOut } from "./io";
+import { drain, Out, StdinLines, watchStdin, writeErr, writeOut } from "./io";
+import { chooseIndex, selectionDestination } from "./select";
+
+export { Out };
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -143,7 +151,7 @@ async function shell(root: string): Promise<void> {
 
 const NO_SEMESTER_FALLBACK = new Set(["list-semesters", "import-moodle", "import-web", "session-check", "check-moodle"]);
 
-async function dispatch(root: string, args: readonly string[], active: string | null, out: Out): Promise<void> {
+export async function dispatch(root: string, args: readonly string[], active: string | null, out: Out): Promise<void> {
 	const command = args[0] ?? "--help";
 	if (isHelp(args)) {
 		writeOut(`${HELP}\n`);
@@ -185,45 +193,128 @@ function listChildren(out: Out, children: readonly Table[], path: string, number
 	});
 }
 
-async function execute(root: string, command: string, options: Options, out: Out): Promise<void> {
+export async function execute(root: string, command: string, options: Options, out: Out): Promise<void> {
 	switch (command) {
 		case "import-moodle":
 			return importMoodle(root, options, out);
 		case "import-web": {
 			allowed(options, ["--url", "--destination", "--code", "--title", "--depth", "--max-file-mib"]);
-			liveLimits(options);
-			need(options, "--destination");
-			throw notPorted(command);
+			const limits = liveLimits(options);
+			const destination = need(options, "--destination");
+			const url = options.get("--url");
+			const report = await webRun(
+				url === undefined ? [] : [url],
+				destination,
+				options.get("--code") ?? null,
+				options.get("--title") ?? null,
+				limits,
+				out,
+			);
+			return reportImport(out, report, "web");
 		}
 		case "links": {
 			allowed(options, ["--semester", "--subject"]);
-			selected(root, options);
-			throw notPorted(command);
+			const path = selected(root, options);
+			const notes = unresolvedLinks(path);
+			for (const note of notes) {
+				out.line(`${note.title} (${note.path})`);
+				for (const link of note.links) {
+					const status = link.status === null ? "" : `, ${link.status}`;
+					out.line(`  [${link.kind}${status}] ${link.label} ${link.url}`);
+				}
+			}
+			out.result = {
+				manifest: absolute(path),
+				notes: notes.map((n) => ({
+					path: n.path,
+					title: n.title,
+					links: n.links.map((l) => ({ url: l.url, label: l.label, kind: l.kind, origin: l.origin, status: l.status, diagnostic: l.diagnostic })),
+				})),
+			};
+			return;
 		}
 		case "import-links": {
 			allowed(options, ["--semester", "--subject", "--urls", "--max-file-mib"]);
-			selected(root, options);
-			need(options, "--urls");
-			liveLimits(options);
-			if (out.sessionStdin) out.sessionPayload(command);
-			throw notPorted(command);
+			const path = selected(root, options);
+			const urls = splitWhitespace(need(options, "--urls"));
+			const limits = liveLimits(options);
+			let jar = null;
+			let fit = null;
+			if (out.sessionStdin) {
+				const payload = await out.sessionPayload(command);
+				const roots = [new URL("https://moodle.vut.cz/")];
+				for (const u of urls) {
+					try {
+						const parsed = new URL(u);
+						if (parsed.hostname === "moodle.vut.cz") roots.push(parsed);
+					} catch {
+						// not a URL; import_links reports it
+					}
+				}
+				jar = payload.jar(roots);
+				fit = payload.fitJar();
+			}
+			const report = await importLinks(urls, nodePath.dirname(path), jar, fit, limits, out);
+			return reportImport(out, report, "links");
 		}
 		case "session-check": {
 			allowed(options, ["--url", "--file"]);
-			liveLimits(options);
-			return out.sessionPayload(command);
+			const limits = liveLimits(options);
+			const payload = await out.sessionPayload(command);
+			out.result = await sessionCheck(payload, options.get("--url") ?? null, options.get("--file") ?? null, limits);
+			return;
 		}
 		case "moodle-courses": {
 			allowed(options, ["--semester"]);
 			const semester = options.get("--semester");
-			if (semester !== undefined) semesterDir(root, semester);
-			return out.sessionPayload(command);
+			const dir = semester === undefined ? null : semesterDir(root, semester);
+			const payload = await out.sessionPayload(command);
+			const terms = await listCourses(payload);
+			const result = [];
+			for (const term of terms) {
+				const courses = [];
+				for (const course of term.courses) {
+					let destination: string | null = null;
+					let manifest: string | null = null;
+					if (dir !== null && course.code !== null) {
+						try {
+							const found = selectionDestination(dir, course.code, course.title);
+							const toml = rustJoin(found, `${course.code}.toml`);
+							let file = false;
+							try {
+								file = fs.statSync(toml).isFile();
+							} catch {
+								file = false;
+							}
+							if (file) manifest = absolute(toml);
+							destination = absolute(found);
+						} catch (error) {
+							out.pushWarning("destination-unresolved", `${course.url}: ${message(error)}`);
+						}
+					}
+					courses.push({
+						url: course.url,
+						course_id: endpointId(course.url, "/course/view.php") ?? null,
+						title: course.title,
+						code: course.code,
+						destination,
+						manifest,
+					});
+				}
+				result.push({ title: term.title, courses });
+			}
+			out.result = { semester: semester ?? null, terms: result };
+			return;
 		}
 		case "check-moodle": {
 			allowed(options, ["--url", "--destination", "--code", "--depth"]);
-			need(options, "--url");
-			liveLimits(options);
-			return out.sessionPayload(command);
+			const url = need(options, "--url");
+			const limits = liveLimits(options);
+			const payload = await out.sessionPayload(command);
+			const check = await checkCourse(payload, url, options.get("--destination") ?? null, options.get("--code") ?? null, limits, out);
+			out.diagnostics(check.diagnostics, false);
+			out.result = check.result;
+			return;
 		}
 		case "create-subject":
 			return createSubject(root, options, out);
@@ -261,9 +352,11 @@ async function importMoodle(root: string, options: Options, out: Out): Promise<v
 			throw new Error("--session-stdin requires import-moodle --url without --browser");
 		}
 		allowed(options, ["--url", "--destination", "--depth", "--max-file-mib", "--code"]);
-		liveLimits(options);
-		need(options, "--destination");
-		return out.sessionPayload(command);
+		const limits = liveLimits(options);
+		const destination = need(options, "--destination");
+		const payload = await out.sessionPayload(command);
+		const report = await importCourse(payload, need(options, "--url"), destination, options.get("--code") ?? null, limits, out);
+		return reportImport(out, report, "live");
 	}
 	if (options.has("--live")) {
 		allowed(options, ["--live", "--semester", "--browser", "--depth", "--max-file-mib", "--code"]);
@@ -276,17 +369,36 @@ async function importMoodle(root: string, options: Options, out: Out): Promise<v
 			isDir = false;
 		}
 		if (!isDir) throw new Error("selected semester directory does not exist");
-		liveLimits(options);
-		const code = options.get("--code");
-		if (code !== undefined) checkCode(code);
-		throw notPorted(command);
+		const limits = liveLimits(options);
+		const wanted = options.get("--code");
+		if (wanted !== undefined) checkCode(wanted);
+		const report = await runSelection(options.get("--browser") ?? null, limits, out, async (terms) => {
+			terms.forEach((term, i) => writeOut(`${i + 1}. ${term.title}\n`));
+			const warn = (text: string) => writeErr(`${text}\n`);
+			const term = terms[await chooseIndex("Choose Moodle term", terms.length, prompt, warn)] as (typeof terms)[number];
+			term.courses.forEach((course, i) => writeOut(`${i + 1}. ${course.title} [${course.code ?? "?"}]\n`));
+			const course = term.courses[await chooseIndex("Choose one course", term.courses.length, prompt, warn)] as (typeof term.courses)[number];
+			let code: string;
+			if (wanted !== undefined && course.code !== null && wanted !== course.code) throw new Error("--code conflicts with selected course");
+			if (wanted !== undefined) code = wanted;
+			else if (course.code !== null) code = course.code;
+			else {
+				const input = await prompt("Course code");
+				if (input === null) throw new Error("selection cancelled");
+				checkCode(input);
+				code = input;
+			}
+			return [course.url, code, selectionDestination(dir, code, course.title)];
+		});
+		return reportImport(out, report, "live");
 	}
 	if (options.has("--html") && options.has("--url")) throw new Error("--html and --url are mutually exclusive");
 	if (options.has("--url")) {
 		allowed(options, ["--url", "--destination", "--browser", "--depth", "--max-file-mib", "--code"]);
-		liveLimits(options);
-		need(options, "--destination");
-		throw notPorted(command);
+		const limits = liveLimits(options);
+		const destination = need(options, "--destination");
+		const report = await runExplicit(need(options, "--url"), destination, options.get("--browser") ?? null, limits, options.get("--code") ?? null, out);
+		return reportImport(out, report, "live");
 	}
 	allowed(options, ["--html", "--destination", "--code"]);
 	const sink: ImportSink = { event: (event) => out.event(event), cancelled: () => out.abort.signal.aborted };

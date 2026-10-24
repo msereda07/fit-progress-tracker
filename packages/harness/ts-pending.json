@@ -1,8 +1,1 @@
-[
-	"live_output should_keep_json_url_import_to_one_envelope_line_and_empty_stderr",
-	"live_output should_print_login_notice_to_stdout_and_error_to_stderr_in_text_mode",
-	"moodle_live_cli should_validate_live_options_before_browser_start",
-	"moodle_live_cli should_keep_saved_live_only_options_rejected_and_live_browser_failure_clear",
-	"session_bridge should_classify_payload_errors_without_echoing_cookie_values",
-	"session_bridge should_read_only_the_payload_line_while_events_stdin_stays_open"
-]
+[]

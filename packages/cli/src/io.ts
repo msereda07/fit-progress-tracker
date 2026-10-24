@@ -1,5 +1,8 @@
 // Process I/O for the CLI: output sink, stdin line reader (shell prompts) and the cancel watcher.
 
+import type { Diagnostic } from "@fpt/core/src/import/model";
+import { consoleLiveSink, type LiveSink } from "@fpt/core/src/import/sink";
+import { readPayload, type SessionPayload } from "@fpt/core/src/net/session-payload";
 import { INVALID_UTF8 } from "@fpt/core/src/storage/workspace";
 import { rustTrim } from "./args";
 
@@ -22,8 +25,11 @@ export function drain(stream: NodeJS.WriteStream): Promise<void> {
 	return new Promise((resolve) => stream.write("", () => resolve()));
 }
 
-/** Command output: text lines print immediately; JSON mode collects one result object. */
-export class Out {
+/**
+ * Command output: text lines print immediately; JSON mode collects one result object. As the live-import sink
+ * (Rust `impl Sink for Out`), notices and warnings become terminal text or envelope warnings.
+ */
+export class Out implements LiveSink {
 	result: unknown = null;
 	readonly warnings: Warning[] = [];
 	/** `--json --events`: progress events go to stdout ahead of the envelope. */
@@ -54,17 +60,32 @@ export class Out {
 		if (this.events) writeOut(`${JSON.stringify(event)}\n`);
 	}
 
-	/** Moodle session payload line. The payload reader belongs to the session phase. */
-	sessionPayload(command: string): never {
-		if (!this.sessionStdin) throw new Error(`--session-stdin is required for ${command}`);
-		// When ported: read the payload line, then call `watchStdin(this)` if `events` is set,
-		// so cancel lines are only consumed after the payload.
-		throw notPorted(command);
+	notice(code: string, message: string): void {
+		if (this.json) this.pushWarning(code, message);
+		else consoleLiveSink.notice(code, message);
 	}
-}
 
-export function notPorted(command: string): Error {
-	return new Error(`${command}: not yet ported to TypeScript`);
+	warning(code: string, message: string): void {
+		if (this.json) this.pushWarning(code, message);
+		else consoleLiveSink.warning(code, message);
+	}
+
+	/** `reportImport` already records report diagnostics as warnings in JSON mode. */
+	echoDiagnostic(diagnostic: Diagnostic): void {
+		if (!this.json) consoleLiveSink.echoDiagnostic(diagnostic);
+	}
+
+	cancelled(): boolean {
+		return this.abort.signal.aborted;
+	}
+
+	/** Reads the payload line, then hands the rest of stdin to the cancel watcher. */
+	async sessionPayload(command: string): Promise<SessionPayload> {
+		if (!this.sessionStdin) throw new Error(`--session-stdin is required for ${command}`);
+		const payload = await readPayload(process.stdin);
+		if (this.events) watchStdin(this);
+		return payload;
+	}
 }
 
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });

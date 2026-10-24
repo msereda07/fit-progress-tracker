@@ -6,7 +6,7 @@
 		"fit-progress-tracker": "bin/fit-progress-tracker"
 	},
 	"scripts": {
-		"build": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/cli.mjs",
+		"build": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/cli.mjs --banner:js=\"import { createRequire as __fptCreateRequire } from 'node:module'; const require = __fptCreateRequire(import.meta.url);\"",
 		"typecheck": "tsc -p .",
 		"test": "vitest run"
 	},

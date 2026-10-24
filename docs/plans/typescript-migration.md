@@ -15,7 +15,7 @@ One line per step; newest last. Read this first to know where the migration is.
 | 2P Plugin in-process | done, smoke test passed | 515a082, 2d25b3e |
 | 3 Pure import layers | done, reviewed | 586f998 + review fix |
 | 5a Network transport | done | 6b78e83, a18a166 |
-| 5b Live + web import | not started | needs 4 |
+| 5b Live + web import | done, review pending, manual SSO pending | Phase 5b commit |
 | 6 Plugin imports + packaging | not started | needs 5b |
 | 7 Cutover | needs user approval | - |
 | 4 Publication + saved import | done, reviewed | Phase 4 commit; 2026-10-22: core 335 + 1 skipped, ports 13+1s/10/4/4/4/2/3 plus cross 9/9, TS leg 72 + 6 pending (live/session), Rust 78/78, plugin 106/107 (links only) |
@@ -30,6 +30,9 @@ TS leg 62 passed + 16 pending (all import/session).
 - 2026-10-23: Phase 5b (Opus) and Phase 4 review (Sonnet) restarted after rate limits.
 - 2026-10-24: Phase 4 review: no data loss, 9 scenarios + 191 corpus pages identical both ways;
   cross-test hardening (no silent skip in CI, 9 scenarios) in progress. Phase 5b running.
+- 2026-10-24: Phase 5b gate green, uncommitted: core 402 + 4 skipped (ports live 8, web 18, session 4,
+  cli.rs 2-4, moodle_live 1; web cross 6/6; 3 real-SSO tests opt-in), TS leg 78/78 with ts-pending.json
+  empty, Rust 78/78, plugin 107/107. Manual VUT SSO acceptance pending.
 
 ## Decision
 

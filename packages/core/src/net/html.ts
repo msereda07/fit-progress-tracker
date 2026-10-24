@@ -1,17 +1,21 @@
-import * as cheerio from "cheerio";
-import { cleanUrl, endpointId } from "./urls";
+// The transport's HTML checks, on the Phase 3 html5ever-compatible parse (`import/dom`) and the ported
+// `moodle::resource_download_url`, so the transport and the import pipeline read pages the same way.
+
+import { attr, parseDocument, select, selectFirst } from "../import/dom";
+import { resourceDownloadUrl as moodleResourceDownloadUrl } from "../import/moodle";
+import { cleanUrl } from "./urls";
 
 const REJECTED = ".loginform, form[action*='/login/'], .errorbox, body#page-login-index, body#page-error";
 const LOGIN = ".loginform, form[action*='/login/'], body#page-login-index";
 
 /** Port of `rejected_html`: a Moodle login or error page. */
 export function rejectedHtml(html: string): boolean {
-	return cheerio.load(html)(REJECTED).length > 0;
+	return selectFirst(parseDocument(html).doc, REJECTED) !== undefined;
 }
 
 /** Port of `login_html`. */
 export function loginHtml(html: string): boolean {
-	return cheerio.load(html)(LOGIN).length > 0;
+	return selectFirst(parseDocument(html).doc, LOGIN) !== undefined;
 }
 
 /** Thrown by `resourceDownloadUrl`; `reason` is the Rust `Err(String)`. */
@@ -29,45 +33,18 @@ export class ResourceViewerError extends Error {
  * bound to the requested module id and the same origin.
  */
 export function resourceDownloadUrl(html: string, source: URL): URL {
-	const $ = cheerio.load(html);
-	if ($(".loginform, form[action*='/login/'], .errorbox, #page-error").length > 0) {
-		throw new ResourceViewerError("login-or-error-page");
-	}
-	const module = endpointId(source.href, "/mod/resource/view.php");
-	if (module === null) throw new ResourceViewerError("unexpected-html");
-	const body = $("body").first();
-	let marker: string | undefined;
-	for (const cls of (body.attr("class") ?? "").split(/[ \t\n\f\r]+/)) {
-		if (cls.startsWith("cmid-") && /^[0-9]+$/.test(cls.slice(5))) {
-			marker = cls.slice(5);
-			break;
-		}
-	}
-	if (marker !== module || body.attr("id") !== "page-mod-resource-view") throw new ResourceViewerError("unexpected-html");
-	const links = new Set<string>();
-	for (const a of $("#region-main .resourceworkaround a[href]").toArray()) {
-		const cleaned = cleanUrl(source.href, $(a).attr("href") as string);
-		if (cleaned !== null) links.add(cleaned);
-	}
-	if (links.size !== 1) throw new ResourceViewerError("unexpected-html");
-	let url: URL;
 	try {
-		url = new URL([...links][0] as string);
-	} catch {
-		throw new ResourceViewerError("unexpected-html");
+		return new URL(moodleResourceDownloadUrl(html, source.href));
+	} catch (error) {
+		throw new ResourceViewerError(error instanceof Error && error.message === "login-or-error-page" ? "login-or-error-page" : "unexpected-html");
 	}
-	if (url.origin !== source.origin || (url.pathname !== "/pluginfile.php" && !url.pathname.startsWith("/pluginfile.php/"))) {
-		throw new ResourceViewerError("unexpected-html");
-	}
-	return url;
 }
 
 /** `.urlworkaround a[href]` targets of a Moodle URL-activity page, cleaned against `base`. */
 export function urlWorkaroundLinks(html: string, base: string): URL[] {
-	const $ = cheerio.load(html);
 	const found: URL[] = [];
-	for (const a of $(".urlworkaround a[href]").toArray()) {
-		const cleaned = cleanUrl(base, $(a).attr("href") as string);
+	for (const a of select(parseDocument(html).doc, ".urlworkaround a[href]")) {
+		const cleaned = cleanUrl(base, attr(a, "href") as string);
 		if (cleaned === null) continue;
 		try {
 			found.push(new URL(cleaned));
