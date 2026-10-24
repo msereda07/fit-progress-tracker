@@ -2,6 +2,7 @@
 	"name": "fit-progress-tracker",
 	"version": "0.1.0",
 	"description": "Local-first CLI that collects FIT VUT course material from Moodle and tracks study progress.",
+	"private": true,
 	"license": "MIT",
 	"type": "module",
 	"bin": {

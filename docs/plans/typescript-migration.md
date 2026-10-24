@@ -16,7 +16,7 @@ One line per step; newest last. Read this first to know where the migration is.
 | 3 Pure import layers | done, reviewed | 586f998 + review fix |
 | 5a Network transport | done | 6b78e83, a18a166 |
 | 5b Live + web import | done, reviewed, manual SSO pending | Phase 5b commit |
-| 6 Plugin imports + packaging | done, review + Obsidian smoke test pending | Phase 6 commit |
+| 6 Plugin imports + packaging | done, reviewed, Obsidian smoke test pending | Phase 6 commit |
 | 7 Cutover | needs user approval | - |
 | 4 Publication + saved import | done, reviewed | Phase 4 commit; 2026-10-22: core 335 + 1 skipped, ports 13+1s/10/4/4/4/2/3 plus cross 9/9, TS leg 72 + 6 pending (live/session), Rust 78/78, plugin 106/107 (links only) |
 
@@ -36,6 +36,8 @@ TS leg 62 passed + 16 pending (all import/session).
 - 2026-10-25: Phase 6 code done, uncommitted: plugin spawns bundled `fpt-cli.mjs` (execPath + ELECTRON_RUN_AS_NODE, then `node`; `CLI binary` optional), install.sh builds/installs it, npm bin package `fit-progress-tracker`, README updated; plugin 118/118 on TS and Rust CLI, TS leg 78/78, Rust 78/78. Manual Obsidian smoke test pending.
 - 2026-10-25: Phase 6 committed (af7206b). Reviews: 5b cancel-after-payload bug fixed (stdin
   resumed); Phase 6 launcher fallback fix in progress. Pending user: SSO checks, Obsidian smoke test.
+- 2026-10-25: Phase 6 review fixed (probe-once launcher, no re-run on crash, Node >= 22.19 check).
+  All code phases 0-6 done: TS leg 78/78, Rust 78/78, plugin 130/130. Next: user checks, then Phase 7.
 
 ## Decision
 

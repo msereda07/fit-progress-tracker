@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
     printf 'Usage: bash obsidian-plugin/install.sh /path/to/vault\n\n'
     printf 'Build and install FIT Tracker into an existing Obsidian vault.\n'
-    printf 'Builds the plugin and the bundled CLI (fpt-cli.mjs). Requires Node.js 22+ and pnpm.\n'
+    printf 'Builds the plugin and the bundled CLI (fpt-cli.mjs). Requires Node.js 22.19+ and pnpm.\n'
     printf 'Existing plugin settings are preserved.\n'
 }
 

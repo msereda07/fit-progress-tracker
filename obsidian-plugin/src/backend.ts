@@ -4,13 +4,14 @@
 // through packages/core's Engine and return the shapes the CLI's `--json` printed. Imports and Moodle session
 // commands (import-*, links, import-links, session-check, moodle-courses, check-moodle) still spawn a CLI: a
 // crash or hang stays out of Obsidian, and cancellation stays kill-based. The CLI is the bundled TS `script`, run
-// with Electron's own Node (`process.execPath` + ELECTRON_RUN_AS_NODE=1), then `node` on PATH; an explicit `binary`
-// (for example the Rust CLI) overrides both.
+// with Electron's own Node (`process.execPath` + ELECTRON_RUN_AS_NODE=1), else `node` on PATH; an explicit `binary`
+// (for example the Rust CLI) overrides both. The runtime is chosen once per plugin load by running the script with
+// `--probe`; a real command is never retried on another runtime, whatever its outcome.
 //
 // Must not import "obsidian": it is unit-tested directly in Node.
 
 import { execFile, spawn } from "child_process";
-import type { ChildProcessWithoutNullStreams } from "child_process";
+import type { ChildProcessWithoutNullStreams, ExecFileException } from "child_process";
 import { dirname, resolve } from "path";
 import type {
 	AddResult,
@@ -69,7 +70,7 @@ export interface BackendOptions {
 	script?: string;
 	/** Runtime for `script`, tried first with ELECTRON_RUN_AS_NODE=1 (default `process.execPath`). */
 	execPath?: string;
-	/** Runtime tried when `execPath` cannot run the script (default `node` on PATH). */
+	/** Runtime used when the probe fails on `execPath` (default `node` on PATH). */
 	nodeCommand?: string;
 	root: string;
 	timeoutMs?: number;
@@ -112,11 +113,63 @@ const EVENT_NAMES: readonly string[] = ["phase", "count", "file"];
 /** Backends are created per call by the plugin, so the default queue must outlive them. */
 const SHARED_QUEUE = new WriterQueue();
 
-/** One way to start the CLI. The bundled script has several, tried in order until one produces output. */
+/** What `--probe` of the bundled CLI prints; keep in sync with packages/cli/src/cli.ts. */
+export const PROBE_OUTPUT = "fit-tracker-cli-probe-ok";
+const PROBE_TIMEOUT_MS = 10_000;
+/** Errnos meaning "this program cannot be started"; any other failure of a started process is not a launcher problem. */
+const SPAWN_ERRNOS: ReadonlySet<string> = new Set(["ENOENT", "EACCES", "ENOEXEC"]);
+
+function isSpawnErrno(error: unknown): boolean {
+	const code = (error as NodeJS.ErrnoException | null | undefined)?.code;
+	return typeof code === "string" && SPAWN_ERRNOS.has(code);
+}
+
+/** A runtime that can run the bundled script. */
+interface Runtime {
+	command: string;
+	env?: NodeJS.ProcessEnv;
+	/** For error messages. */
+	name: string;
+}
+
+/** The outcome of probing: the runtime to use, or null with one failure per runtime that was tried. */
+interface Choice {
+	runtime: Runtime | null;
+	failures: string[];
+}
+
+/** One way to start the CLI. */
 interface Launcher {
 	command: string;
 	args: string[];
 	env?: NodeJS.ProcessEnv;
+	name: string;
+}
+
+/** Probe results by script and runtimes, kept for the life of the module (that is, of the plugin load). */
+const chosen = new Map<string, Promise<Choice>>();
+
+/** Forget every probe result (tests; a plugin reload starts fresh anyway). */
+export function resetRuntimeChoice(): void {
+	chosen.clear();
+}
+
+/** Run `script --probe`; null if the runtime printed the probe reply, else why it cannot be used. */
+function probeRuntime(runtime: Runtime, script: string): Promise<string | null> {
+	return new Promise((done) => {
+		const child = execFile(
+			runtime.command,
+			[script, "--probe"],
+			{ timeout: PROBE_TIMEOUT_MS, maxBuffer: 64 * 1024, windowsHide: true, encoding: "utf8", env: runtime.env },
+			(error, stdout, stderr) => {
+				if (error) done((error as NodeJS.ErrnoException).code === "ENOENT" ? "not found" : (stderr.trim() || error.message));
+				else if (stdout.trim() !== PROBE_OUTPUT) done(stderr.trim() || "exited without the probe reply");
+				else done(null);
+			},
+		);
+		// The probe must not wait for, or consume, anything on stdin.
+		child.stdin?.end();
+	});
 }
 
 export class Backend {
@@ -161,23 +214,55 @@ export class Backend {
 		}
 	}
 
-	/** The ways to start the CLI, in the order they are tried. Empty when neither a binary nor a script is configured. */
-	private launchers(): Launcher[] {
-		if (this.binary !== "") return [{ command: this.binary, args: [...this.prefixArgs] }];
-		if (this.script === "") return [];
-		const args = [this.script, ...this.prefixArgs];
-		const launchers: Launcher[] = [
-			{ command: this.execPath, args, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
-		];
-		if (this.nodeCommand !== this.execPath) launchers.push({ command: this.nodeCommand, args });
-		return launchers;
+	private runtimeKey(): string {
+		return [this.script, this.execPath, this.nodeCommand].join("\0");
 	}
 
-	private launcherName(launcher: Launcher): string {
-		return this.binary !== "" ? launcher.command : launcher.env ? `${launcher.command} (ELECTRON_RUN_AS_NODE)` : launcher.command;
+	/** Pick the runtime for the bundled script once (cached): Electron's Node first, then `node`, by probing each. */
+	private chooseRuntime(): Promise<Choice> {
+		if (this.script === "") return Promise.resolve({ runtime: null, failures: [] });
+		const key = this.runtimeKey();
+		let pending = chosen.get(key);
+		if (pending === undefined) {
+			const candidates: Runtime[] = [
+				{ command: this.execPath, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, name: `${this.execPath} (ELECTRON_RUN_AS_NODE)` },
+			];
+			if (this.nodeCommand !== this.execPath) candidates.push({ command: this.nodeCommand, name: this.nodeCommand });
+			const attempt = (async (): Promise<Choice> => {
+				const failures: string[] = [];
+				for (const runtime of candidates) {
+					const failure = await probeRuntime(runtime, this.script);
+					if (failure === null) return { runtime, failures };
+					failures.push(`${runtime.name}: ${failure}`);
+				}
+				return { runtime: null, failures };
+			})();
+			pending = attempt;
+			chosen.set(key, attempt);
+			// A failed probe is not remembered: the user may install Node and retry without reloading the plugin.
+			void attempt.then((choice) => {
+				if (choice.runtime === null && chosen.get(key) === attempt) chosen.delete(key);
+			});
+		}
+		return pending;
 	}
 
-	/** Error for a CLI that could not be started: `failures` has one entry per launcher that was tried. */
+	/** The way to start the CLI, or the spawn error to report when there is none. */
+	private async launcher(command: string): Promise<Launcher> {
+		if (this.binary !== "") return { command: this.binary, args: [...this.prefixArgs], name: this.binary };
+		const { runtime, failures } = await this.chooseRuntime();
+		if (runtime === null) throw this.spawnError(command, failures);
+		return { command: runtime.command, args: [this.script, ...this.prefixArgs], env: runtime.env, name: runtime.name };
+	}
+
+	/** A start failure of a chosen runtime: report it and probe again next time. */
+	private startFailed(command: string, launcher: Launcher, error: { code?: string | number | null; message: string }): BackendError {
+		if (this.binary === "") chosen.delete(this.runtimeKey());
+		const reason = error.code === "ENOENT" ? "not found" : error.message;
+		return this.spawnError(command, [this.binary === "" ? `${launcher.name}: ${reason}` : reason]);
+	}
+
+	/** Error for a CLI that could not be started: `failures` has one entry per runtime that was tried. */
 	private spawnError(command: string, failures: string[]): BackendError {
 		if (this.binary !== "") {
 			return new BackendError("spawn", `cannot run ${this.binary}: ${failures[0] ?? "not found"}`, command);
@@ -185,42 +270,35 @@ export class Backend {
 		const tried = failures.length > 0 ? failures.join("; ") : "no CLI script is configured";
 		return new BackendError(
 			"spawn",
-			`cannot run the bundled CLI (${tried}). Install Node.js 22 or newer, or set Settings > FIT Tracker > CLI binary.`,
+			`cannot run the bundled CLI (${tried}). Install Node.js 22.19 or newer, or set Settings > FIT Tracker > CLI binary.`,
 			command,
 		);
 	}
 
 	private async once<T>(command: string, args: string[]): Promise<RunResult<T>> {
 		const argv = ["--root", this.root, "--json", command, ...args];
-		const launchers = this.launchers();
-		const failures: string[] = [];
-		for (const launcher of launchers) {
-			const outcome = await new Promise<{ stdout: string; stderr: string; failure: string | null; spawnFailed: boolean; timedOut: boolean }>((done) => {
-				execFile(
-					launcher.command,
-					[...launcher.args, ...argv],
-					{ timeout: this.timeoutMs, maxBuffer: MAX_BUFFER, windowsHide: true, encoding: "utf8", env: launcher.env },
-					(error, stdout, stderr) => {
-						const code = error ? (error as NodeJS.ErrnoException).code : undefined;
-						const timedOut = error !== null && error.killed === true;
-						// The runtime did not start (spawn error), or started and printed nothing (an Electron without
-						// the runAsNode fuse ignores the script): the next launcher may still work.
-						const spawnFailed = typeof code === "string";
-						const silent = !timedOut && stdout.trim() === "";
-						const failure = spawnFailed
-							? (code === "ENOENT" ? "not found" : (error?.message ?? String(code)))
-							: silent ? (stderr.trim() || "exited without output") : null;
-						done({ stdout, stderr, failure, spawnFailed, timedOut });
-					},
-				);
-			});
-			if (outcome.timedOut) throw new BackendError("timeout", `${command} timed out after ${this.timeoutMs} ms`, command);
-			if (outcome.failure === null) return parseEnvelope<T>(command, outcome.stdout, outcome.stderr);
-			// An explicit binary keeps its plain behaviour: silent output is a protocol error, not a spawn error.
-			if (this.binary !== "" && !outcome.spawnFailed) return parseEnvelope<T>(command, outcome.stdout, outcome.stderr);
-			failures.push(this.binary === "" ? `${this.launcherName(launcher)}: ${outcome.failure}` : outcome.failure);
+		const launcher = await this.launcher(command);
+		const outcome = await new Promise<{ error: ExecFileException | null; stdout: string; stderr: string }>((done) => {
+			execFile(
+				launcher.command,
+				[...launcher.args, ...argv],
+				{ timeout: this.timeoutMs, maxBuffer: MAX_BUFFER, windowsHide: true, encoding: "utf8", env: launcher.env },
+				(error, stdout, stderr) => done({ error, stdout, stderr }),
+			);
+		});
+		const { error, stdout, stderr } = outcome;
+		if (error !== null) {
+			if (isSpawnErrno(error)) throw this.startFailed(command, launcher, error);
+			if (error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+				throw new BackendError("protocol", `${command} printed more than ${MAX_BUFFER} bytes`, command);
+			}
+			if (error.killed === true) throw new BackendError("timeout", `${command} timed out after ${this.timeoutMs} ms`, command);
+			if (typeof error.code === "string" && stdout.trim() === "") {
+				throw new BackendError("protocol", `${command} failed: ${stderr.trim() || error.message}`, command);
+			}
 		}
-		throw this.spawnError(command, failures);
+		// Whatever the exit status, a CLI that started has its say; no output at all is a protocol error carrying stderr.
+		return parseEnvelope<T>(command, stdout, stderr);
 	}
 
 	/**
@@ -238,26 +316,21 @@ export class Backend {
 			...(options.session ? ["--session-stdin"] : []), command, ...args];
 		const timeoutMs = options.timeoutMs ?? EVENTS_TIMEOUT_MS;
 		const graceMs = options.cancelGraceMs ?? CANCEL_GRACE_MS;
-		const launchers = this.launchers();
-		if (launchers.length === 0) {
-			return { done: Promise.reject(this.spawnError(command, [])), cancel: () => {} };
-		}
 
-		let child!: ChildProcessWithoutNullStreams;
+		// Undefined until the runtime has been chosen (the first call probes it).
+		let child: ChildProcessWithoutNullStreams | undefined;
 		let settled = false;
 		let cancelRequested = false;
 		let forced: BackendErrorCode | null = null;
 		let cancelTimer: NodeJS.Timeout | undefined;
 
 		const done = new Promise<RunResult<T>>((resolve, reject) => {
-			let index = 0;
-			const failures: string[] = [];
 			let envelopeLine: string | null = null;
 			let badLine: string | null = null;
 
 			const deadline = setTimeout(() => {
 				forced = "timeout";
-				child.kill("SIGKILL");
+				child?.kill("SIGKILL");
 			}, timeoutMs);
 
 			const finish = (action: () => void): void => {
@@ -296,10 +369,24 @@ export class Backend {
 				// Unknown event names are ignored so newer CLIs stay compatible.
 			};
 
-			// Start launchers[index]. A launcher that cannot be spawned, or exits without writing anything to
-			// stdout, hands over to the next one; the last one reports what happened.
-			const launch = (): void => {
-				const launcher = launchers[index];
+			// Start the CLI on the chosen runtime. Once it has started it is never run again on another one: a crash
+			// before the first line is a protocol error carrying stderr, not a missing runtime.
+			const launch = async (): Promise<void> => {
+				let launcher: Launcher;
+				try {
+					launcher = await this.launcher(command);
+				} catch (error) {
+					finish(() => reject(error));
+					return;
+				}
+				if (forced === "timeout") {
+					finish(() => reject(new BackendError("timeout", `${command} timed out after ${timeoutMs} ms`, command)));
+					return;
+				}
+				if (cancelRequested) {
+					finish(() => reject(new BackendError("cancelled", `${command} cancelled`, command)));
+					return;
+				}
 				const current = spawn(launcher.command, [...launcher.args, ...argv], {
 					stdio: ["pipe", "pipe", "pipe"],
 					windowsHide: true,
@@ -310,25 +397,12 @@ export class Backend {
 				current.stdin.on("error", () => {});
 				let buffer = "";
 				let stderr = "";
-				let sawStdout = false;
 				let over = false;
 
 				const end = (spawnError: NodeJS.ErrnoException | null): void => {
 					if (over) return;
 					over = true;
 					if (spawnError === null) handleLine(buffer);
-					const silent = spawnError !== null || (!sawStdout && envelopeLine === null);
-					const reason = spawnError !== null
-						? (spawnError.code === "ENOENT" ? "not found" : spawnError.message)
-						: stderr.trim() || "exited without output";
-					if (silent && !cancelRequested && forced === null && !settled) {
-						failures.push(this.binary === "" ? `${this.launcherName(launcher)}: ${reason}` : reason);
-						if (index + 1 < launchers.length) {
-							index += 1;
-							launch();
-							return;
-						}
-					}
 					finish(() => {
 						if (envelopeLine !== null) {
 							try {
@@ -340,8 +414,10 @@ export class Backend {
 							reject(new BackendError("timeout", `${command} timed out after ${timeoutMs} ms`, command));
 						} else if (cancelRequested) {
 							reject(new BackendError("cancelled", `${command} cancelled`, command));
-						} else if (spawnError !== null || (this.binary === "" && silent)) {
-							reject(this.spawnError(command, failures));
+						} else if (spawnError !== null && isSpawnErrno(spawnError)) {
+							reject(this.startFailed(command, launcher, spawnError));
+						} else if (spawnError !== null) {
+							reject(new BackendError("protocol", `${command} failed: ${spawnError.message}`, command));
 						} else {
 							const detail = stderr.trim() || badLine || "no output";
 							reject(new BackendError("protocol", `${command} ended without a result: ${detail}`, command));
@@ -351,7 +427,6 @@ export class Backend {
 
 				current.stdout.setEncoding("utf8");
 				current.stdout.on("data", (chunk: string) => {
-					sawStdout = true;
 					buffer += chunk;
 					let newline = buffer.indexOf("\n");
 					while (newline >= 0) {
@@ -368,16 +443,16 @@ export class Backend {
 				current.on("close", () => end(null));
 				if (options.session) current.stdin.write(`${JSON.stringify(options.session)}\n`);
 			};
-			launch();
+			void launch();
 		});
 
 		const cancel = (): void => {
 			if (settled || cancelRequested) return;
 			cancelRequested = true;
-			child.stdin.end("cancel\n");
+			child?.stdin.end("cancel\n");
 			cancelTimer = setTimeout(() => {
 				forced = "cancelled";
-				child.kill("SIGKILL");
+				child?.kill("SIGKILL");
 			}, graceMs);
 		};
 
