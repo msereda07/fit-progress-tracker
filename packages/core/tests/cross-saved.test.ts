@@ -5,13 +5,29 @@
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, type TestContext } from "vitest";
 import { collection, fixture, FixtureDir, REPO, snapshot } from "../../harness/src/index";
 
 const RUST = path.join(REPO, "target/debug/fit-progress-tracker");
 const TS = path.join(REPO, "packages/cli/bin/fit-progress-tracker");
 const haveRust = fs.existsSync(RUST);
-if (!haveRust) console.warn(`cross-saved: skipped, Rust binary missing at ${RUST} (run cargo build)`);
+const CI = process.env.CI !== undefined && !["", "0", "false"].includes(process.env.CI);
+const MISSING = `Rust binary missing at ${RUST} (run cargo build)`;
+
+/** Without the Rust binary: a failing test under CI (nothing would be compared), a visibly skipped one locally. */
+function suite(name: string, body: () => void): void {
+	if (haveRust) {
+		describe(name, body);
+		return;
+	}
+	console.warn(`${name}: ${MISSING}`);
+	describe(name, () => {
+		it(`needs the Rust binary: ${MISSING}`, (ctx: TestContext) => {
+			if (CI) throw new Error(`${name}: ${MISSING}; CI must compare against Rust, not skip`);
+			ctx.skip();
+		});
+	});
+}
 
 function cli(bin: string, args: readonly string[]): any {
 	const r = spawnSync(bin, ["--json", ...args], { encoding: "utf8", input: "" });
@@ -94,7 +110,7 @@ function crossCheck(first: string, second: string, c: Case): { subject: string; 
 	return { subject: work.path, reimported };
 }
 
-describe.skipIf(!haveRust)("cross_saved", () => {
+suite("cross_saved", () => {
 	for (const c of CASES) {
 		it(`forward_rust_import_then_ts_reimport_${c.name}`, () => {
 			crossCheck(RUST, TS, c);
