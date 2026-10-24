@@ -2,12 +2,15 @@
 //
 // Study commands (list-*, create-subject, add*, register, rate, done, adopt, project-notes) run in-process
 // through packages/core's Engine and return the shapes the CLI's `--json` printed. Imports and Moodle session
-// commands (import-*, links, import-links, session-check, moodle-courses, check-moodle) still spawn the
-// configured CLI binary: a crash or hang stays out of Obsidian, and cancellation stays kill-based.
+// commands (import-*, links, import-links, session-check, moodle-courses, check-moodle) still spawn a CLI: a
+// crash or hang stays out of Obsidian, and cancellation stays kill-based. The CLI is the bundled TS `script`, run
+// with Electron's own Node (`process.execPath` + ELECTRON_RUN_AS_NODE=1), then `node` on PATH; an explicit `binary`
+// (for example the Rust CLI) overrides both.
 //
 // Must not import "obsidian": it is unit-tested directly in Node.
 
 import { execFile, spawn } from "child_process";
+import type { ChildProcessWithoutNullStreams } from "child_process";
 import { dirname, resolve } from "path";
 import type {
 	AddResult,
@@ -58,7 +61,16 @@ export class BackendError extends Error {
 }
 
 export interface BackendOptions {
-	binary: string;
+	/** Explicit CLI executable (for example the Rust CLI). When empty, the bundled `script` is run instead. */
+	binary?: string;
+	/** Arguments placed before `--root ...`, after the executable (and after `script` when that is used). */
+	prefixArgs?: string[];
+	/** Absolute path of the bundled TS CLI (`fpt-cli.mjs`); used when `binary` is empty. */
+	script?: string;
+	/** Runtime for `script`, tried first with ELECTRON_RUN_AS_NODE=1 (default `process.execPath`). */
+	execPath?: string;
+	/** Runtime tried when `execPath` cannot run the script (default `node` on PATH). */
+	nodeCommand?: string;
 	root: string;
 	timeoutMs?: number;
 	onStudyChanged?: (semester: string, subject: string) => Promise<void>;
@@ -100,16 +112,31 @@ const EVENT_NAMES: readonly string[] = ["phase", "count", "file"];
 /** Backends are created per call by the plugin, so the default queue must outlive them. */
 const SHARED_QUEUE = new WriterQueue();
 
+/** One way to start the CLI. The bundled script has several, tried in order until one produces output. */
+interface Launcher {
+	command: string;
+	args: string[];
+	env?: NodeJS.ProcessEnv;
+}
+
 export class Backend {
 	readonly binary: string;
+	readonly prefixArgs: readonly string[];
 	readonly root: string;
 	readonly timeoutMs: number;
 	private readonly engine: Engine;
 	private readonly queue: WriterQueue;
 	private readonly onStudyChanged: BackendOptions["onStudyChanged"];
+	private readonly script: string;
+	private readonly execPath: string;
+	private readonly nodeCommand: string;
 
 	constructor(options: BackendOptions) {
-		this.binary = options.binary;
+		this.binary = options.binary?.trim() ?? "";
+		this.prefixArgs = options.prefixArgs ?? [];
+		this.script = options.script ?? "";
+		this.execPath = options.execPath ?? process.execPath;
+		this.nodeCommand = options.nodeCommand ?? "node";
 		this.root = options.root;
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 		this.queue = options.queue ?? SHARED_QUEUE;
@@ -134,30 +161,66 @@ export class Backend {
 		}
 	}
 
-	private once<T>(command: string, args: string[]): Promise<RunResult<T>> {
+	/** The ways to start the CLI, in the order they are tried. Empty when neither a binary nor a script is configured. */
+	private launchers(): Launcher[] {
+		if (this.binary !== "") return [{ command: this.binary, args: [...this.prefixArgs] }];
+		if (this.script === "") return [];
+		const args = [this.script, ...this.prefixArgs];
+		const launchers: Launcher[] = [
+			{ command: this.execPath, args, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
+		];
+		if (this.nodeCommand !== this.execPath) launchers.push({ command: this.nodeCommand, args });
+		return launchers;
+	}
+
+	private launcherName(launcher: Launcher): string {
+		return this.binary !== "" ? launcher.command : launcher.env ? `${launcher.command} (ELECTRON_RUN_AS_NODE)` : launcher.command;
+	}
+
+	/** Error for a CLI that could not be started: `failures` has one entry per launcher that was tried. */
+	private spawnError(command: string, failures: string[]): BackendError {
+		if (this.binary !== "") {
+			return new BackendError("spawn", `cannot run ${this.binary}: ${failures[0] ?? "not found"}`, command);
+		}
+		const tried = failures.length > 0 ? failures.join("; ") : "no CLI script is configured";
+		return new BackendError(
+			"spawn",
+			`cannot run the bundled CLI (${tried}). Install Node.js 22 or newer, or set Settings > FIT Tracker > CLI binary.`,
+			command,
+		);
+	}
+
+	private async once<T>(command: string, args: string[]): Promise<RunResult<T>> {
 		const argv = ["--root", this.root, "--json", command, ...args];
-		return new Promise((resolve, reject) => {
-			execFile(
-				this.binary,
-				argv,
-				{ timeout: this.timeoutMs, maxBuffer: MAX_BUFFER, windowsHide: true, encoding: "utf8" },
-				(error, stdout, stderr) => {
-					if (error && (error as NodeJS.ErrnoException).code === "ENOENT") {
-						reject(new BackendError("spawn", `cannot run ${this.binary}: not found`, command));
-						return;
-					}
-					if (error && error.killed) {
-						reject(new BackendError("timeout", `${command} timed out after ${this.timeoutMs} ms`, command));
-						return;
-					}
-					try {
-						resolve(parseEnvelope<T>(command, stdout, stderr));
-					} catch (parseError) {
-						reject(parseError);
-					}
-				},
-			);
-		});
+		const launchers = this.launchers();
+		const failures: string[] = [];
+		for (const launcher of launchers) {
+			const outcome = await new Promise<{ stdout: string; stderr: string; failure: string | null; spawnFailed: boolean; timedOut: boolean }>((done) => {
+				execFile(
+					launcher.command,
+					[...launcher.args, ...argv],
+					{ timeout: this.timeoutMs, maxBuffer: MAX_BUFFER, windowsHide: true, encoding: "utf8", env: launcher.env },
+					(error, stdout, stderr) => {
+						const code = error ? (error as NodeJS.ErrnoException).code : undefined;
+						const timedOut = error !== null && error.killed === true;
+						// The runtime did not start (spawn error), or started and printed nothing (an Electron without
+						// the runAsNode fuse ignores the script): the next launcher may still work.
+						const spawnFailed = typeof code === "string";
+						const silent = !timedOut && stdout.trim() === "";
+						const failure = spawnFailed
+							? (code === "ENOENT" ? "not found" : (error?.message ?? String(code)))
+							: silent ? (stderr.trim() || "exited without output") : null;
+						done({ stdout, stderr, failure, spawnFailed, timedOut });
+					},
+				);
+			});
+			if (outcome.timedOut) throw new BackendError("timeout", `${command} timed out after ${this.timeoutMs} ms`, command);
+			if (outcome.failure === null) return parseEnvelope<T>(command, outcome.stdout, outcome.stderr);
+			// An explicit binary keeps its plain behaviour: silent output is a protocol error, not a spawn error.
+			if (this.binary !== "" && !outcome.spawnFailed) return parseEnvelope<T>(command, outcome.stdout, outcome.stderr);
+			failures.push(this.binary === "" ? `${this.launcherName(launcher)}: ${outcome.failure}` : outcome.failure);
+		}
+		throw this.spawnError(command, failures);
 	}
 
 	/**
@@ -175,18 +238,20 @@ export class Backend {
 			...(options.session ? ["--session-stdin"] : []), command, ...args];
 		const timeoutMs = options.timeoutMs ?? EVENTS_TIMEOUT_MS;
 		const graceMs = options.cancelGraceMs ?? CANCEL_GRACE_MS;
-		const child = spawn(this.binary, argv, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
-		// A dead child makes writes to stdin fail with EPIPE; the close/error handlers report the real outcome.
-		child.stdin.on("error", () => {});
+		const launchers = this.launchers();
+		if (launchers.length === 0) {
+			return { done: Promise.reject(this.spawnError(command, [])), cancel: () => {} };
+		}
 
+		let child!: ChildProcessWithoutNullStreams;
 		let settled = false;
 		let cancelRequested = false;
 		let forced: BackendErrorCode | null = null;
 		let cancelTimer: NodeJS.Timeout | undefined;
 
 		const done = new Promise<RunResult<T>>((resolve, reject) => {
-			let buffer = "";
-			let stderr = "";
+			let index = 0;
+			const failures: string[] = [];
 			let envelopeLine: string | null = null;
 			let badLine: string | null = null;
 
@@ -231,50 +296,79 @@ export class Backend {
 				// Unknown event names are ignored so newer CLIs stay compatible.
 			};
 
-			child.stdout.setEncoding("utf8");
-			child.stdout.on("data", (chunk: string) => {
-				buffer += chunk;
-				let newline = buffer.indexOf("\n");
-				while (newline >= 0) {
-					handleLine(buffer.slice(0, newline));
-					buffer = buffer.slice(newline + 1);
-					newline = buffer.indexOf("\n");
-				}
-			});
-			child.stderr.setEncoding("utf8");
-			child.stderr.on("data", (chunk: string) => {
-				stderr = (stderr + chunk).slice(-4000);
-			});
+			// Start launchers[index]. A launcher that cannot be spawned, or exits without writing anything to
+			// stdout, hands over to the next one; the last one reports what happened.
+			const launch = (): void => {
+				const launcher = launchers[index];
+				const current = spawn(launcher.command, [...launcher.args, ...argv], {
+					stdio: ["pipe", "pipe", "pipe"],
+					windowsHide: true,
+					env: launcher.env,
+				});
+				child = current;
+				// A dead child makes writes to stdin fail with EPIPE; the close/error handlers report the real outcome.
+				current.stdin.on("error", () => {});
+				let buffer = "";
+				let stderr = "";
+				let sawStdout = false;
+				let over = false;
 
-			child.on("error", (error: NodeJS.ErrnoException) => {
-				finish(() =>
-					reject(
-						error.code === "ENOENT"
-							? new BackendError("spawn", `cannot run ${this.binary}: not found`, command)
-							: new BackendError("spawn", `cannot run ${this.binary}: ${error.message}`, command),
-					),
-				);
-			});
-
-			child.on("close", () => {
-				handleLine(buffer);
-				finish(() => {
-					if (envelopeLine !== null) {
-						try {
-							resolve(parseEnvelopeLine<T>(command, envelopeLine));
-						} catch (error) {
-							reject(error);
+				const end = (spawnError: NodeJS.ErrnoException | null): void => {
+					if (over) return;
+					over = true;
+					if (spawnError === null) handleLine(buffer);
+					const silent = spawnError !== null || (!sawStdout && envelopeLine === null);
+					const reason = spawnError !== null
+						? (spawnError.code === "ENOENT" ? "not found" : spawnError.message)
+						: stderr.trim() || "exited without output";
+					if (silent && !cancelRequested && forced === null && !settled) {
+						failures.push(this.binary === "" ? `${this.launcherName(launcher)}: ${reason}` : reason);
+						if (index + 1 < launchers.length) {
+							index += 1;
+							launch();
+							return;
 						}
-					} else if (forced === "timeout") {
-						reject(new BackendError("timeout", `${command} timed out after ${timeoutMs} ms`, command));
-					} else if (cancelRequested) {
-						reject(new BackendError("cancelled", `${command} cancelled`, command));
-					} else {
-						const detail = stderr.trim() || badLine || "no output";
-						reject(new BackendError("protocol", `${command} ended without a result: ${detail}`, command));
+					}
+					finish(() => {
+						if (envelopeLine !== null) {
+							try {
+								resolve(parseEnvelopeLine<T>(command, envelopeLine));
+							} catch (error) {
+								reject(error);
+							}
+						} else if (forced === "timeout") {
+							reject(new BackendError("timeout", `${command} timed out after ${timeoutMs} ms`, command));
+						} else if (cancelRequested) {
+							reject(new BackendError("cancelled", `${command} cancelled`, command));
+						} else if (spawnError !== null || (this.binary === "" && silent)) {
+							reject(this.spawnError(command, failures));
+						} else {
+							const detail = stderr.trim() || badLine || "no output";
+							reject(new BackendError("protocol", `${command} ended without a result: ${detail}`, command));
+						}
+					});
+				};
+
+				current.stdout.setEncoding("utf8");
+				current.stdout.on("data", (chunk: string) => {
+					sawStdout = true;
+					buffer += chunk;
+					let newline = buffer.indexOf("\n");
+					while (newline >= 0) {
+						handleLine(buffer.slice(0, newline));
+						buffer = buffer.slice(newline + 1);
+						newline = buffer.indexOf("\n");
 					}
 				});
-			});
+				current.stderr.setEncoding("utf8");
+				current.stderr.on("data", (chunk: string) => {
+					stderr = (stderr + chunk).slice(-4000);
+				});
+				current.on("error", (error: NodeJS.ErrnoException) => end(error));
+				current.on("close", () => end(null));
+				if (options.session) current.stdin.write(`${JSON.stringify(options.session)}\n`);
+			};
+			launch();
 		});
 
 		const cancel = (): void => {
@@ -287,7 +381,6 @@ export class Backend {
 			}, graceMs);
 		};
 
-		if (options.session) child.stdin.write(`${JSON.stringify(options.session)}\n`);
 		return { done, cancel };
 	}
 

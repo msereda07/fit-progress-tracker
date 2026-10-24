@@ -3,14 +3,14 @@
 // the CLI's own list-items must read back exactly what core wrote.
 import { mkdtemp, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
-import { join, resolve } from "path";
+import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { toJson } from "../../packages/core/src/engine";
 import { Backend } from "../src/backend";
 import type { ImportEvent, ListItemsResult } from "../src/contract";
-import { saveCollection, SEMESTER } from "./support";
+import { FPT_BIN, saveCollection, SEMESTER } from "./support";
 
-const BIN = process.env.FPT_BIN ?? resolve("../target/debug/fit-progress-tracker");
+const BIN = FPT_BIN;
 
 describe("Rust import, core study edits, Rust re-import", () => {
 	let root: string;

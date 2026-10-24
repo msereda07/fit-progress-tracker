@@ -1,11 +1,11 @@
 import { mkdtemp, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
-import { join, resolve } from "path";
+import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Backend, BackendError } from "../src/backend";
-import { put, saveCollection } from "./support";
+import { FPT_BIN, put, saveCollection } from "./support";
 
-const BIN = process.env.FPT_BIN ?? resolve("../target/debug/fit-progress-tracker");
+const BIN = FPT_BIN;
 const SEMESTER = "2026-2027/winter";
 
 describe("links against the real CLI", () => {

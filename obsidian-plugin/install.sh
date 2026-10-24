@@ -4,7 +4,8 @@ set -euo pipefail
 usage() {
     printf 'Usage: bash obsidian-plugin/install.sh /path/to/vault\n\n'
     printf 'Build and install FIT Tracker into an existing Obsidian vault.\n'
-    printf 'Requires Node.js and pnpm. Existing plugin settings are preserved.\n'
+    printf 'Builds the plugin and the bundled CLI (fpt-cli.mjs). Requires Node.js 22+ and pnpm.\n'
+    printf 'Existing plugin settings are preserved.\n'
 }
 
 if [[ $# -eq 1 && ( "$1" == "--help" || "$1" == "-h" ) ]]; then
@@ -31,7 +32,15 @@ done
 
 vault=$(cd -- "$1" && pwd -P)
 plugin_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+repo_dir=$(cd -- "$plugin_dir/.." && pwd -P)
 destination="$vault/.obsidian/plugins/fit-tracker"
+
+# The bundled CLI comes from the workspace at the repository root.
+(
+    cd -- "$repo_dir"
+    pnpm install --frozen-lockfile
+    pnpm --filter fit-progress-tracker build
+)
 
 (
     cd -- "$plugin_dir"
@@ -40,8 +49,9 @@ destination="$vault/.obsidian/plugins/fit-tracker"
 )
 
 mkdir -p -- "$destination"
-cp -- "$plugin_dir/main.js" "$plugin_dir/manifest.json" "$plugin_dir/styles.css" "$destination/"
+cp -- "$plugin_dir/main.js" "$plugin_dir/fpt-cli.mjs" "$plugin_dir/manifest.json" "$plugin_dir/styles.css" "$destination/"
 
 printf '\nInstalled FIT Tracker to %s\n' "$destination"
 printf 'Restart Obsidian, then enable FIT Tracker in Settings > Community plugins.\n'
-printf 'Set Settings > FIT Tracker > CLI binary to the path of fit-progress-tracker.\n'
+printf 'Imports use the bundled CLI (fpt-cli.mjs) and need no further setup.\n'
+printf 'To use another CLI, such as the Rust build, set Settings > FIT Tracker > CLI binary.\n'

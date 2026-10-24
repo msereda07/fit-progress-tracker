@@ -1,6 +1,6 @@
 import { existsSync } from "fs";
 import { mkdir, readFile, writeFile } from "fs/promises";
-import { join } from "path";
+import { join, resolve } from "path";
 
 // The fixtures live in the crate's tests/, above the plugin. Walk up from here (the plugin dir may be
 // reachable through a symlink, so a fixed ../.. is not reliable).
@@ -15,6 +15,9 @@ function findFixtures(): string {
 	}
 }
 const FIXTURES = findFixtures();
+
+/** CLI the integration tests spawn: the TS CLI by default (needs `pnpm --filter fit-progress-tracker build`); FPT_BIN selects another, e.g. the Rust one. */
+export const FPT_BIN = process.env.FPT_BIN ?? resolve(__dirname, "../../packages/cli/bin/fit-progress-tracker");
 export const SEMESTER = "2026-2027/winter";
 
 export async function put(base: string, relative: string, content: string): Promise<void> {

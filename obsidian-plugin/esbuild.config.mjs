@@ -1,7 +1,7 @@
 import esbuild from "esbuild";
 import process from "process";
 import builtins from "builtin-modules";
-import { readFile, writeFile } from "node:fs/promises";
+import { copyFile, readFile, stat, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { forbiddenImports } from "./forbidden-imports.mjs";
 
@@ -48,6 +48,24 @@ const context = await esbuild.context({
 		name: "node-builtin-prefix",
 		setup(build) {
 			build.onResolve({ filter: /^node:/ }, (args) => ({ path: args.path.slice("node:".length), external: true }));
+		},
+	}, {
+		// The plugin runs imports with the TS CLI bundle (built by `pnpm --filter fit-progress-tracker build`), installed next to main.js.
+		name: "bundled-cli",
+		setup(build) {
+			build.onEnd(async (result) => {
+				if (result.errors.length) return;
+				const source = fileURLToPath(new URL("../packages/cli/dist/cli.mjs", import.meta.url));
+				try {
+					await stat(source);
+				} catch {
+					const message = `${source} is missing: run pnpm --filter fit-progress-tracker build first`;
+					if (prod) throw new Error(message);
+					console.warn(message);
+					return;
+				}
+				await copyFile(source, "fpt-cli.mjs");
+			});
 		},
 	}, {
 		name: "plugin-styles",

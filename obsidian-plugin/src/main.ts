@@ -1,3 +1,4 @@
+import { join } from "path";
 import { App, FileSystemAdapter, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, normalizePath } from "obsidian";
 import { Backend } from "./backend";
 import { SubjectsView, VIEW_TYPE_SUBJECTS } from "./view";
@@ -19,8 +20,15 @@ export interface FitTrackerSettings {
 	graph?: Partial<GraphConfig>;
 }
 
+/** File name of the bundled TS CLI, installed next to main.js. */
+export const BUNDLED_CLI = "fpt-cli.mjs";
+
+/** The `CLI binary` default before the bundled CLI existed; a saved copy of it means "not set". */
+const LEGACY_BINARY_DEFAULT = "fit-progress-tracker";
+
 const DEFAULT_SETTINGS: FitTrackerSettings = {
-	binaryPath: "fit-progress-tracker",
+	/** Optional override (for example the Rust CLI). Empty means: run the bundled CLI. */
+	binaryPath: "",
 	workspaceRoot: "",
 	semester: "",
 	rememberDevice: true,
@@ -130,6 +138,13 @@ export default class FitTrackerPlugin extends Plugin {
 		return adapter instanceof FileSystemAdapter ? adapter.getBasePath() : "";
 	}
 
+	/** Absolute path of the bundled CLI next to main.js, or "" if the plugin folder is unknown (non-filesystem vault). */
+	bundledCliPath(): string {
+		const base = this.vaultBasePath();
+		const dir = this.manifest.dir;
+		return base !== "" && dir ? join(base, dir, BUNDLED_CLI) : "";
+	}
+
 	workspaceRoot(): string {
 		return this.settings.workspaceRoot.trim() || this.vaultBasePath();
 	}
@@ -137,6 +152,7 @@ export default class FitTrackerPlugin extends Plugin {
 	backend(): Backend {
 		return new Backend({
 			binary: this.settings.binaryPath.trim(),
+			script: this.bundledCliPath(),
 			root: this.workspaceRoot(),
 			onStudyChanged: async () => { await this.refreshViews(); },
 		});
@@ -174,6 +190,7 @@ export default class FitTrackerPlugin extends Plugin {
 
 	async loadSettings(): Promise<void> {
 		this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<FitTrackerSettings> | null) };
+		if (this.settings.binaryPath.trim() === LEGACY_BINARY_DEFAULT) this.settings.binaryPath = "";
 	}
 
 	async saveSettings(): Promise<void> {
@@ -195,10 +212,10 @@ class FitTrackerSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("CLI binary")
-			.setDesc("Path to fit-progress-tracker (absolute path, or a name on PATH). Used for imports and Moodle sessions; study edits run inside the plugin.")
+			.setDesc("Optional. Leave empty to use the CLI bundled with the plugin. Set a path to fit-progress-tracker (for example the Rust CLI) to override it. Used for imports and Moodle sessions; study edits run inside the plugin.")
 			.addText((text) =>
 				text
-					.setPlaceholder("fit-progress-tracker")
+					.setPlaceholder("Bundled CLI")
 					.setValue(this.plugin.settings.binaryPath)
 					.onChange(async (value) => {
 						this.plugin.settings.binaryPath = value;

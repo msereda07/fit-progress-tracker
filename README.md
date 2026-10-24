@@ -1,6 +1,6 @@
 # FIT Learning Tracker
 
-A local-first study tracker for FIT VUT courses, with a Rust CLI and an Obsidian desktop plugin.
+A local-first study tracker for FIT VUT courses, with a TypeScript CLI and an Obsidian desktop plugin.
 Import Moodle material, organize it by semester and subject, and track complexity-weighted study progress.
 Subject TOML files store your study state alongside ordinary notes and course files.
 
@@ -22,8 +22,8 @@ Run the commands below from the repository root.
 
 ### Requirements
 
-- A current stable Rust toolchain with Cargo.
-- Node.js 22 or newer and pnpm 10 to build the plugin.
+- Node.js 22.19 or newer and pnpm 10 to build and run the CLI and the plugin.
+- Rust with Cargo is only needed for the Rust parity leg of the tests (and if you still want the Rust CLI).
 - Obsidian desktop 1.5.0 or newer.
 - Bash for the install script (Linux or macOS).
 - Network access for the first dependency installation and live Moodle imports.
@@ -31,13 +31,18 @@ Run the commands below from the repository root.
 ### 1. Install the CLI
 
 ```sh
-cargo install --path . --locked
+pnpm install --frozen-lockfile
+pnpm --filter fit-progress-tracker build
+pnpm --dir packages/cli link --global   # or: cd packages/cli && npm link
 fit-progress-tracker --help
 ```
 
-Cargo installs the executable into `~/.cargo/bin` by default.
-Make sure that this directory is on your terminal's `PATH`.
-Obsidian can use the absolute executable path, even when its `PATH` differs from your terminal.
+You can also run the built CLI directly, without linking:
+`packages/cli/bin/fit-progress-tracker --help`.
+The package (`packages/cli`) is ready to publish as the `fit-progress-tracker` npm bin (`files`: `dist`, `bin`; Node 22.19+), but is not published yet.
+
+The Rust CLI (`cargo install --path . --locked`) still works during the dual-run week and speaks the same `--json` contract.
+The plugin does not need either: it ships its own copy of the CLI (see below).
 
 ### 2. Install the Obsidian plugin
 
@@ -48,11 +53,12 @@ Then run:
 bash obsidian-plugin/install.sh "/absolute/path/to/My Vault"
 ```
 
-The script installs locked pnpm dependencies and builds the plugin.
+The script installs locked pnpm dependencies, builds the CLI and the plugin.
 It copies these files into `<vault>/.obsidian/plugins/fit-tracker/`:
 
 ```text
 main.js
+fpt-cli.mjs
 manifest.json
 styles.css
 ```
@@ -60,7 +66,7 @@ styles.css
 The script preserves existing plugin settings in `data.json` and other vault files.
 Run the same command to update the plugin after source changes.
 The script supports the standard `.obsidian` configuration directory.
-It installs the plugin only. Install the CLI separately with the command above.
+Imports and Moodle sessions run `fpt-cli.mjs` with Obsidian's own Node runtime (`ELECTRON_RUN_AS_NODE`), falling back to `node` on `PATH`; study edits run inside the plugin.
 
 ### 3. Enable and configure the plugin
 
@@ -68,7 +74,7 @@ It installs the plugin only. Install the CLI separately with the command above.
 2. Open **Settings → Community plugins**.
 3. Turn off **Restricted mode** and enable **FIT Tracker**.
 4. Open **Settings → FIT Tracker**.
-5. Set **CLI binary** to the absolute executable path, such as `/home/you/.cargo/bin/fit-progress-tracker`.
+5. Leave **CLI binary** empty to use the bundled CLI. Set it only to override, for example to the Rust CLI (`/home/you/.cargo/bin/fit-progress-tracker`).
 6. Leave **Workspace root** empty to use the vault folder.
 7. Leave **Semester** empty to use the latest discovered semester, or enter a value such as `2026-2027/winter`.
 
@@ -155,21 +161,25 @@ Notes and downloaded files remain ordinary files in the subject folder.
 ## Development
 
 ```sh
-# Rust CLI build and tests, from the repository root.
-cargo build --locked
-cargo test --all-targets
-cargo build --release --locked
+# Workspace install, typecheck and tests (TypeScript), from the repository root.
+pnpm install --frozen-lockfile
+pnpm -r typecheck
+pnpm test:ts        # builds the CLI, runs the CLI parity suite against it
 
-# Plugin dependency installation, tests, and production build.
+# Plugin dependency installation, tests, and production build (the build also builds the CLI).
 pnpm --dir obsidian-plugin install --frozen-lockfile
-FPT_BIN="$PWD/target/debug/fit-progress-tracker" pnpm --dir obsidian-plugin test
+pnpm --dir obsidian-plugin test
 pnpm --dir obsidian-plugin build
+
+# Rust parity leg (needs Rust): run the same suites against the Rust CLI.
+cargo build --locked
+pnpm test:rust
+FPT_BIN="$PWD/target/debug/fit-progress-tracker" pnpm --dir obsidian-plugin test
 
 # Watch the plugin source during development.
 pnpm --dir obsidian-plugin dev
 ```
 
-The release CLI is `target/release/fit-progress-tracker`.
-Plugin integration tests require a built CLI. `FPT_BIN` selects that executable.
-The plugin build produces `obsidian-plugin/main.js` and bundles view styles into `obsidian-plugin/styles.css`.
+Plugin integration tests spawn the TypeScript CLI (`packages/cli/bin/fit-progress-tracker`, built by `pnpm test:ts` or the plugin build) by default. `FPT_BIN` selects another executable, such as the Rust one.
+The plugin build produces `obsidian-plugin/main.js` and `obsidian-plugin/fpt-cli.mjs` (a copy of `packages/cli/dist/cli.mjs`) and bundles view styles into `obsidian-plugin/styles.css`.
 After a plugin build, run the install script and restart Obsidian to load the new version.
