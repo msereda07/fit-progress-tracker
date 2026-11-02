@@ -72,7 +72,7 @@ Imports and Moodle sessions run `fpt-cli.mjs` with Obsidian's own Node runtime (
 2. Open **Settings → Community plugins**.
 3. Turn off **Restricted mode** and enable **FIT Tracker**.
 4. Open **Settings → FIT Tracker**.
-5. Leave **CLI binary** empty to use the bundled TypeScript CLI. A saved value of the old default, `fit-progress-tracker`, is treated as empty (migrated on load). To use another CLI build, set its absolute path.
+5. Set **Crawl depth** (0-5, default 1): how many link levels a Moodle import follows from the course page. 0 imports the course page only.
 6. Leave **Workspace root** empty to use the vault folder.
 7. Leave **Semester** empty to use the latest discovered semester, or enter a value such as `2026-2027/winter`.
 

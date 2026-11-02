@@ -10,7 +10,8 @@ import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } fr
 import { MoodleConnection } from "./session";
 
 export interface FitTrackerSettings {
-	binaryPath: string;
+	/** Link levels a live Moodle import follows from the course page (`--depth`); 0 is the course page only. */
+	depth: number;
 	/** Empty means: use the vault base path. */
 	workspaceRoot: string;
 	/** Empty means: use the last semester reported by list-semesters. */
@@ -23,12 +24,11 @@ export interface FitTrackerSettings {
 /** File name of the bundled TS CLI, installed next to main.js. */
 export const BUNDLED_CLI = "fpt-cli.mjs";
 
-/** The `CLI binary` default before the bundled CLI existed; a saved copy of it means "not set". */
-const LEGACY_BINARY_DEFAULT = "fit-progress-tracker";
+/** Range of the crawl depth setting. */
+export const MAX_DEPTH = 5;
 
 const DEFAULT_SETTINGS: FitTrackerSettings = {
-	/** Optional override (another CLI build). Empty means: run the bundled CLI. */
-	binaryPath: "",
+	depth: 1,
 	workspaceRoot: "",
 	semester: "",
 	rememberDevice: true,
@@ -151,8 +151,8 @@ export default class FitTrackerPlugin extends Plugin {
 
 	backend(): Backend {
 		return new Backend({
-			binary: this.settings.binaryPath.trim(),
 			script: this.bundledCliPath(),
+			depth: this.settings.depth,
 			root: this.workspaceRoot(),
 			onStudyChanged: async () => { await this.refreshViews(); },
 		});
@@ -189,8 +189,11 @@ export default class FitTrackerPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<void> {
-		this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<FitTrackerSettings> | null) };
-		if (this.settings.binaryPath.trim() === LEGACY_BINARY_DEFAULT) this.settings.binaryPath = "";
+		// `binaryPath` (the removed CLI binary override) is dropped from older saved settings.
+		const { binaryPath: _removed, ...saved } = ((await this.loadData()) ?? {}) as Partial<FitTrackerSettings> & { binaryPath?: unknown };
+		this.settings = { ...DEFAULT_SETTINGS, ...saved };
+		const depth = this.settings.depth;
+		if (!Number.isInteger(depth) || depth < 0 || depth > MAX_DEPTH) this.settings.depth = DEFAULT_SETTINGS.depth;
 	}
 
 	async saveSettings(): Promise<void> {
@@ -211,14 +214,15 @@ class FitTrackerSettingTab extends PluginSettingTab {
 		containerEl.empty();
 
 		new Setting(containerEl)
-			.setName("CLI binary")
-			.setDesc("Optional. Leave empty to use the CLI bundled with the plugin. Set a path to another fit-progress-tracker build to override it. Used for imports and Moodle sessions; study edits run inside the plugin.")
-			.addText((text) =>
-				text
-					.setPlaceholder("Bundled CLI")
-					.setValue(this.plugin.settings.binaryPath)
+			.setName("Crawl depth")
+			.setDesc("How many link levels a Moodle import follows from the course page. 0 imports the course page only; 1 (default) also the Moodle pages it links, such as activities. Higher values fetch much more.")
+			.addSlider((slider) =>
+				slider
+					.setLimits(0, MAX_DEPTH, 1)
+					.setValue(this.plugin.settings.depth)
+					.setDynamicTooltip()
 					.onChange(async (value) => {
-						this.plugin.settings.binaryPath = value;
+						this.plugin.settings.depth = value;
 						await this.plugin.saveSettings();
 					}),
 			);

@@ -73,6 +73,8 @@ export interface BackendOptions {
 	/** Runtime used when the probe fails on `execPath` (default `node` on PATH). */
 	nodeCommand?: string;
 	root: string;
+	/** `--depth` of live Moodle checks and imports; absent means the CLI default. */
+	depth?: number;
 	timeoutMs?: number;
 	onStudyChanged?: (semester: string, subject: string) => Promise<void>;
 	/** Serialises study writes against imports per subject folder. Defaults to one queue shared by every Backend. */
@@ -176,6 +178,7 @@ export class Backend {
 	readonly binary: string;
 	readonly prefixArgs: readonly string[];
 	readonly root: string;
+	readonly depth: number | null;
 	readonly timeoutMs: number;
 	private readonly engine: Engine;
 	private readonly queue: WriterQueue;
@@ -191,6 +194,7 @@ export class Backend {
 		this.execPath = options.execPath ?? process.execPath;
 		this.nodeCommand = options.nodeCommand ?? "node";
 		this.root = options.root;
+		this.depth = options.depth ?? null;
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 		this.queue = options.queue ?? SHARED_QUEUE;
 		this.onStudyChanged = options.onStudyChanged;
@@ -270,7 +274,7 @@ export class Backend {
 		const tried = failures.length > 0 ? failures.join("; ") : "no CLI script is configured";
 		return new BackendError(
 			"spawn",
-			`cannot run the bundled CLI (${tried}). Install Node.js 22.19 or newer, or set Settings > FIT Tracker > CLI binary.`,
+			`cannot run the bundled CLI (${tried}). Install Node.js 22.19 or newer.`,
 			command,
 		);
 	}
@@ -474,14 +478,17 @@ export class Backend {
 		const args = ["--url", url];
 		if (destination) args.push("--destination", destination);
 		if (code) args.push("--code", code);
-		return (await this.runEvents<CourseCheckResult>("check-moodle", args, () => {}, { session }).done).result;
+		return (await this.runEvents<CourseCheckResult>("check-moodle", [...args, ...this.depthArgs()], () => {}, { session }).done).result;
 	}
 
 	importLive(session: SessionPayload, url: string, destination: string, code: string, onEvent: (event: ImportEvent) => void): EventRun<ImportResult> {
+		const args = ["--url", url, "--destination", destination, "--code", code, ...this.depthArgs()];
 		return this.lockedEvents(resolve(destination), "import-moodle", () =>
-			this.runEvents<ImportResult>(
-				"import-moodle", ["--url", url, "--destination", destination, "--code", code], onEvent, { session },
-			));
+			this.runEvents<ImportResult>("import-moodle", args, onEvent, { session }));
+	}
+
+	private depthArgs(): string[] {
+		return this.depth === null ? [] : ["--depth", String(this.depth)];
 	}
 
 	/** Links in the subject's imported notes that are not stored locally yet. */

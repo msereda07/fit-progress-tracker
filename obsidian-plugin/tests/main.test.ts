@@ -1,4 +1,4 @@
-// main.ts: where the bundled CLI is looked up, and the migration of the pre-bundle `CLI binary` default.
+// main.ts: where the bundled CLI is looked up, and how saved settings load.
 import { describe, expect, it, vi } from "vitest";
 
 const host = vi.hoisted(() => {
@@ -40,7 +40,7 @@ vi.mock("obsidian", () => ({
 	setTooltip: () => {},
 }));
 
-import FitTrackerPlugin, { BUNDLED_CLI } from "../src/main";
+import FitTrackerPlugin, { BUNDLED_CLI, MAX_DEPTH } from "../src/main";
 
 function plugin(options: { base?: string; dir?: string; data?: unknown } = {}): FitTrackerPlugin {
 	const instance = new FitTrackerPlugin({} as never, {} as never) as unknown as {
@@ -66,21 +66,21 @@ describe("bundledCliPath", () => {
 });
 
 describe("loadSettings", () => {
-	it("migrates the old default CLI binary to empty, which means the bundled CLI", async () => {
-		for (const saved of ["fit-progress-tracker", "  fit-progress-tracker "]) {
-			const instance = plugin({ data: { binaryPath: saved, semester: "2026-2027/winter" } });
-			await instance.loadSettings();
-			expect(instance.settings.binaryPath).toBe("");
-			expect(instance.settings.semester).toBe("2026-2027/winter");
-		}
+	it("drops the removed CLI binary setting and keeps the others", async () => {
+		const instance = plugin({ data: { binaryPath: "/home/me/bin/fit-progress-tracker", semester: "2026-2027/winter" } });
+		await instance.loadSettings();
+		expect("binaryPath" in instance.settings).toBe(false);
+		expect(instance.settings.semester).toBe("2026-2027/winter");
 	});
 
-	it("keeps an explicit CLI path and defaults to empty", async () => {
-		const explicit = plugin({ data: { binaryPath: "/home/me/bin/fit-progress-tracker" } });
-		await explicit.loadSettings();
-		expect(explicit.settings.binaryPath).toBe("/home/me/bin/fit-progress-tracker");
+	it("defaults the crawl depth to 1 and replaces a saved value outside 0..MAX_DEPTH", async () => {
 		const fresh = plugin();
 		await fresh.loadSettings();
-		expect(fresh.settings.binaryPath).toBe("");
+		expect(fresh.settings.depth).toBe(1);
+		for (const [saved, loaded] of [[0, 0], [MAX_DEPTH, MAX_DEPTH], [MAX_DEPTH + 1, 1], [-1, 1], [1.5, 1], ["2", 1]] as const) {
+			const instance = plugin({ data: { depth: saved } });
+			await instance.loadSettings();
+			expect(instance.settings.depth).toBe(loaded);
+		}
 	});
 });

@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Backend, PROBE_OUTPUT, resetRuntimeChoice } from "../src/backend";
 import type { ImportEvent } from "../src/contract";
 import { CONTRACT_VERSION } from "../src/contract";
+import type { SessionPayload } from "../src/session-model";
 
 interface Started {
 	args: string;
@@ -181,7 +182,7 @@ describe("bundled CLI runtime", () => {
 			const message = (error as Error).message;
 			expect(message).toContain("missing-electron (ELECTRON_RUN_AS_NODE)");
 			expect(message).toContain("missing-node");
-			expect(message).toContain("CLI binary");
+			expect(message).toContain("Install Node.js 22.19 or newer");
 		}
 	});
 
@@ -244,6 +245,21 @@ describe("bundled CLI runtime", () => {
 
 	it("reports a missing script configuration as a spawn error", async () => {
 		await expect(new Backend({ root: dir }).run("list-semesters")).rejects.toMatchObject({ code: "spawn" });
+	});
+});
+
+describe("crawl depth", () => {
+	it("passes the configured depth to Moodle checks, and nothing without one", async () => {
+		const bin = await stub(
+			"depth",
+			`${probing("depth")}printf '{"v":${CONTRACT_VERSION},"ok":true,"command":"check-moodle","result":{"args":"%s"},"warnings":[]}\\n' "$*"`,
+		);
+		const session = { cookies: [] } as unknown as SessionPayload;
+		const url = "https://moodle.vut.cz/course/view.php?id=1";
+		const args = async (depth?: number) =>
+			((await new Backend({ binary: bin, root: dir, depth }).checkMoodle(session, url, null, null)) as unknown as { args: string }).args;
+		expect(await args(3)).toBe(`--root ${dir} --json --events --session-stdin check-moodle --url ${url} --depth 3`);
+		expect(await args()).not.toContain("--depth");
 	});
 });
 
