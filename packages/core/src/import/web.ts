@@ -41,7 +41,7 @@ import type { Table, TomlDocument } from "../toml/document";
 import { attr, innerHtml, parseDocument, select, selectFirst, text as nodeText } from "./dom";
 import { interruptible, noticeOrFail, transportReference } from "./live";
 import { fileNameOfUrl, fragment } from "./markdown";
-import type { Diagnostic, FileReference, LinkMap, Section, Source } from "./model";
+import type { Course, Diagnostic, FileReference, LinkMap, Section, Source } from "./model";
 import { cleanUrl, urlKey } from "./moodle";
 import { artifactLinks, type ImportReport, name, setWorkPath } from "./saved";
 import { countEvent, fileEvent, type LiveSink, phaseEvent } from "./sink";
@@ -1628,6 +1628,36 @@ function hasDuplicatePicks(destination: string): boolean {
 	const path = findManifest(destination);
 	if (path === null) return false;
 	return duplicatePicks(destination, load(path).doc).length > 0;
+}
+
+/**
+ * Follows the course's Moodle URL activities (`mod/url`, e.g. "ISS web") to the pages they point at, as a picked link
+ * would: each lands in its activity's section, titled as on the course page, and later imports refresh it. Runs after
+ * the course is published (placement reads its root note); activities already recorded are left to `refreshExtras`.
+ * They are depth-1 pages, so depth 0 skips them.
+ */
+export async function resolveUrlActivities(
+	session: MoodleSession,
+	course: Course,
+	destination: string,
+	limits: Limits,
+	stage: OwnedStage,
+	sink: LiveSink,
+): Promise<void> {
+	if (limits.depth < 1) return;
+	const recorded = new Set(recordedExtras(destination).map((u) => urlKey(hrefOf(u))));
+	const urls: URL[] = [];
+	for (const activity of course.sections.flatMap((s) => s.activities)) {
+		if (activity.kind !== "link-only") continue;
+		const url = parseUrl(activity.source.url);
+		if (url === undefined || !session.isMoodle(url) || pathOf(url) !== "/mod/url/view.php") continue;
+		if (!recorded.has(urlKey(hrefOf(url)))) urls.push(url);
+	}
+	if (urls.length === 0) return;
+	const fetched = await fetchLinks(session, urls, limits, stage, sink);
+	const p = publishLinks(destination, fetched, sink);
+	noticeOrFail(sink, "url-activities", `url activities: imported=${p.imported} failures=${p.failures}`, "url activities");
+	echoLinkDiagnostics(sink, p.report);
 }
 
 /** Re-fetches the subject's additional sources after a course import; Moodle links only when `includeMoodle`. */

@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readCourseHtml } from "../src/import/moodle";
+import type { Course } from "../src/import/model";
 import { publishCourse, type ImportReport } from "../src/import/saved";
 import {
 	type Fetched,
@@ -19,6 +20,7 @@ import {
 	publishArtifact,
 	publishLinks,
 	refreshExtras,
+	resolveUrlActivities,
 	run,
 	subjectManifest,
 	unresolvedLinks,
@@ -248,6 +250,60 @@ describe("web", () => {
 		// The other address now resolves to the stored page, so the picker stops offering it.
 		const stored = artifactForUrl(doc, `extra:IAL::page:${via.href}`, old.href);
 		expect(stored?.str("path")).toBe("Additional sources/Deeper/index.md");
+	});
+
+	it("follows a course's Moodle URL activities to their pages during a course import", async () => {
+		const external = "<html><head><title>ISS</title></head><body><main><h1>Course web</h1><p>slides</p></main></body></html>";
+		// Resolving the activity follows its redirect once, then the page itself is fetched.
+		const pub = await Server.start([reply(200, HTML, external, true), reply(200, HTML, external, true)]);
+		const moodle = await Server.start([reply(303, `Location: ${pub.url("/study/course/ISS/public/").href}\r\n`, "", true)]);
+		const origin = moodle.url("/").origin;
+		const courseId = `moodle:${origin}:course:1`;
+		const activityUrl = `${origin}/mod/url/view.php?id=5`;
+		const course: Course = {
+			source: { id: courseId, url: `${origin}/course/view.php?id=1` },
+			code: "ISS",
+			title: "Signals",
+			input_dir: null,
+			direct_files: new Map(),
+			diagnostics: [],
+			sections: [
+				{
+					source: { id: `${courseId}:section:7`, url: `${origin}/course/section.php?id=7` },
+					title: "Materials",
+					summary_html: "",
+					capture_dir: null,
+					activities: [
+						{
+							source: { id: `${courseId}:cm:5`, url: activityUrl },
+							title: "ISS web",
+							kind: "link-only",
+							inline_html: "",
+							detail_html: null,
+							capture: null,
+							files: [],
+						},
+					],
+				},
+			],
+		};
+		const subject = path.join(stage().root, "ISS");
+		await publishCourse(course, subject, { kind: "live", results: [] });
+		const s = session(moodle, pub);
+		const staged = stage();
+		// Depth 0 keeps the course page only.
+		await resolveUrlActivities(s, course, subject, newLimits(0, 1n), staged, new RecordingSink());
+		expect(moodle.requests.length).toBe(0);
+		await resolveUrlActivities(s, course, subject, LIMITS, staged, new RecordingSink());
+		const doc = load(path.join(subject, "ISS.toml")).doc;
+		const page = entries(doc, "items").find((t) => get(t, "source_url") === activityUrl && (get(t, "id") ?? "").startsWith("extra-page-"));
+		// In the activity's course section (the course-page title needs the real Moodle host, see moodleActivity).
+		expect(page === undefined ? undefined : [get(page, "section"), get(page, "path")]).toEqual(["moodle-section-7", "Materials/Course web/index.md"]);
+		expect(fs.readFileSync(path.join(subject, "Materials/Course web/index.md"), "utf8")).toContain("slides");
+		// A later import leaves the recorded page to the additional-sources refresh instead of fetching it again.
+		await resolveUrlActivities(s, course, subject, LIMITS, staged, new RecordingSink());
+		expect(moodle.requests.length).toBe(1);
+		staged.cleanup();
 	});
 
 	it("should_list_import_and_refresh_picked_links", async () => {

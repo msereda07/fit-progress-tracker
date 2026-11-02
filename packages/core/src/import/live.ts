@@ -20,7 +20,7 @@ import type { Course, Diagnostic, FileReference } from "./model";
 import { applyActivityHtml, applySectionHtml, cleanUrl, type MoodleTerm, readCourseHtml, readFrontpage, reconcileDirectFiles, urlKey } from "./moodle";
 import { type ImportReport, type MaterialResult, publishCourse } from "./saved";
 import { countEvent, fileEvent, type LiveSink, phaseEvent } from "./sink";
-import { refreshExtras as webRefreshExtras } from "./web";
+import { resolveUrlActivities, refreshExtras as webRefreshExtras } from "./web";
 
 export interface LiveCollection {
 	course: Course;
@@ -359,12 +359,22 @@ function noticeOrFail(sink: LiveSink, code: string, text: string, prefix: string
 }
 export { noticeOrFail };
 
-export async function finishCollection(collection: LiveCollection, destination: string, sink: LiveSink): Promise<ImportReport> {
+/**
+ * Publishes the collected course. `afterPublish` runs once the course is on disk, also for a partial import, before the
+ * summary: the live imports resolve the course's URL activities there.
+ */
+export async function finishCollection(
+	collection: LiveCollection,
+	destination: string,
+	sink: LiveSink,
+	afterPublish: (() => Promise<void>) | null = null,
+): Promise<ImportReport> {
 	// The last chance to stop: a started publish is never interrupted.
 	if (sink.cancelled()) throw LiveError.cancelled();
 	sink.event(phaseEvent("publish"));
 	const report = await publishCourse(collection.course, destination, { kind: "live", results: collection.materials });
 	sink.event(countEvent("publish", report.work_items, report.work_items));
+	if (afterPublish !== null) await afterPublish();
 	const { doc } = load(report.manifest);
 	const published = new Set<string>();
 	for (const material of collection.materials) {
@@ -422,6 +432,25 @@ async function refreshExtras(session: MoodleSession, destination: string, limits
 	} catch (error) {
 		sink.warning("extra-refresh-failed", `additional sources: ${message(error)}`);
 	}
+}
+
+/** `afterPublish` of a live import: the course's new URL activities, unless the Moodle session expired. */
+export function urlActivities(
+	session: MoodleSession,
+	collection: LiveCollection,
+	destination: string,
+	limits: Limits,
+	stage: OwnedStage,
+	sink: LiveSink,
+): () => Promise<void> {
+	return async () => {
+		if (collection.access_expired) return;
+		try {
+			await resolveUrlActivities(session, collection.course, destination, limits, stage, sink);
+		} catch (error) {
+			sink.warning("url-activities-failed", `url activities: ${message(error)}`);
+		}
+	};
 }
 
 type Outcome = { ok: true; report: ImportReport } | { ok: false; error: unknown };
@@ -494,7 +523,7 @@ export async function runExplicit(
 		await attachFit(session, sink, (s) => browser.fitCookies(s));
 		const collection = await collectCourse(session, browser, target, code, limits, stage, sink);
 		await refreshExtras(session, destination, limits, stage, sink, collection);
-		return finishCollection(collection, destination, sink);
+		return finishCollection(collection, destination, sink, urlActivities(session, collection, destination, limits, stage, sink));
 	});
 	sink.event(phaseEvent("cleanup"));
 	return cleanupResult(result, browser, stage);
@@ -522,7 +551,7 @@ export async function runSelection(
 		await attachFit(session, sink, (s) => browser.fitCookies(s));
 		const collection = await collectCourse(session, browser, target, code, limits, stage, sink);
 		await refreshExtras(session, destination, limits, stage, sink, collection);
-		return finishCollection(collection, destination, sink);
+		return finishCollection(collection, destination, sink, urlActivities(session, collection, destination, limits, stage, sink));
 	});
 	sink.event(phaseEvent("cleanup"));
 	return cleanupResult(result, browser, stage);

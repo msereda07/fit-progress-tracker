@@ -12,7 +12,17 @@ import { artifactForUrl, get } from "../storage/import";
 import { load } from "../storage/manifest";
 import { absolute } from "../storage/subjects";
 import { type Table, TomlDocument } from "../toml/document";
-import { codeManifests, collectWith, crawlPages, finishCollection, moodleSourceIdOf, type PageCrawl, preflightDestination, transportReference } from "./live";
+import {
+	codeManifests,
+	collectWith,
+	crawlPages,
+	finishCollection,
+	moodleSourceIdOf,
+	type PageCrawl,
+	preflightDestination,
+	transportReference,
+	urlActivities,
+} from "./live";
 import type { Diagnostic, FileReference } from "./model";
 import { cleanUrl, type MoodleTerm, readFrontpage, urlKey } from "./moodle";
 import type { ImportReport } from "./saved";
@@ -162,7 +172,7 @@ export async function importWith(
 	} catch (error) {
 		sink.warning("extra-refresh-failed", `additional sources: ${message(error)}`);
 	}
-	return finishCollection(collection, destination, sink);
+	return finishCollection(collection, destination, sink, urlActivities(session, collection, destination, limits, stage, sink));
 }
 
 export interface CourseCheck {
