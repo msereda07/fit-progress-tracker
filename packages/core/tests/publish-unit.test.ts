@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Course, FileReference } from "../src/import/model";
 import { readCourseHtml, urlKey } from "../src/import/moodle";
-import { artifactLinks, type ImportReport, type MaterialResult, publishCourse } from "../src/import/saved";
+import { artifactLinks, type ImportReport, type MaterialResult, name, publishCourse } from "../src/import/saved";
 import { LiveError, newLimits } from "../src/net";
 import { sortedKeys } from "../src/shared/text";
 import { artifactForUrl, readSized } from "../src/storage/import";
@@ -192,5 +192,14 @@ describe("import::saved tests", () => {
 		expect(current).not.toBe(artifactPath);
 		expect(fs.readFileSync(path.join(out, artifactPath), "utf8")).toBe(body);
 		expect(fs.readFileSync(path.join(out, changed.root_note as string), "utf8")).toContain("manual-2-2.pdf");
+	});
+});
+
+describe("name", () => {
+	it("turns path separators into one dash and drops other unsafe characters", () => {
+		expect(name('Stránka kursu "ISS" - 2026/27', "page")).toBe("Stránka kursu ISS - 2026-27");
+		expect(name("a\\b|c//d", "page")).toBe("a-b-c-d");
+		expect(name("Kapitola 1: Úvod?", "page")).toBe("Kapitola 1 Úvod");
+		expect(name("<>*", "page")).toBe("page");
 	});
 });

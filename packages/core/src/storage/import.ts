@@ -606,6 +606,8 @@ export function assessArtifact(
 	const versionCount = old?.aot("versions")?.length ?? 0;
 	const compare = (): ContentComparison => {
 		if (!observed) fail("IncompleteContent");
+		// A first copy has nothing local to protect: publish it even when its study content cannot be observed.
+		if (version === undefined && localMissing && (incoming === null || "unknown" in incoming)) return CHANGED;
 		let now: StudyObservation | null = null;
 		if (kind !== "binary") {
 			if (incoming === null) fail("IncompleteContent");
@@ -860,6 +862,14 @@ export function publishAssessedArtifact(
 	provisional.remove(t, "comparison_reason");
 	doc.assign(provisional);
 	return published;
+}
+
+/** Records `url` as another source URL of the artifact stored at `path`; false when no artifact is stored there. */
+export function addArtifactAlias(doc: TomlDocument, path: string, url: string): boolean {
+	const t = tables(doc, "artifacts").find((t) => get(t, "path") === path);
+	if (t === undefined) return false;
+	mergeAliases(doc, t, [url]);
+	return true;
 }
 
 function mergeAliases(doc: TomlDocument, t: Table, incoming: readonly string[]): void {

@@ -209,6 +209,47 @@ describe("web", () => {
 		s.cleanup();
 	});
 
+	it("keeps the files of a picked directory listing as links and names it by its folder", async () => {
+		const listing =
+			"<html><head><title>Index of /study/course/ISS/public/opora</title></head><body><h1>Index of /study/course/ISS/public/opora</h1>" +
+			'<ul><li><a href="/study/course/ISS/public/"> Parent Directory</a></li><li><a href="a.pdf"> a.pdf</a></li><li><a href="b.pdf"> b.pdf</a></li></ul></body></html>';
+		const pub = await Server.start([reply(200, HTML, listing, true)]);
+		const s = stage();
+		const fetched: Fetched = await fetchLink(session(await Server.start([]), pub), pub.url("/study/course/ISS/public/opora/"), s, LIMITS, () => {});
+		if (fetched.kind !== "page") throw new Error(`expected the listing page, got ${fetched.kind}`);
+		expect(fetched.page.title).toBe("opora");
+		expect(fetched.files).toEqual([]);
+		expect(pub.requests.length).toBe(1);
+		s.cleanup();
+	});
+
+	it("stores a picked page once when two addresses redirect to it", async () => {
+		// Like the ISS page: picked once through Moodle's URL activity and once through the old FIT domain.
+		const moved = (origin: string) => reply(301, `Location: ${origin}/study/course/IAL/public/deeper.php\r\n`, "", true);
+		const server = await Server.start((origin) => [
+			...site(origin, "first", "%PDF-1.4\nx"),
+			moved(origin),
+			reply(200, HTML, deeper("one"), true),
+			pdf("%PDF-1.4\nextra"),
+			moved(origin),
+			reply(200, HTML, deeper("one"), true),
+			pdf("%PDF-1.4\nextra"),
+		]);
+		const subject = path.join(stage().root, "IAL");
+		const first = await importSite(server, subject, "IAL");
+		const via = server.url("/via/deeper");
+		await pick(server, subject, [via]);
+		const old = server.url("/old/deeper");
+		const second = await pick(server, subject, [old]);
+		expect(second.diagnostics.map((d) => d.code)).toContain("duplicate-page");
+		const doc = load(first.manifest).doc;
+		const pages = entries(doc, "items").filter((t) => (get(t, "id") ?? "").startsWith("extra-page-"));
+		expect(pages.map((t) => get(t, "path"))).toEqual(["Additional sources/Deeper/index.md"]);
+		// The other address now resolves to the stored page, so the picker stops offering it.
+		const stored = artifactForUrl(doc, `extra:IAL::page:${via.href}`, old.href);
+		expect(stored?.str("path")).toBe("Additional sources/Deeper/index.md");
+	});
+
 	it("should_list_import_and_refresh_picked_links", async () => {
 		const server = await Server.start((origin) => [
 			...site(origin, "first", "%PDF-1.4\nx"),

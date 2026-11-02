@@ -13,6 +13,7 @@ import { byteCompare, isWhitespace, lines, rsplitOnce, trim, trimEndMatches, tri
 import { decodeSegment, hrefOf, parseUrl, pathOf, queryPairs, sameOrigin } from "../shared/url";
 import { relativeFile } from "../storage/discovery";
 import {
+	addArtifactAlias,
 	type ArtifactInput,
 	artifactForUrl,
 	assessArtifact,
@@ -164,6 +165,18 @@ export interface Crawl {
 	truncated: boolean;
 }
 
+/** Last path segment of a server directory listing titled `Index of /path/` (Apache, nginx); null otherwise. */
+function listingName(title: string | null): string | null {
+	const m = title === null ? null : /^Index of (\/\S*)$/.exec(title.trim());
+	const last = m?.[1]?.split("/").filter((s) => s !== "").at(-1);
+	return last === undefined ? null : (decodeSegment(last) ?? last);
+}
+
+/** A server directory listing: picking it keeps its files as links instead of downloading every one. */
+export function isDirectoryListing(page: Page): boolean {
+	return listingName(page.document_title ?? page.heading) !== null;
+}
+
 export function readPage(url: string, base: string, html: string): [Page, string[]] {
 	const { doc } = parseDocument(html);
 	const first = (css: string): string | null => {
@@ -185,7 +198,7 @@ export function readPage(url: string, base: string, html: string): [Page, string
 		if (h !== undefined && nodeText(h) !== "") contentHeading = nodeText(h);
 	}
 	const documentTitle = first("title");
-	const title = contentHeading ?? documentTitle ?? heading ?? url;
+	const title = listingName(documentTitle ?? heading) ?? contentHeading ?? documentTitle ?? heading ?? url;
 	const links: string[] = [];
 	for (const a of select(doc, "a[href]")) {
 		const href = attr(a, "href");
@@ -872,7 +885,7 @@ async function pageWithFiles(
 	limits: Limits,
 	progress: (p: Progress) => void,
 ): Promise<Fetched> {
-	const urls = fileLinks(links);
+	const urls = isDirectoryListing(page) ? [] : fileLinks(links);
 	progress({ kind: "planned", files: urls.length });
 	const files: [URL, StagedFile | LiveError][] = [];
 	for (const url of urls) {
@@ -1472,6 +1485,14 @@ export function publishLinks(destinationArg: string, fetched: readonly [URL, Fet
 	const notes: [Page, [URL, StagedFile | LiveError][], string, string, string, string, string][] = [];
 	for (const [page, files, folder, sid, placed] of pages) {
 		const owner = `${w.extra}::page:${page.url}`;
+		// The same page under another address (a redirect, an old domain) is stored once; the address becomes an alias.
+		const same = w.links.get(urlKey(page.base));
+		if (same !== undefined && same !== localPath(w.destination, w.doc, owner, page.url)) {
+			if (cleanUrl(page.url, page.url) === page.url) addArtifactAlias(w.doc, same, page.url);
+			w.links.set(urlKey(page.url), same);
+			w.diagnostics.push(diagnostic(owner, "duplicate-page", `${page.url}: same page as ${same}`));
+			continue;
+		}
 		const title = placed ?? page.title;
 		const moved = w.relocate(owner, page.url, folder, title, taken);
 		const follows = w.followsSource(owner);
@@ -1514,7 +1535,8 @@ export function publishLinks(destinationArg: string, fetched: readonly [URL, Fet
 			owner_source_id: owner,
 			work_item_id: work,
 			source_url: page.url,
-			source_urls: [],
+			// The final address after redirects, so the same page picked under it is recognised.
+			source_urls: page.base !== page.url && cleanUrl(page.base, page.base) === page.base ? [page.base] : [],
 			upstream: renderPage(page, predicted, new Map()),
 			rendered: renderPage(page, predicted, w.links),
 			preferred_path: predicted,

@@ -101,11 +101,16 @@ const lastSegment = (id: string): string => id.slice(id.lastIndexOf(":") + 1);
 /** Yields to the event loop so the stdin cancel watcher can run before a cancellation check. */
 const yieldTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-/** Folder or file name from an untrusted title (Rust `saved::name`). */
+/**
+ * Folder or file name from an untrusted title. Path separators become `-` ("2026/27" stays readable as "2026-27");
+ * other characters that are unsafe in file names are dropped.
+ */
 export function name(title: string, fallback: string): string {
 	let out = "";
-	for (const ch of title) {
-		if (/[\u0000-\u001f\u007f-\u009f]/.test(ch) || '/\\:*?"<>|'.includes(ch)) continue;
+	for (const raw of title) {
+		if (/[\u0000-\u001f\u007f-\u009f]/.test(raw) || ':*?"<>'.includes(raw)) continue;
+		const ch = "/\\|".includes(raw) ? "-" : raw;
+		if (ch === "-" && out.endsWith("-")) continue;
 		if (byteLen(out) + byteLen(ch) > 120) break;
 		out += ch;
 	}

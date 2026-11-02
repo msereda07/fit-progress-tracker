@@ -927,6 +927,21 @@ describe("moodle_storage", () => {
 		}
 	});
 
+	it("publishes a first import visibly even when its study content cannot be observed", async () => {
+		// Nothing local exists yet, so there is nothing for fail-closed comparison to protect.
+		const dir = new FixtureDir();
+		const d = await phase04Publish(phase04Course("<p>A</p><details><summary>S</summary>x</details>"), dir);
+		const root = phase04Root(d);
+		expect(root.has("candidates")).toBe(false);
+		expect(aot(root, "versions").length).toBe(1);
+		const path = must(root.str("path"));
+		expect(fs.readFileSync(dir.join(path), "utf8")).toContain("A");
+		// A refresh with the same unobservable content keeps the note and adds no candidate.
+		const again = await phase04Publish(phase04Course("<p>A</p><details><summary>S</summary>x</details>"), dir);
+		expect(phase04Root(again).has("candidates")).toBe(false);
+		expect(aot(phase04Root(again), "versions").length).toBe(1);
+	});
+
 	it("metadata_should_keep_one_work_and_hand_edits_across_move", () => {
 		let d = doc();
 		const section: Section = {
