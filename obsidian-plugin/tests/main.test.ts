@@ -83,4 +83,18 @@ describe("loadSettings", () => {
 			expect(instance.settings.depth).toBe(loaded);
 		}
 	});
+
+	it("defaults the fetch whitelist, keeps an emptied list and cleans saved entries", async () => {
+		const fresh = plugin();
+		await fresh.loadSettings();
+		expect(fresh.settings.allowHosts).toEqual(["moodle.vut.cz", "fit.vut.cz", "fit.vutbr.cz"]);
+		expect(fresh.settings.allowActivities).toEqual(["page", "folder", "assign", "url"]);
+		const emptied = plugin({ data: { allowHosts: [], allowActivities: [] } });
+		await emptied.loadSettings();
+		expect([emptied.settings.allowHosts, emptied.settings.allowActivities]).toEqual([[], []]);
+		const messy = plugin({ data: { allowHosts: ["WIS.fit.vut.cz", 3, "not a host", "wis.fit.vut.cz"], allowActivities: "page" } });
+		await messy.loadSettings();
+		expect(messy.settings.allowHosts).toEqual(["wis.fit.vut.cz"]);
+		expect(messy.settings.allowActivities).toEqual(["page", "folder", "assign", "url"]);
+	});
 });

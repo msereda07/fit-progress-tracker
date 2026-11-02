@@ -49,6 +49,9 @@ import { chooseIndex, selectionDestination } from "./select";
 
 export { Out };
 
+/** Fetch whitelist options of the live Moodle commands. */
+const WHITELIST = ["--allow-hosts", "--allow-activities"];
+
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 function need(options: Options, key: string): string {
@@ -307,7 +310,7 @@ export async function execute(root: string, command: string, options: Options, o
 			return;
 		}
 		case "check-moodle": {
-			allowed(options, ["--url", "--destination", "--code", "--depth"]);
+			allowed(options, ["--url", "--destination", "--code", "--depth", ...WHITELIST]);
 			const url = need(options, "--url");
 			const limits = liveLimits(options);
 			const payload = await out.sessionPayload(command);
@@ -351,7 +354,7 @@ async function importMoodle(root: string, options: Options, out: Out): Promise<v
 		if (["--html", "--live", "--browser"].some((k) => options.has(k)) || !options.has("--url")) {
 			throw new Error("--session-stdin requires import-moodle --url without --browser");
 		}
-		allowed(options, ["--url", "--destination", "--depth", "--max-file-mib", "--code"]);
+		allowed(options, ["--url", "--destination", "--depth", "--max-file-mib", "--code", ...WHITELIST]);
 		const limits = liveLimits(options);
 		const destination = need(options, "--destination");
 		const payload = await out.sessionPayload(command);
@@ -359,7 +362,7 @@ async function importMoodle(root: string, options: Options, out: Out): Promise<v
 		return reportImport(out, report, "live");
 	}
 	if (options.has("--live")) {
-		allowed(options, ["--live", "--semester", "--browser", "--depth", "--max-file-mib", "--code"]);
+		allowed(options, ["--live", "--semester", "--browser", "--depth", "--max-file-mib", "--code", ...WHITELIST]);
 		if (options.get("--live") !== "select") throw new Error("--live must be select");
 		const dir = semesterDir(root, need(options, "--semester"));
 		let isDir = false;
@@ -394,7 +397,7 @@ async function importMoodle(root: string, options: Options, out: Out): Promise<v
 	}
 	if (options.has("--html") && options.has("--url")) throw new Error("--html and --url are mutually exclusive");
 	if (options.has("--url")) {
-		allowed(options, ["--url", "--destination", "--browser", "--depth", "--max-file-mib", "--code"]);
+		allowed(options, ["--url", "--destination", "--browser", "--depth", "--max-file-mib", "--code", ...WHITELIST]);
 		const limits = liveLimits(options);
 		const destination = need(options, "--destination");
 		const report = await runExplicit(need(options, "--url"), destination, options.get("--browser") ?? null, limits, options.get("--code") ?? null, out);

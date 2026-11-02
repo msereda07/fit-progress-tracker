@@ -11,6 +11,7 @@ import { type CourseTarget, courseTarget, MoodleSession, type StagedFile, verify
 import { OwnedStage, sweepDeadSessions } from "../net/stage";
 import { sortedKeys } from "../shared/text";
 import { parseUrl, pathOf, queryPairs, sameOrigin } from "../shared/url";
+import { activityAllowed, activityType, hostAllowed } from "../shared/whitelist";
 import { relativeFile } from "../storage/discovery";
 import { artifactForUrl, get, stemAndExt } from "../storage/import";
 import { load } from "../storage/manifest";
@@ -233,14 +234,19 @@ export async function crawlPages(
 			course.diagnostics.push(diagnostic(key, "depth-limit", "linked page left online by requested depth"));
 			continue;
 		}
+		const parsed = parseUrl(url);
+		if (parsed === undefined) throw new LiveError("page", "invalid-url");
+		parsed.hash = "";
+		const type = activityType(parsed);
+		if (!hostAllowed(limits.hosts, parsed) || (type !== undefined && !activityAllowed(limits.activities, type))) {
+			course.diagnostics.push(diagnostic(key, "not-whitelisted", "linked page left online by the fetch whitelist"));
+			continue;
+		}
 		if (accepted >= 100) {
 			truncated = true;
 			course.diagnostics.push(diagnostic(key, "page-budget", "100-page budget reached"));
 			break;
 		}
-		const parsed = parseUrl(url);
-		if (parsed === undefined) throw new LiveError("page", "invalid-url");
-		parsed.hash = "";
 		let jar: CookieJar | null;
 		try {
 			jar = await refresh([target.url, parsed]);

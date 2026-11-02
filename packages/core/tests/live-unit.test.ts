@@ -68,6 +68,24 @@ describe("live", () => {
 		expect(c.access_expired).toBe(false);
 	});
 
+	it("leaves linked pages outside the fetch whitelist online without requesting them", async () => {
+		const denials = () => Array.from({ length: 10 }, () => reply(403, "", "denied", true));
+		const off = await Server.start((origin) => [reply(200, HTML, course(origin), true), ...denials()]);
+		const hosts = await collectWith(session(off), target(off), null, { ...newLimits(1, 1n), hosts: ["moodle.vut.cz"] }, stage(), new RecordingSink(), none);
+		const page = (id: string) => new URL(id).pathname + new URL(id).search;
+		const skipped = hosts.course.diagnostics.filter((d) => d.code === "not-whitelisted").map((d) => page(d.source_id));
+		expect(skipped.length).toBe(3);
+		expect(hosts.course.diagnostics.some((d) => d.code === "page-failed")).toBe(false);
+		expect(hosts.course.sections[1]?.activities[0]?.detail_html).toBeNull();
+
+		const none_ = await Server.start((origin) => [reply(200, HTML, course(origin), true), ...denials()]);
+		const types = await collectWith(session(none_), target(none_), null, { ...newLimits(1, 1n), activities: [] }, stage(), new RecordingSink(), none);
+		const left = types.course.diagnostics.filter((d) => d.code === "not-whitelisted").map((d) => page(d.source_id));
+		expect(left).toEqual(skipped);
+		expect(left.every((id) => id.startsWith("/mod/"))).toBe(true);
+		expect(types.materials.length).toBe(hosts.materials.length);
+	});
+
 	it("should_stop_authenticated_requests_after_sso_expiry_and_return_validated_partial_course", async () => {
 		const server = await Server.start((origin) => [
 			reply(200, HTML, course(origin), true),

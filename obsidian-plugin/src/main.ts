@@ -8,10 +8,15 @@ import { OBSIDIAN_GRAPH_DEFAULTS, parseGraphConfig } from "./views/graph-forces"
 import type { GraphConfig } from "./views/graph-forces";
 import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
 import { MoodleConnection } from "./session";
+import { tagInput } from "./tag-input";
+import { DEFAULT_HOSTS, FETCHED_ACTIVITIES, normalizeActivity, normalizeHost } from "../../packages/core/src/shared/whitelist";
 
 export interface FitTrackerSettings {
 	/** Link levels a live Moodle import follows from the course page (`--depth`); 0 is the course page only. */
 	depth: number;
+	/** Fetch whitelist of live Moodle imports: hosts (with subdomains) and activity types fetched beyond the course page. */
+	allowHosts: string[];
+	allowActivities: string[];
 	/** Empty means: use the vault base path. */
 	workspaceRoot: string;
 	/** Empty means: use the last semester reported by list-semesters. */
@@ -29,6 +34,8 @@ export const MAX_DEPTH = 5;
 
 const DEFAULT_SETTINGS: FitTrackerSettings = {
 	depth: 1,
+	allowHosts: [...DEFAULT_HOSTS],
+	allowActivities: [...FETCHED_ACTIVITIES],
 	workspaceRoot: "",
 	semester: "",
 	rememberDevice: true,
@@ -153,6 +160,8 @@ export default class FitTrackerPlugin extends Plugin {
 		return new Backend({
 			script: this.bundledCliPath(),
 			depth: this.settings.depth,
+			allowHosts: this.settings.allowHosts,
+			allowActivities: this.settings.allowActivities,
 			root: this.workspaceRoot(),
 			onStudyChanged: async () => { await this.refreshViews(); },
 		});
@@ -194,6 +203,8 @@ export default class FitTrackerPlugin extends Plugin {
 		this.settings = { ...DEFAULT_SETTINGS, ...saved };
 		const depth = this.settings.depth;
 		if (!Number.isInteger(depth) || depth < 0 || depth > MAX_DEPTH) this.settings.depth = DEFAULT_SETTINGS.depth;
+		this.settings.allowHosts = savedList(saved.allowHosts, normalizeHost, DEFAULT_HOSTS);
+		this.settings.allowActivities = savedList(saved.allowActivities, normalizeActivity, FETCHED_ACTIVITIES);
 	}
 
 	async saveSettings(): Promise<void> {
@@ -227,6 +238,23 @@ class FitTrackerSettingTab extends PluginSettingTab {
 					}),
 			);
 
+		this.whitelistSetting(
+			"Allowed hosts",
+			"Hosts a Moodle import fetches linked pages from, each with its subdomains. A URL activity is followed only to a listed host; other links stay links.",
+			"host",
+			"allowHosts",
+			normalizeHost,
+			DEFAULT_HOSTS,
+		);
+		this.whitelistSetting(
+			"Allowed activity types",
+			`Moodle activity types a Moodle import opens: ${FETCHED_ACTIVITIES.join(", ")}. Files on the course page are downloaded either way.`,
+			"type",
+			"allowActivities",
+			normalizeActivity,
+			FETCHED_ACTIVITIES,
+		);
+
 		new Setting(containerEl)
 			.setName("Workspace root")
 			.setDesc("Folder holding the semester folders. Leave empty to use the vault folder.")
@@ -254,7 +282,44 @@ class FitTrackerSettingTab extends PluginSettingTab {
 			);
 	}
 
+	private whitelistSetting(
+		name: string,
+		desc: string,
+		noun: string,
+		key: "allowHosts" | "allowActivities",
+		normalize: (input: string) => string | undefined,
+		defaults: readonly string[],
+	): void {
+		const setting = new Setting(this.containerEl).setName(name).setDesc(desc);
+		tagInput(setting.controlEl, {
+			values: this.plugin.settings[key],
+			noun,
+			normalize,
+			onChange: async (values) => {
+				this.plugin.settings[key] = values;
+				await this.plugin.saveSettings();
+			},
+		});
+		setting.addExtraButton((button) =>
+			button
+				.setIcon("rotate-ccw")
+				.setTooltip("Restore defaults")
+				.onClick(async () => {
+					this.plugin.settings[key] = [...defaults];
+					await this.plugin.saveSettings();
+					this.display();
+				}),
+		);
+	}
+
 	hide(): void {
 		void this.plugin.refreshViews();
 	}
+}
+
+/** A saved whitelist cleaned entry by entry; anything but a list (a missing setting included) is the defaults. */
+function savedList(saved: unknown, normalize: (input: string) => string | undefined, defaults: readonly string[]): string[] {
+	if (!Array.isArray(saved)) return [...defaults];
+	const cleaned = saved.map((v) => (typeof v === "string" ? normalize(v) : undefined)).filter((v): v is string => v !== undefined);
+	return [...new Set(cleaned)];
 }

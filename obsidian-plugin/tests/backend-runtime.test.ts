@@ -261,6 +261,18 @@ describe("crawl depth", () => {
 		expect(await args(3)).toBe(`--root ${dir} --json --events --session-stdin check-moodle --url ${url} --depth 3`);
 		expect(await args()).not.toContain("--depth");
 	});
+
+	it("passes the fetch whitelist as comma lists, an empty list as an empty value", async () => {
+		const bin = await stub(
+			"whitelist",
+			`${probing("whitelist")}printf '{"v":${CONTRACT_VERSION},"ok":true,"command":"check-moodle","result":{"args":"%s"},"warnings":[]}\\n' "$*"`,
+		);
+		const session = { cookies: [] } as unknown as SessionPayload;
+		const url = "https://moodle.vut.cz/course/view.php?id=1";
+		const backend = new Backend({ binary: bin, root: dir, depth: 1, allowHosts: ["moodle.vut.cz", "fit.vut.cz"], allowActivities: [] });
+		const { args } = (await backend.checkMoodle(session, url, null, null)) as unknown as { args: string };
+		expect(args).toBe(`--root ${dir} --json --events --session-stdin check-moodle --url ${url} --depth 1 --allow-hosts moodle.vut.cz,fit.vut.cz --allow-activities `);
+	});
 });
 
 describe("explicit CLI binary", () => {
