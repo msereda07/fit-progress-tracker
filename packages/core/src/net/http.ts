@@ -1,6 +1,7 @@
 import * as dns from "node:dns";
 import type { IncomingHttpHeaders } from "node:http";
 import type { LookupFunction } from "node:net";
+import { TextDecoder } from "node:util";
 import * as cheerio from "cheerio";
 import type { CookieJar } from "tough-cookie";
 import { Agent, request } from "undici";
@@ -242,6 +243,11 @@ class Fetched {
 		return asciiLower(rustTrim(headerText(this.headers["content-type"]).split(";")[0] as string));
 	}
 
+	/** The `charset` parameter of Content-Type, if any. */
+	get charset(): string | undefined {
+		return /;\s*charset\s*=\s*"?([^";\s]+)/i.exec(headerText(this.headers["content-type"]))?.[1];
+	}
+
 	get attachment(): boolean {
 		return asciiLower(headerText(this.headers["content-disposition"])).startsWith("attachment");
 	}
@@ -296,6 +302,40 @@ class Fetched {
 }
 
 const HTML_MIMES = ["text/html", "application/xhtml+xml"];
+
+/** A decoder for `label` when it names an encoding the runtime knows. */
+function knownDecoder(label: string | undefined): TextDecoder | undefined {
+	if (label === undefined) return undefined;
+	try {
+		return new TextDecoder(label, { fatal: true, ignoreBOM: true });
+	} catch {
+		return undefined;
+	}
+}
+
+/** The charset a `<meta>` tag declares within the first 1024 bytes, like a browser's prescan. */
+function metaCharset(bytes: Uint8Array): string | undefined {
+	const head = Buffer.from(bytes.buffer, bytes.byteOffset, Math.min(bytes.byteLength, 1024)).toString("latin1");
+	return /<meta\b[^>]*?charset\s*=\s*["']?\s*([A-Za-z0-9_.:-]+)/i.exec(head)?.[1];
+}
+
+/**
+ * Text of a page outside Moodle, decoded in the charset its Content-Type or else its `<meta>` declares (older
+ * course pages such as ISS are ISO-8859-2); UTF-8 when neither names a known encoding.
+ */
+function decodePublicPage(bytes: Uint8Array, headerCharset: string | undefined): string {
+	const decoder = knownDecoder(headerCharset) ?? knownDecoder(metaCharset(bytes));
+	if (decoder === undefined || decoder.encoding === "utf-8") {
+		const html = strictUtf8(bytes);
+		if (html === null) throw new LiveError("page", "invalid-utf8");
+		return html;
+	}
+	try {
+		return decoder.decode(bytes);
+	} catch {
+		throw new LiveError("page", "invalid-encoding");
+	}
+}
 
 /**
  * Port of `MoodleSession`: an authenticated Moodle transport with manual redirects. Cookies of the Moodle jar
@@ -526,9 +566,7 @@ export class MoodleSession {
 			if (!response.ok) throw new LiveError("page", "http-status");
 			if (!HTML_MIMES.includes(response.mime)) throw new LiveError("page", "expected-html");
 			const bytes = await response.collect(PAGE_BYTES, new LiveError("page", "page-limit"));
-			const html = strictUtf8(bytes);
-			if (html === null) throw new LiveError("page", "invalid-utf8");
-			return { sourceUrl: response.url.href, html };
+			return { sourceUrl: response.url.href, html: decodePublicPage(bytes, response.charset) };
 		} finally {
 			await response.close();
 		}

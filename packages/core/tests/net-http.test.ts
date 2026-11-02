@@ -308,3 +308,33 @@ describe("src/import/http.rs tests", () => {
 		expect(downloaded.protectionWarning).not.toBeNull();
 	});
 });
+
+describe("publicPage charset", () => {
+	// "Signály a předmětu" in ISO-8859-2: ř = 0xF8 and ě = 0xEC (windows-1252 would read them as ø and ì).
+	const latin2 = Buffer.from([
+		...Buffer.from("Sign"), 0xe1, ...Buffer.from("ly a p"), 0xf8, ...Buffer.from("edm"), 0xec, ...Buffer.from("tu"),
+	]);
+	const page = (head: string) => Buffer.concat([Buffer.from(`<HTML><HEAD>${head}</HEAD><BODY><H1>`), latin2, Buffer.from("</H1></BODY></HTML>")]);
+	const fetchPublic = async (headers: string, body: Buffer) => {
+		const pub = await Server.start([reply(200, headers, body, true)]);
+		return session(await Server.start([]), pub).publicPage(pub.url("/study/course/ISS/public/"));
+	};
+
+	it("decodes in the charset of a multi-line http-equiv meta when the header names none (the ISS page)", async () => {
+		const meta = '<META HTTP-EQUIV="Content-Type" CONTENT="text/html;\ncharset=iso-8859-2">';
+		const got = await fetchPublic("Content-Type: text/html\r\n", page(meta));
+		expect(got.html).toContain("<H1>Signály a předmětu</H1>");
+	});
+
+	it("decodes in the Content-Type charset, which wins over a meta tag", async () => {
+		const got = await fetchPublic("Content-Type: text/html; charset=ISO-8859-2\r\n", page('<meta charset="utf-8">'));
+		expect(got.html).toContain("Signály a předmětu");
+	});
+
+	it("keeps strict UTF-8 when nothing declares a known charset", async () => {
+		const utf8 = Buffer.from("<html><h1>Signály a předmětu</h1></html>");
+		expect((await fetchPublic("Content-Type: text/html\r\n", utf8)).html).toContain("Signály a předmětu");
+		const error = await failure(fetchPublic("Content-Type: text/html; charset=no-such-charset\r\n", page("")));
+		expect([error.stage, error.code]).toEqual(["page", "invalid-utf8"]);
+	});
+});
