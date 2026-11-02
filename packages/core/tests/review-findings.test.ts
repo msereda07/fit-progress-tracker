@@ -1,6 +1,6 @@
 // Regression tests for the differences an independent review found between packages/core and the Rust
-// implementation. Expected values were checked against the Rust CLI (`target/debug/fit-progress-tracker`)
-// and, for TOML bytes, against tools/toml-fuzz (see toml-review.test.ts).
+// implementation. Expected values were recorded from the former Rust CLI and, for TOML bytes, its toml_edit
+// manifest writer (see toml-review.test.ts).
 
 import * as fs from "node:fs";
 import fsCjs from "node:fs";

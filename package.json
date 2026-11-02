@@ -9,8 +9,7 @@
 	"scripts": {
 		"typecheck": "pnpm -r typecheck",
 		"test": "pnpm -r test",
-		"test:ts": "pnpm --filter fit-progress-tracker build && FPT_BIN=\"$PWD/packages/cli/bin/fit-progress-tracker\" node packages/harness/scripts/parity.mjs",
-		"test:rust": "FPT_BIN=\"$PWD/target/debug/fit-progress-tracker\" pnpm --filter @fpt/harness test"
+		"test:ts": "pnpm --filter fit-progress-tracker build && FPT_BIN=\"$PWD/packages/cli/bin/fit-progress-tracker\" node packages/harness/scripts/parity.mjs"
 	},
 	"pnpm": {
 		"onlyBuiltDependencies": ["esbuild"]

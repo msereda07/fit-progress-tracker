@@ -76,9 +76,9 @@ describe("loadSettings", () => {
 	});
 
 	it("keeps an explicit CLI path and defaults to empty", async () => {
-		const explicit = plugin({ data: { binaryPath: "/home/me/.cargo/bin/fit-progress-tracker" } });
+		const explicit = plugin({ data: { binaryPath: "/home/me/bin/fit-progress-tracker" } });
 		await explicit.loadSettings();
-		expect(explicit.settings.binaryPath).toBe("/home/me/.cargo/bin/fit-progress-tracker");
+		expect(explicit.settings.binaryPath).toBe("/home/me/bin/fit-progress-tracker");
 		const fresh = plugin();
 		await fresh.loadSettings();
 		expect(fresh.settings.binaryPath).toBe("");

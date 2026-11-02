@@ -5,7 +5,7 @@
 // commands (import-*, links, import-links, session-check, moodle-courses, check-moodle) still spawn a CLI: a
 // crash or hang stays out of Obsidian, and cancellation stays kill-based. The CLI is the bundled TS `script`, run
 // with Electron's own Node (`process.execPath` + ELECTRON_RUN_AS_NODE=1), else `node` on PATH; an explicit `binary`
-// (for example the Rust CLI) overrides both. The runtime is chosen once per plugin load by running the script with
+// (another CLI build) overrides both. The runtime is chosen once per plugin load by running the script with
 // `--probe`; a real command is never retried on another runtime, whatever its outcome.
 //
 // Must not import "obsidian": it is unit-tested directly in Node.
@@ -62,7 +62,7 @@ export class BackendError extends Error {
 }
 
 export interface BackendOptions {
-	/** Explicit CLI executable (for example the Rust CLI). When empty, the bundled `script` is run instead. */
+	/** Explicit CLI executable (another CLI build). When empty, the bundled `script` is run instead. */
 	binary?: string;
 	/** Arguments placed before `--root ...`, after the executable (and after `script` when that is used). */
 	prefixArgs?: string[];

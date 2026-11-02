@@ -16,7 +16,7 @@ function findFixtures(): string {
 }
 const FIXTURES = findFixtures();
 
-/** CLI the integration tests spawn: the TS CLI by default (needs `pnpm --filter fit-progress-tracker build`); FPT_BIN selects another, e.g. the Rust one. */
+/** CLI the integration tests spawn: the TS CLI by default (needs `pnpm --filter fit-progress-tracker build`); FPT_BIN selects another. */
 export const FPT_BIN = process.env.FPT_BIN ?? resolve(__dirname, "../../packages/cli/bin/fit-progress-tracker");
 export const SEMESTER = "2026-2027/winter";
 

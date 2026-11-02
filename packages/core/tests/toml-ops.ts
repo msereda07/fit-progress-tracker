@@ -1,5 +1,5 @@
-// Shared by the differential fuzz and the Rust-verified review cases: applies manifest operations through
-// the TS core and reports the same per-operation outcomes as the tools/toml-fuzz binary.
+// Used by the recorded review cases (toml-review.test.ts): applies manifest operations through the TS core and
+// reports the per-operation outcome lines next to the resulting bytes.
 
 import { writeFileSync } from "node:fs";
 import { addItem, addSection, addSubtask, rateTarget, setDoneTarget } from "../src/storage/edit";

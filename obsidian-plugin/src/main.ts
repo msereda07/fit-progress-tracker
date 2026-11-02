@@ -27,7 +27,7 @@ export const BUNDLED_CLI = "fpt-cli.mjs";
 const LEGACY_BINARY_DEFAULT = "fit-progress-tracker";
 
 const DEFAULT_SETTINGS: FitTrackerSettings = {
-	/** Optional override (for example the Rust CLI). Empty means: run the bundled CLI. */
+	/** Optional override (another CLI build). Empty means: run the bundled CLI. */
 	binaryPath: "",
 	workspaceRoot: "",
 	semester: "",
@@ -212,7 +212,7 @@ class FitTrackerSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("CLI binary")
-			.setDesc("Optional. Leave empty to use the CLI bundled with the plugin. Set a path to fit-progress-tracker (for example the Rust CLI) to override it. Used for imports and Moodle sessions; study edits run inside the plugin.")
+			.setDesc("Optional. Leave empty to use the CLI bundled with the plugin. Set a path to another fit-progress-tracker build to override it. Used for imports and Moodle sessions; study edits run inside the plugin.")
 			.addText((text) =>
 				text
 					.setPlaceholder("Bundled CLI")

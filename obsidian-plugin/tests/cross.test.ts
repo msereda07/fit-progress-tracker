@@ -1,4 +1,4 @@
-// Rust CLI import -> in-process study edits through core -> Rust CLI re-import. The two implementations share
+// CLI import -> in-process study edits through core -> CLI re-import. The two code paths share
 // the manifest on disk, so the edits must survive the re-import without a conflict or any other change, and
 // the CLI's own list-items must read back exactly what core wrote.
 import { mkdtemp, readFile, rm } from "fs/promises";
@@ -12,7 +12,7 @@ import { FPT_BIN, saveCollection, SEMESTER } from "./support";
 
 const BIN = FPT_BIN;
 
-describe("Rust import, core study edits, Rust re-import", () => {
+describe("CLI import, core study edits, CLI re-import", () => {
 	let root: string;
 	let input: string;
 	let backend: Backend;
@@ -30,7 +30,7 @@ describe("Rust import, core study edits, Rust re-import", () => {
 
 	/** What the CLI prints for list-items, as plain JSON (core keeps big integers as bigint). */
 	const viaCore = async (): Promise<ListItemsResult> => JSON.parse(toJson(await backend.listItems(SEMESTER, "IAL")));
-	const viaRust = (): Promise<ListItemsResult> => backend.run<ListItemsResult>("list-items", ["--semester", SEMESTER, "--subject", "IAL"]);
+	const viaCli = (): Promise<ListItemsResult> => backend.run<ListItemsResult>("list-items", ["--semester", SEMESTER, "--subject", "IAL"]);
 	const importPage = async (html: string) => {
 		const events: ImportEvent[] = [];
 		const { result } = await backend.importSaved(html, join(root, SEMESTER, "IAL"), (e) => events.push(e), { code: "IAL" }).done;
@@ -43,7 +43,7 @@ describe("Rust import, core study edits, Rust re-import", () => {
 		expect(first.result.mode).toBe("offline");
 
 		const imported = await viaCore();
-		expect(await viaRust()).toEqual(imported);
+		expect(await viaCli()).toEqual(imported);
 		const roots = imported.items.filter((item) => item.address !== null);
 		expect(roots.length).toBeGreaterThanOrEqual(2);
 		const [rated, parent] = roots;
@@ -57,7 +57,7 @@ describe("Rust import, core study edits, Rust re-import", () => {
 		const edited = await viaCore();
 		expect(edited.items.find((item) => item.address === rated.address)).toMatchObject({ rating: 7, done: true, state: "done" });
 		expect(edited.items.find((item) => item.address === parent.address)?.subtasks).toMatchObject([{ title: "Self-check", rating: 3, done: true }]);
-		expect(await viaRust()).toEqual(edited);
+		expect(await viaCli()).toEqual(edited);
 
 		const manifest = join(root, SEMESTER, "IAL", "IAL.toml");
 		const before = await readFile(manifest, "utf8");
@@ -71,7 +71,7 @@ describe("Rust import, core study edits, Rust re-import", () => {
 		// No conflict above, and no false change: nothing the user did was touched.
 		expect(await readFile(manifest, "utf8")).toBe(before);
 		expect(await viaCore()).toEqual(edited);
-		expect(await viaRust()).toEqual(edited);
+		expect(await viaCli()).toEqual(edited);
 
 		// Once the import is over the same edit goes through.
 		await backend.rate(refOf(rated), 7);

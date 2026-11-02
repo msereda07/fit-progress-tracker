@@ -1,5 +1,4 @@
-// Black-box harness: runs the CLI named by FPT_BIN (Rust or TypeScript) exactly as the Rust
-// integration tests ran CARGO_BIN_EXE_fit-progress-tracker.
+// Black-box harness: runs the CLI named by FPT_BIN (default: the built TypeScript CLI) as a subprocess.
 
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import * as fs from "node:fs";
@@ -11,8 +10,8 @@ import { expect, onTestFinished } from "vitest";
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 export const FIXTURES = path.join(REPO, "tests/fixtures");
 
-/** CLI under test; defaults to the Rust debug build. */
-export const BIN = process.env.FPT_BIN ?? path.join(REPO, "target/debug/fit-progress-tracker");
+/** CLI under test; defaults to the built TypeScript CLI. */
+export const BIN = process.env.FPT_BIN ?? path.join(REPO, "packages/cli/bin/fit-progress-tracker");
 
 /** Rust `String::from_utf8(..).unwrap()`: throws on invalid UTF-8 instead of substituting U+FFFD. */
 export function strictUtf8(buf: Uint8Array): string {

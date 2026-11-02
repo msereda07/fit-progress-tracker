@@ -54,4 +54,4 @@ cp -- "$plugin_dir/main.js" "$plugin_dir/fpt-cli.mjs" "$plugin_dir/manifest.json
 printf '\nInstalled FIT Tracker to %s\n' "$destination"
 printf 'Restart Obsidian, then enable FIT Tracker in Settings > Community plugins.\n'
 printf 'Imports use the bundled CLI (fpt-cli.mjs) and need no further setup.\n'
-printf 'To use another CLI, such as the Rust build, set Settings > FIT Tracker > CLI binary.\n'
+printf 'To use another CLI build, set Settings > FIT Tracker > CLI binary.\n'
