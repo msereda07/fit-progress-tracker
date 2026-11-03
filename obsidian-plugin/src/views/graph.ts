@@ -2,6 +2,7 @@ import {
 	DropdownComponent,
 	FileSystemAdapter,
 	ItemView,
+	Menu,
 	Notice,
 	Plugin,
 	Setting,
@@ -13,7 +14,7 @@ import {
 } from "obsidian";
 import type { App } from "obsidian";
 import { Backend, BackendError } from "../backend";
-import type { ListItemsResult } from "../contract";
+import type { ListItemsResult, NoteLinks } from "../contract";
 import {
 	DISPLAY_SLIDERS,
 	FORCE_SLIDERS,
@@ -32,6 +33,9 @@ import {
 	GraphFilter,
 	GraphLayout,
 	GraphNode,
+	NODE_TYPE_INFO,
+	type NodeType,
+	nodeShape,
 	type NoteTarget,
 	sectionTarget,
 	targetLine,
@@ -93,6 +97,10 @@ export interface GraphDeps {
 	openNote?(absolutePath: string): void | Promise<void>;
 	/** Display + forces settings; without it the view starts from Obsidian's defaults and keeps changes in memory. */
 	graphConfig?: GraphConfigStore;
+	/** Imports unfetched links of the subject (an external node's "Import" action). */
+	importLinks?(context: GraphContext, urls: string[]): Promise<void>;
+	/** Opens a web link. Default: window.open. */
+	openUrl?(url: string): void;
 }
 
 const FILTER_LABELS: Record<GraphFilter, string> = {
@@ -131,6 +139,8 @@ export class GraphView extends ItemView {
 	private readonly deps: GraphDeps;
 	private subjectRef: GraphContext | null = null;
 	private data: ListItemsResult | null = null;
+	/** Unfetched links of the subject's notes, drawn as external nodes. */
+	private noteLinks: NoteLinks[] = [];
 	private layout: GraphLayout | null = null;
 	private active: GraphContext | null = null;
 	private filter: GraphFilter = "all";
@@ -155,6 +165,7 @@ export class GraphView extends ItemView {
 	private readonly arrowId = `fit-graph-arrow-${++arrowCounter}`;
 
 	private subtitleEl!: HTMLElement;
+	private typesEl!: HTMLElement;
 	private subjectDropdown!: DropdownComponent;
 	private attachmentsToggle!: ToggleComponent;
 	private canvasEl!: HTMLElement;
@@ -243,9 +254,13 @@ export class GraphView extends ItemView {
 				return;
 			}
 			const backend = this.deps.backend();
-			const [subjects, data] = await Promise.all([
+			const [subjects, data, links] = await Promise.all([
 				backend.listSubjects(context.semester),
 				backend.listItems(context.semester, context.subject),
+				// External nodes are extra: a failing `links` leaves the graph without them.
+				Promise.resolve()
+					.then(() => backend.links(context.semester, context.subject))
+					.catch(() => null),
 			]);
 			if (token !== this.loading) return;
 			if (!this.active || this.active.semester !== context.semester || this.active.subject !== context.subject) {
@@ -261,7 +276,9 @@ export class GraphView extends ItemView {
 			}
 			this.subjectDropdown.setValue(context.subject).setDisabled(subjects.length === 0);
 			this.data = data;
-			this.layout = buildGraphLayout(data);
+			this.noteLinks = links?.notes ?? [];
+			this.layout = buildGraphLayout(data, this.noteLinks);
+			this.renderTypeLegend();
 			if (this.selectedId && !this.layout.nodes.some((n) => n.id === this.selectedId)) this.selectedId = null;
 			this.subtitleEl.setText(`${data.subject.code} / ${data.subject.title}`);
 			this.renderGraph(SETTLE_ALPHA);
@@ -323,9 +340,10 @@ export class GraphView extends ItemView {
 			key.createSpan({ cls: `fit-graph-swatch ${entry.cls}` });
 			key.createSpan({ text: entry.text });
 		}
+		this.typesEl = legend.createDiv({ cls: "fit-graph-legend-row fit-graph-types" });
 		const footer = legend.createDiv({ cls: "fit-graph-legend-row is-footer" });
 		footer.createSpan({
-			text: "Select a node to rate it, double-click to open its study note, drag to move it. Click a section to open its hub, or for a resolved page the note where it was found.",
+			text: "Select a node to rate it, double-click to open its study note, drag to move it. Click a section to open its hub, or for a resolved page the note where it was found. Dashed nodes are links not fetched yet: click to open, right-click to import.",
 			cls: "fit-graph-hint",
 		});
 		const zoom = footer.createDiv({ cls: "fit-graph-zoom" });
@@ -421,6 +439,7 @@ export class GraphView extends ItemView {
 		this.contentEl.style.setProperty("--fit-graph-line-size", String(config.lineSizeMultiplier));
 		this.updateLabelOpacity();
 		const redraw =
+			config.hiddenTypes.join(",") !== before.hiddenTypes.join(",") ||
 			config.showAttachments !== before.showAttachments ||
 			config.showArrow !== before.showArrow ||
 			config.nodeSizeMultiplier !== before.nodeSizeMultiplier;
@@ -457,7 +476,64 @@ export class GraphView extends ItemView {
 	}
 
 	private visibleNodes(): GraphNode[] {
-		return (this.layout?.nodes ?? []).filter((n) => this.config.showAttachments || n.kind !== "attachment");
+		const hidden = new Set(this.config.hiddenTypes);
+		return (this.layout?.nodes ?? []).filter(
+			(n) => (this.config.showAttachments || n.kind !== "attachment") && (n.type === undefined || !hidden.has(n.type)),
+		);
+	}
+
+	/** One chip per node type present in the subject; clicking one hides or shows that type (saved with the graph settings). */
+	private renderTypeLegend(): void {
+		this.typesEl.empty();
+		const present = new Set((this.layout?.nodes ?? []).flatMap((n) => (n.type === undefined ? [] : [n.type])));
+		const hidden = new Set(this.config.hiddenTypes);
+		for (const type of Object.keys(NODE_TYPE_INFO) as NodeType[]) {
+			if (!present.has(type)) continue;
+			const info = NODE_TYPE_INFO[type];
+			const chip = this.typesEl.createEl("button", {
+				cls: `fit-graph-type-chip is-${nodeShape(type)}${hidden.has(type) ? " is-hidden" : ""}`,
+				attr: { "aria-pressed": String(!hidden.has(type)), "aria-label": `${hidden.has(type) ? "Show" : "Hide"} ${info.label}` },
+			});
+			chip.createSpan({ cls: "fit-graph-type-shape", text: info.badge });
+			chip.createSpan({ text: info.label });
+			chip.addEventListener("click", () => {
+				const next = hidden.has(type) ? this.config.hiddenTypes.filter((t) => t !== type) : [...this.config.hiddenTypes, type];
+				this.updateConfig({ hiddenTypes: next });
+				this.renderTypeLegend();
+			});
+		}
+	}
+
+	private openExternal(node: GraphNode): void {
+		if (node.url === undefined) return;
+		if (this.deps.openUrl) this.deps.openUrl(node.url);
+		else window.open(node.url);
+	}
+
+	private externalMenu(event: MouseEvent, node: GraphNode): void {
+		const url = node.url;
+		if (url === undefined) return;
+		event.preventDefault();
+		const menu = new Menu();
+		menu.addItem((item) => item.setTitle("Open in browser").setIcon("external-link").onClick(() => this.openExternal(node)));
+		const context = this.active;
+		const importLinks = this.deps.importLinks;
+		if (context && importLinks) {
+			menu.addItem((item) =>
+				item
+					.setTitle("Import into this subject")
+					.setIcon("download")
+					.onClick(async () => {
+						try {
+							await importLinks(context, [url]);
+							await this.refresh();
+						} catch (error) {
+							new Notice(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
+						}
+					}),
+			);
+		}
+		menu.showAtMouseEvent(event);
 	}
 
 	private fit(): void {
@@ -655,6 +731,18 @@ export class GraphView extends ItemView {
 				}
 			});
 		}
+		if (node.kind === "external") {
+			group.setAttribute("tabindex", "0");
+			group.setAttribute("role", "link");
+			group.setAttribute("aria-label", node.title);
+			group.addEventListener("click", () => {
+				if (!this.suppressClick) this.openExternal(node);
+			});
+			group.addEventListener("contextmenu", (event) => this.externalMenu(event, node));
+			group.addEventListener("keydown", (event) => {
+				if (event.key === "Enter") this.openExternal(node);
+			});
+		}
 		if (node.kind === "section" && node.links !== undefined) {
 			group.setAttribute("tabindex", "0");
 			group.setAttribute("role", "button");
@@ -679,10 +767,21 @@ export class GraphView extends ItemView {
 		group.addEventListener("pointerup", (event) => this.endDrag(event, sim, group));
 		group.addEventListener("pointercancel", (event) => this.endDrag(event, sim, group));
 
+		const shape = node.type === undefined ? null : nodeShape(node.type);
+		if (node.type !== undefined) group.addClass(`is-type-${node.type}`);
 		if (node.kind === "section") {
 			svgEl(group, "rect", { x: -r, y: -r, width: r * 2, height: r * 2, rx: SECTION_CORNER }, "fit-graph-body");
+		} else if (shape === "square") {
+			const side = r * 0.9;
+			svgEl(group, "rect", { x: -side, y: -side, width: side * 2, height: side * 2, rx: r * 0.25 }, "fit-graph-body");
+		} else if (shape === "diamond") {
+			svgEl(group, "polygon", { points: `0,${-r} ${r},0 0,${r} ${-r},0` }, "fit-graph-body");
 		} else {
 			svgEl(group, "circle", { r }, "fit-graph-body");
+		}
+		const badge = node.type === undefined ? "" : NODE_TYPE_INFO[node.type].badge;
+		if (badge !== "" && (node.kind === "item" || node.kind === "external")) {
+			svgEl(group, "text", { x: r * 0.75, y: -r * 0.85 }, "fit-graph-type-badge").textContent = badge;
 		}
 
 		if (node.kind === "course") {
@@ -691,7 +790,7 @@ export class GraphView extends ItemView {
 			const inner = node.state === "done" ? "✓" : node.rating !== null ? String(node.rating) : "";
 			if (inner) svgEl(group, "text", { y: 0 }, "fit-graph-node-text").textContent = inner;
 		}
-		if (node.kind === "section" || node.kind === "item") {
+		if (node.kind === "section" || node.kind === "item" || node.kind === "external") {
 			svgEl(group, "text", { y: r + LABEL_OFFSET }, "fit-graph-label").textContent = node.label;
 		}
 		return group;

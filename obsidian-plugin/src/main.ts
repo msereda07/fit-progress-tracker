@@ -6,6 +6,7 @@ import { register as registerInspector } from "./views/inspector";
 import { openGraph, refreshGraphs, register as registerGraph } from "./views/graph";
 import { OBSIDIAN_GRAPH_DEFAULTS, parseGraphConfig } from "./views/graph-forces";
 import type { GraphConfig } from "./views/graph-forces";
+import { MOODLE_ORIGIN, withSiteCookies } from "./session-model";
 import { SiteSignIn } from "./views/sign-in";
 import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
 import { MoodleConnection } from "./session";
@@ -58,8 +59,16 @@ export default class FitTrackerPlugin extends Plugin {
 			backend: () => this.backend(),
 			openGraph: (semester, subject) => openGraph(this, { semester, subject }),
 		});
+		const sites = new SiteSignIn(this);
 		registerGraph(this, {
 			backend: () => this.backend(),
+			importLinks: async ({ semester, subject }, urls) => {
+				const moodlePayload = urls.some((url) => url.startsWith(`${MOODLE_ORIGIN}/`)) ? await moodle.payload() : null;
+				const session = withSiteCookies(moodlePayload, await sites.cookies());
+				await this.backend().importLinks(session, semester, subject, urls, () => {}).done;
+				await this.backend().projectNotes(semester, subject);
+				await this.refreshViews();
+			},
 			context: async () => {
 				const backend = this.backend();
 				const semester = this.settings.semester || (await backend.listSemesters()).at(-1);
@@ -86,7 +95,6 @@ export default class FitTrackerPlugin extends Plugin {
 				},
 			},
 		});
-		const sites = new SiteSignIn(this);
 		const start = registerStart(this, {
 			moodle,
 			signIn: (request, context) => sites.signIn(request, context),

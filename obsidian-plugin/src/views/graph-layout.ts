@@ -2,11 +2,120 @@
 // Input is the `list-items` snapshot (TOML-authoritative); output is a fixed,
 // deterministic, source-order radial tree: course hub -> section hubs -> items -> attachments.
 
-import type { CompletionState, Int, Item, ListItemsResult, Section } from "../contract";
+import type { CompletionState, Int, Item, ListItemsResult, NoteLinks, Section } from "../contract";
 import { toNumber } from "../num";
 
-export type GraphNodeKind = "course" | "section" | "item" | "attachment";
-export type GraphTone = "course" | "section" | "done" | "working" | "todo" | "unrated" | "attachment";
+export type GraphNodeKind = "course" | "section" | "item" | "attachment" | "external";
+export type GraphTone = "course" | "section" | "done" | "working" | "todo" | "unrated" | "attachment" | "external";
+
+/** What a work item, attachment or unfetched link is; drawn as its own node shape and badge. */
+export type NodeType =
+	| "page"
+	| "pdf"
+	| "web"
+	| "external"
+	| "doc"
+	| "ppt"
+	| "video"
+	| "notebook"
+	| "archive"
+	| "code"
+	| "sheet"
+	| "image"
+	| "audio"
+	| "assignment"
+	| "folder"
+	| "file";
+
+export const NODE_TYPES: readonly NodeType[] = [
+	"page", "pdf", "web", "external", "doc", "ppt", "video", "notebook", "archive", "code", "sheet", "image", "audio", "assignment", "folder", "file",
+];
+
+export const NODE_TYPE_INFO: Readonly<Record<NodeType, { label: string; badge: string }>> = {
+	page: { label: "Page", badge: "" },
+	pdf: { label: "PDF", badge: "PDF" },
+	web: { label: "Web page", badge: "WEB" },
+	external: { label: "Not fetched", badge: "↗" },
+	doc: { label: "Document", badge: "DOC" },
+	ppt: { label: "Slides", badge: "PPT" },
+	video: { label: "Video", badge: "▶" },
+	notebook: { label: "Notebook", badge: "NB" },
+	archive: { label: "Archive", badge: "ZIP" },
+	code: { label: "Code", badge: "</>" },
+	sheet: { label: "Spreadsheet", badge: "XLS" },
+	image: { label: "Image", badge: "IMG" },
+	audio: { label: "Audio", badge: "♪" },
+	assignment: { label: "Assignment", badge: "✎" },
+	folder: { label: "Folder", badge: "DIR" },
+	file: { label: "Other file", badge: "FILE" },
+};
+
+export type NodeShape = "circle" | "square" | "diamond";
+
+/** Notes are circles, downloaded files rounded squares, web pages and unfetched links diamonds. */
+export function nodeShape(type: NodeType): NodeShape {
+	if (type === "page" || type === "assignment" || type === "folder") return "circle";
+	if (type === "web" || type === "external") return "diamond";
+	return "square";
+}
+
+const EXTENSIONS: ReadonlyArray<[NodeType, readonly string[]]> = [
+	["pdf", ["pdf"]],
+	["doc", ["doc", "docx", "odt", "rtf", "txt", "tex"]],
+	["ppt", ["ppt", "pptx", "odp", "key"]],
+	["video", ["mp4", "webm", "mkv", "mov", "avi"]],
+	["notebook", ["ipynb"]],
+	["archive", ["zip", "tar", "gz", "tgz", "7z", "rar", "bz2", "xz"]],
+	["code", ["c", "h", "cc", "cpp", "hpp", "py", "js", "ts", "java", "m", "vhd", "vhdl", "v", "rs", "go", "hs", "sh", "asm", "s"]],
+	["sheet", ["xls", "xlsx", "ods", "csv"]],
+	["image", ["png", "jpg", "jpeg", "gif", "svg", "webp", "bmp"]],
+	["audio", ["wav", "mp3", "ogg", "flac", "m4a", "l16"]],
+];
+
+function extensionOf(path: string): string {
+	const name = path.slice(path.lastIndexOf("/") + 1);
+	const dot = name.lastIndexOf(".");
+	return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
+}
+
+function typeOfExtension(ext: string): NodeType | null {
+	return EXTENSIONS.find(([, list]) => list.includes(ext))?.[0] ?? null;
+}
+
+/** Type a URL suggests; null for a Moodle page (course, section, mod/page). */
+function urlType(input: string | null): NodeType | null {
+	if (input === null) return null;
+	let url: URL;
+	try {
+		url = new URL(input);
+	} catch {
+		return null;
+	}
+	const host = url.hostname.toLowerCase();
+	if (host === "moodle.vut.cz") {
+		const mod = /^\/mod\/([a-z0-9_]+)\/view\.php$/.exec(url.pathname)?.[1];
+		if (mod === "assign") return "assignment";
+		if (mod === "folder") return "folder";
+		if (mod === "url") return "web";
+		return null;
+	}
+	if (/(^|\.)(youtube\.com|youtu\.be|vimeo\.com)$/.test(host)) return "video";
+	if (host === "colab.research.google.com") return "notebook";
+	return typeOfExtension(extensionOf(url.pathname)) ?? "web";
+}
+
+/** A work item's or attachment's type: a downloaded file by its extension, a note or fileless item by its source URL. */
+export function nodeType(path: string | null, url: string | null): NodeType {
+	if (path !== null) {
+		const ext = extensionOf(path);
+		const byExt = typeOfExtension(ext);
+		if (byExt !== null) return byExt;
+		if (ext !== "md") return "file";
+	}
+	const byUrl = urlType(url);
+	if (byUrl === "assignment" || byUrl === "folder" || byUrl === "video" || byUrl === "notebook" || byUrl === "web") return byUrl;
+	return path === null && byUrl !== null ? byUrl : "page";
+}
 export type GraphFilter = "all" | "todo" | "working" | "done" | "unrated";
 
 export interface GraphNode {
@@ -36,6 +145,10 @@ export interface GraphNode {
 	parent: string | null;
 	/** Section nodes: the notes a click opens (see `sectionTarget`). */
 	links?: SectionLinks;
+	/** Item, attachment and external nodes. */
+	type?: NodeType;
+	/** External nodes: the unfetched link. */
+	url?: string;
 }
 
 export interface SectionLinks {
@@ -177,7 +290,7 @@ function itemSpacing(item: Item): number {
 }
 
 /** Deterministic: the same snapshot always yields identical nodes, edges and bounds. */
-export function buildGraphLayout(data: ListItemsResult): GraphLayout {
+export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLinks[] = []): GraphLayout {
 	const nodes: GraphNode[] = [];
 	const edges: GraphEdge[] = [];
 	const code = data.subject.code ?? "";
@@ -280,6 +393,7 @@ export function buildGraphLayout(data: ListItemsResult): GraphLayout {
 					number: item.number,
 					path: item.path,
 					parent: sectionId,
+					type: nodeType(item.path, item.source_url),
 				});
 				edges.push({ id: `${sectionId}>${itemNodeId}`, from: sectionId, to: itemNodeId });
 
@@ -305,6 +419,7 @@ export function buildGraphLayout(data: ListItemsResult): GraphLayout {
 						number: null,
 						path: attachment.path,
 						parent: itemNodeId,
+						type: nodeType(attachment.path, attachment.source_url),
 					});
 					edges.push({ id: `${itemNodeId}>${attachmentId}`, from: itemNodeId, to: attachmentId });
 				});
@@ -313,7 +428,75 @@ export function buildGraphLayout(data: ListItemsResult): GraphLayout {
 		});
 	}
 
+	addExternals(nodes, edges, data, links, courseId);
 	return { nodes, edges, bounds: boundsOf(nodes) };
+}
+
+const EXTERNAL_RADIUS = 9;
+const EXTERNAL_DISTANCE = 56;
+const EXTERNAL_FAN = 0.35;
+
+/**
+ * One dashed node per unfetched web link (`links`), next to the item whose note links it, else the section whose hub
+ * links it, else the course. A link several notes share is one node with an edge from each.
+ */
+function addExternals(nodes: GraphNode[], edges: GraphEdge[], data: ListItemsResult, links: readonly NoteLinks[], courseId: string): void {
+	const owners = new Map<string, string>();
+	for (const node of nodes) if (node.kind === "item" && node.path !== null && !owners.has(node.path)) owners.set(node.path, node.id);
+	for (const section of data.sections) {
+		if (section.hub_path !== undefined && !owners.has(section.hub_path)) owners.set(section.hub_path, `section:${section.id}`);
+	}
+	const byId = new Map(nodes.map((n) => [n.id, n]));
+	const planned = new Map<string, { owner: string; url: string; label: string }[]>();
+	const seen = new Map<string, string>();
+	const edgeIds = new Set<string>();
+	for (const note of links) {
+		const owner = owners.get(note.path) ?? courseId;
+		for (const link of note.links) {
+			if (link.origin !== "web") continue;
+			const id = `external:${link.url}`;
+			if (!seen.has(id)) {
+				seen.set(id, owner);
+				const list = planned.get(owner) ?? [];
+				list.push({ owner, url: link.url, label: link.label });
+				planned.set(owner, list);
+			}
+			const edge = `${owner}>${id}`;
+			if (!edgeIds.has(edge)) {
+				edgeIds.add(edge);
+				edges.push({ id: edge, from: owner, to: id });
+			}
+		}
+	}
+	for (const [owner, list] of planned) {
+		const at = byId.get(owner) as GraphNode;
+		const outward = at.x === 0 && at.y === 0 ? null : Math.atan2(at.y, at.x);
+		list.forEach((link, k) => {
+			const angle = outward === null ? (2 * Math.PI * k) / list.length : outward + (k - (list.length - 1) / 2) * EXTERNAL_FAN;
+			const distance = at.r + EXTERNAL_DISTANCE;
+			const type = nodeType(null, link.url);
+			nodes.push({
+				id: `external:${link.url}`,
+				kind: "external",
+				label: truncateLabel(link.label),
+				title: `${link.label} - not fetched: ${link.url}`,
+				x: round(at.x + distance * Math.cos(angle)),
+				y: round(at.y + distance * Math.sin(angle)),
+				r: EXTERNAL_RADIUS,
+				tone: "external",
+				dashed: true,
+				rating: null,
+				state: null,
+				section: at.section,
+				address: null,
+				number: null,
+				path: null,
+				parent: owner,
+				type: type === "page" || type === "web" ? "external" : type,
+				url: link.url,
+			});
+		});
+	}
 }
 
 /** Bounding box including each node's label, so Fit never clips text. */

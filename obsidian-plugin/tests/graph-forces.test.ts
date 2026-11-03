@@ -79,6 +79,12 @@ describe("Obsidian graph config", () => {
 		expect(parseGraphConfig(null)).toEqual({});
 		expect(parseGraphConfig("[]")).toEqual({});
 	});
+
+	it("keeps only known node types as hidden, in type order, and defaults to none hidden", () => {
+		expect(parseGraphConfig({ hiddenTypes: ["video", "nope", 3, "pdf", "pdf"] })).toEqual({ hiddenTypes: ["pdf", "video"] });
+		expect(parseGraphConfig({ hiddenTypes: "pdf" })).toEqual({});
+		expect(OBSIDIAN_GRAPH_DEFAULTS.hiddenTypes).toEqual([]);
+	});
 });
 
 describe("force simulation", () => {
