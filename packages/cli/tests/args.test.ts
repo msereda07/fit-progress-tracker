@@ -98,6 +98,20 @@ describe("live limits", () => {
 		expect(() => liveLimits(new Map([["--max-file-mib", "18446744073709551615"]]))).toThrow(/^options: invalid-file-limit$/);
 		expect(liveLimits(new Map([["--depth", "007"]])).depth).toBe(7);
 	});
+
+	it("reads the fetch whitelist as cleaned, de-duplicated lists; empty allows nothing", () => {
+		const limits = liveLimits(
+			new Map([
+				["--allow-hosts", " Moodle.VUT.cz, https://www.fit.vut.cz/study/ ,,moodle.vut.cz"],
+				["--allow-activities", "page,mod_url,PAGE"],
+			]),
+		);
+		expect(limits.hosts).toEqual(["moodle.vut.cz", "www.fit.vut.cz"]);
+		expect(limits.activities).toEqual(["page", "url"]);
+		expect(liveLimits(new Map([["--allow-hosts", ""]])).hosts).toEqual([]);
+		expect(() => liveLimits(new Map([["--allow-hosts", "a b"]]))).toThrow(/^--allow-hosts: invalid host a b$/);
+		expect(() => liveLimits(new Map([["--allow-activities", "forum"]]))).toThrow(/^--allow-activities: invalid activity type forum$/);
+	});
 });
 
 describe("selection destination title", () => {

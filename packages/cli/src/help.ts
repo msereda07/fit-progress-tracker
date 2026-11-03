@@ -1,15 +1,15 @@
 export const HELP = `Commands:
   import-moodle --html PATH --destination SUBJECT_DIR [--code CODE]
-  import-moodle --url HTTPS_COURSE_URL --destination SUBJECT_DIR [--browser PATH] [--depth N] [--max-file-mib N] [--code CODE]
-  import-moodle --live select [--semester YEAR/TERM] [--browser PATH] [--depth N] [--max-file-mib N] [--code CODE]
+  import-moodle --url HTTPS_COURSE_URL --destination SUBJECT_DIR [--browser PATH] [--depth N] [--max-file-mib N] [--code CODE] [WHITELIST]
+  import-moodle --live select [--semester YEAR/TERM] [--browser PATH] [--depth N] [--max-file-mib N] [--code CODE] [WHITELIST]
   import-web --url PUBLIC_COURSE_URL --destination SUBJECT_DIR [--code CODE] [--title TITLE] [--depth N] [--max-file-mib N]
   import-web --destination SUBJECT_DIR [--depth N] [--max-file-mib N]  (refresh recorded web sources)
   links --semester YEAR/TERM --subject CODE  (links in imported notes not yet stored locally)
   import-links --semester YEAR/TERM --subject CODE --urls "URL URL..." [--max-file-mib N]
   --json --session-stdin session-check [--url HTTPS_COURSE_URL] [--file MOODLE_FILE_URL]
   --json --session-stdin moodle-courses [--semester YEAR/TERM]
-  --json --session-stdin check-moodle --url HTTPS_COURSE_URL [--destination SUBJECT_DIR] [--code CODE] [--depth N]
-  --json --session-stdin import-moodle --url HTTPS_COURSE_URL --destination SUBJECT_DIR [--code CODE] [--depth N] [--max-file-mib N]
+  --json --session-stdin check-moodle --url HTTPS_COURSE_URL [--destination SUBJECT_DIR] [--code CODE] [--depth N] [WHITELIST]
+  --json --session-stdin import-moodle --url HTTPS_COURSE_URL --destination SUBJECT_DIR [--code CODE] [--depth N] [--max-file-mib N] [WHITELIST]
   create-subject --semester YEAR/TERM --code CODE --title TITLE
   list-semesters
   list-subjects --semester YEAR/TERM
@@ -38,6 +38,10 @@ Options:
                ({"v":1,"origin":"https://moodle.vut.cz","cookies":[...]}; cookies may
                also hold www.fit.vut.cz ones for FIT website files); with --events,
                cancel lines follow it. Never pass cookies as arguments or environment.
+  WHITELIST    [--allow-hosts HOST,HOST...] [--allow-activities TYPE,TYPE...]: what a live
+               Moodle import fetches beyond the course page. Linked pages and URL activity
+               targets must be on a listed host (or its subdomain); activities must be of a
+               listed type (page, folder, assign, url). Omitted allows all; "" allows none.
   --semester   Defaults to the last selected semester when omitted
   --section    Required for numbered paths; disambiguates titles between sections
 

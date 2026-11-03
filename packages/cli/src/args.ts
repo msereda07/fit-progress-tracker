@@ -1,6 +1,8 @@
 // Port of the argument grammar in src/cli.rs. Error texts are part of the --json contract:
 // `errorCode` classifies failures by message, so every string here must match Rust exactly.
 
+import { normalizeActivity, normalizeHost } from "@fpt/core/src/shared/whitelist";
+
 export type Options = ReadonlyMap<string, string>;
 
 export interface Globals {
@@ -151,6 +153,8 @@ function nonnegative(input: string, label: string): bigint {
 export interface Limits {
 	depth: number;
 	maxFileBytes: bigint;
+	hosts?: readonly string[];
+	activities?: readonly string[];
 }
 
 export function liveLimits(options: Options): Limits {
@@ -159,7 +163,26 @@ export function liveLimits(options: Options): Limits {
 	const mib = nonnegative(options.get("--max-file-mib") ?? "512", "--max-file-mib");
 	const bytes = mib * MIB;
 	if (bytes > U64_MAX || bytes === 0n || bytes > ISIZE_MAX) throw new Error("options: invalid-file-limit");
-	return { depth: Number(depth), maxFileBytes: bytes };
+	const limits: Limits = { depth: Number(depth), maxFileBytes: bytes };
+	const hosts = whitelist(options, "--allow-hosts", normalizeHost, "host");
+	if (hosts !== undefined) limits.hosts = hosts;
+	const activities = whitelist(options, "--allow-activities", normalizeActivity, "activity type");
+	if (activities !== undefined) limits.activities = activities;
+	return limits;
+}
+
+/** A comma-separated `--allow-*` list; absent means no restriction, "" allows nothing. */
+function whitelist(options: Options, name: string, normalize: (entry: string) => string | undefined, label: string): string[] | undefined {
+	const raw = options.get(name);
+	if (raw === undefined) return undefined;
+	const out: string[] = [];
+	for (const entry of raw.split(",")) {
+		if (entry.trim() === "") continue;
+		const value = normalize(entry);
+		if (value === undefined) throw new Error(`${name}: invalid ${label} ${entry.trim()}`);
+		if (!out.includes(value)) out.push(value);
+	}
+	return out;
 }
 
 const CZECH: Readonly<Record<string, string>> = {

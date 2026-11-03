@@ -105,6 +105,109 @@
 	font-weight: var(--font-semibold);
 }
 
+/* Fetch whitelist chips (settings), after the hashtag chips of the ITU project's RecipeForm. */
+.fit-tracker-tags {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--size-4-1) calc(var(--size-4-1) * 1.5);
+}
+
+.fit-tracker-tag {
+	display: inline-flex;
+	align-items: center;
+	padding: var(--size-4-1) var(--size-4-3);
+	border: none;
+	border-radius: 999px;
+	background-color: var(--tag-background);
+	color: var(--tag-color);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-medium);
+	box-shadow: none;
+	cursor: text;
+	transition: transform 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.fit-tracker-tag:hover {
+	transform: scale(1.1);
+}
+
+.fit-tracker-tag:not(:focus-within):hover {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.fit-tracker-tag:focus-within {
+	background-color: var(--tag-background-hover);
+}
+
+.fit-tracker-tag input[type="text"],
+.fit-tracker-tag input[type="text"]:focus {
+	/* The chip grows with its text; `size` is the fallback where field-sizing is unsupported. */
+	field-sizing: content;
+	min-width: 1ch;
+	width: auto;
+	height: auto;
+	padding: 0;
+	border: none;
+	outline: none;
+	background: transparent;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+}
+
+.fit-tracker-tag input[type="text"]::placeholder {
+	color: var(--text-faint);
+}
+
+.fit-tracker-tag-remove {
+	display: inline-flex;
+	height: auto;
+	padding: var(--size-2-1) 0 var(--size-2-1) var(--size-2-2);
+	border: none;
+	background: transparent;
+	box-shadow: none;
+	color: inherit;
+	opacity: 0.6;
+	cursor: pointer;
+	transition: opacity 150ms ease;
+}
+
+.fit-tracker-tag:hover .fit-tracker-tag-remove {
+	opacity: 1;
+}
+
+.fit-tracker-tag-remove:hover {
+	background: transparent;
+	color: var(--text-error);
+}
+
+.fit-tracker-tag-remove svg {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}
+
+.fit-tracker-tag.fit-tracker-tag-add {
+	height: auto;
+	padding: var(--size-4-1) var(--size-4-2);
+	background-color: var(--background-modifier-hover);
+	color: var(--tag-color);
+	cursor: pointer;
+}
+
+.fit-tracker-tag-add svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+/* While the last chip (a new one) is edited, + hides. */
+.fit-tracker-tag:focus-within + .fit-tracker-tag-add {
+	display: none;
+}
+
 /* Bundled view styles */
 /* Start view (screens 00 and 04). Design tokens map to Obsidian variables per
    docs/design/obsidian-ui-spec.md section (a); nothing here hardcodes a colour. */

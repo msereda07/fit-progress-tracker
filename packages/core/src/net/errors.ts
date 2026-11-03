@@ -26,6 +26,9 @@ export class LiveError extends Error {
 export interface Limits {
 	depth: number;
 	maxFileBytes: bigint;
+	/** Fetch whitelist (`shared/whitelist`) of live Moodle imports; absent allows everything. */
+	hosts?: readonly string[];
+	activities?: readonly string[];
 }
 
 const U64_MAX = 0xffff_ffff_ffff_ffffn;

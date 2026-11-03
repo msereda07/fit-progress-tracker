@@ -75,6 +75,9 @@ export interface BackendOptions {
 	root: string;
 	/** `--depth` of live Moodle checks and imports; absent means the CLI default. */
 	depth?: number;
+	/** `--allow-hosts` / `--allow-activities` (fetch whitelist) of live Moodle checks and imports; absent allows all. */
+	allowHosts?: readonly string[];
+	allowActivities?: readonly string[];
 	timeoutMs?: number;
 	onStudyChanged?: (semester: string, subject: string) => Promise<void>;
 	/** Serialises study writes against imports per subject folder. Defaults to one queue shared by every Backend. */
@@ -179,6 +182,8 @@ export class Backend {
 	readonly prefixArgs: readonly string[];
 	readonly root: string;
 	readonly depth: number | null;
+	readonly allowHosts: readonly string[] | null;
+	readonly allowActivities: readonly string[] | null;
 	readonly timeoutMs: number;
 	private readonly engine: Engine;
 	private readonly queue: WriterQueue;
@@ -195,6 +200,8 @@ export class Backend {
 		this.nodeCommand = options.nodeCommand ?? "node";
 		this.root = options.root;
 		this.depth = options.depth ?? null;
+		this.allowHosts = options.allowHosts ?? null;
+		this.allowActivities = options.allowActivities ?? null;
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 		this.queue = options.queue ?? SHARED_QUEUE;
 		this.onStudyChanged = options.onStudyChanged;
@@ -478,17 +485,20 @@ export class Backend {
 		const args = ["--url", url];
 		if (destination) args.push("--destination", destination);
 		if (code) args.push("--code", code);
-		return (await this.runEvents<CourseCheckResult>("check-moodle", [...args, ...this.depthArgs()], () => {}, { session }).done).result;
+		return (await this.runEvents<CourseCheckResult>("check-moodle", [...args, ...this.limitArgs()], () => {}, { session }).done).result;
 	}
 
 	importLive(session: SessionPayload, url: string, destination: string, code: string, onEvent: (event: ImportEvent) => void): EventRun<ImportResult> {
-		const args = ["--url", url, "--destination", destination, "--code", code, ...this.depthArgs()];
+		const args = ["--url", url, "--destination", destination, "--code", code, ...this.limitArgs()];
 		return this.lockedEvents(resolve(destination), "import-moodle", () =>
 			this.runEvents<ImportResult>("import-moodle", args, onEvent, { session }));
 	}
 
-	private depthArgs(): string[] {
-		return this.depth === null ? [] : ["--depth", String(this.depth)];
+	private limitArgs(): string[] {
+		const args = this.depth === null ? [] : ["--depth", String(this.depth)];
+		if (this.allowHosts !== null) args.push("--allow-hosts", this.allowHosts.join(","));
+		if (this.allowActivities !== null) args.push("--allow-activities", this.allowActivities.join(","));
+		return args;
 	}
 
 	/** Links in the subject's imported notes that are not stored locally yet. */

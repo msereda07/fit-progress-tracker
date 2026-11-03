@@ -154,6 +154,38 @@ function hasAdditionalSources(subject: string): boolean {
 
 const contentCodes = (report: ImportReport): string[] => report.diagnostics.filter((d) => d.code.startsWith("content-")).map((d) => d.code);
 
+/** A published-course model with one Moodle URL activity, "ISS web" (`/mod/url/view.php?id=5`). */
+function urlActivityCourse(origin: string): Course {
+	const courseId = `moodle:${origin}:course:1`;
+	return {
+		source: { id: courseId, url: `${origin}/course/view.php?id=1` },
+		code: "ISS",
+		title: "Signals",
+		input_dir: null,
+		direct_files: new Map(),
+		diagnostics: [],
+		sections: [
+			{
+				source: { id: `${courseId}:section:7`, url: `${origin}/course/section.php?id=7` },
+				title: "Materials",
+				summary_html: "",
+				capture_dir: null,
+				activities: [
+					{
+						source: { id: `${courseId}:cm:5`, url: `${origin}/mod/url/view.php?id=5` },
+						title: "ISS web",
+						kind: "link-only",
+						inline_html: "",
+						detail_html: null,
+						capture: null,
+						files: [],
+					},
+				],
+			},
+		],
+	};
+}
+
 describe("web", () => {
 	it("should_scope_fit_course_pages_to_the_course_directory", () => {
 		const t = webTarget("https://www.fit.vut.cz/study/course/IFJ/public/materials/");
@@ -258,35 +290,8 @@ describe("web", () => {
 		const pub = await Server.start([reply(200, HTML, external, true), reply(200, HTML, external, true)]);
 		const moodle = await Server.start([reply(303, `Location: ${pub.url("/study/course/ISS/public/").href}\r\n`, "", true)]);
 		const origin = moodle.url("/").origin;
-		const courseId = `moodle:${origin}:course:1`;
 		const activityUrl = `${origin}/mod/url/view.php?id=5`;
-		const course: Course = {
-			source: { id: courseId, url: `${origin}/course/view.php?id=1` },
-			code: "ISS",
-			title: "Signals",
-			input_dir: null,
-			direct_files: new Map(),
-			diagnostics: [],
-			sections: [
-				{
-					source: { id: `${courseId}:section:7`, url: `${origin}/course/section.php?id=7` },
-					title: "Materials",
-					summary_html: "",
-					capture_dir: null,
-					activities: [
-						{
-							source: { id: `${courseId}:cm:5`, url: activityUrl },
-							title: "ISS web",
-							kind: "link-only",
-							inline_html: "",
-							detail_html: null,
-							capture: null,
-							files: [],
-						},
-					],
-				},
-			],
-		};
+		const course = urlActivityCourse(origin);
 		const subject = path.join(stage().root, "ISS");
 		await publishCourse(course, subject, { kind: "live", results: [] });
 		const s = session(moodle, pub);
@@ -315,6 +320,31 @@ describe("web", () => {
 		const { events } = await pickEvents(server, subject, [link]);
 		const file = events.find((e) => e.event === "file" && e.source_id === link.href);
 		expect(file).toMatchObject({ outcome: "failed", code: "login-required", sign_in: signIn });
+	});
+
+	it("follows a URL activity only to a whitelisted host and only while url activities are allowed", async () => {
+		const external = "<html><head><title>ISS</title></head><body><main><h1>Course web</h1><p>slides</p></main></body></html>";
+		const pub = await Server.start(Array.from({ length: 4 }, () => reply(200, HTML, external, true)));
+		const redirect = () => reply(303, `Location: ${pub.url("/study/course/ISS/public/").href}\r\n`, "", true);
+		const moodle = await Server.start([redirect(), redirect(), redirect()]);
+		const origin = moodle.url("/").origin;
+		const course = urlActivityCourse(origin);
+		const subject = path.join(stage().root, "ISS");
+		await publishCourse(course, subject, { kind: "live", results: [] });
+		const s = session(moodle, pub);
+		const staged = stage();
+		const extraPages = () => entries(load(path.join(subject, "ISS.toml")).doc, "items").filter((t) => (get(t, "id") ?? "").startsWith("extra-page-"));
+		await resolveUrlActivities(s, course, subject, { ...LIMITS, activities: ["page"] }, staged, new RecordingSink());
+		expect(moodle.requests.length).toBe(0);
+		// The target is resolved to check its host; a host off the list leaves the activity a link.
+		const sink = new RecordingSink();
+		await resolveUrlActivities(s, course, subject, { ...LIMITS, hosts: ["fit.vut.cz"] }, staged, sink);
+		expect([moodle.requests.length, pub.requests.length]).toEqual([1, 1]);
+		expect(sink.notices.map(([code]) => code)).toEqual(["not-whitelisted"]);
+		expect(extraPages()).toEqual([]);
+		await resolveUrlActivities(s, course, subject, { ...LIMITS, hosts: ["127.0.0.1"] }, staged, new RecordingSink());
+		expect(extraPages().length).toBe(1);
+		staged.cleanup();
 	});
 
 	it("should_list_import_and_refresh_picked_links", async () => {

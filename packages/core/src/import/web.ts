@@ -11,6 +11,7 @@ import { MoodleSession, type StagedFile } from "../net/http";
 import { OwnedStage, sweepDeadSessions } from "../net/stage";
 import { byteCompare, isWhitespace, lines, rsplitOnce, trim, trimEndMatches, trimStartMatches } from "../shared/text";
 import { decodeSegment, hrefOf, parseUrl, pathOf, queryPairs, sameOrigin } from "../shared/url";
+import { activityAllowed, hostAllowed } from "../shared/whitelist";
 import { relativeFile } from "../storage/discovery";
 import {
 	addArtifactAlias,
@@ -1638,7 +1639,7 @@ function hasDuplicatePicks(destination: string): boolean {
  * Follows the course's Moodle URL activities (`mod/url`, e.g. "ISS web") to the pages they point at, as a picked link
  * would: each lands in its activity's section, titled as on the course page, and later imports refresh it. Runs after
  * the course is published (placement reads its root note); activities already recorded are left to `refreshExtras`.
- * They are depth-1 pages, so depth 0 skips them.
+ * They are depth-1 pages, so depth 0 skips them, and so does the fetch whitelist without `url` or the target's host.
  */
 export async function resolveUrlActivities(
 	session: MoodleSession,
@@ -1648,7 +1649,7 @@ export async function resolveUrlActivities(
 	stage: OwnedStage,
 	sink: LiveSink,
 ): Promise<void> {
-	if (limits.depth < 1) return;
+	if (limits.depth < 1 || !activityAllowed(limits.activities, "url")) return;
 	const recorded = new Set(recordedExtras(destination).map((u) => urlKey(hrefOf(u))));
 	const urls: URL[] = [];
 	for (const activity of course.sections.flatMap((s) => s.activities)) {
@@ -1657,11 +1658,32 @@ export async function resolveUrlActivities(
 		if (url === undefined || !session.isMoodle(url) || pathOf(url) !== "/mod/url/view.php") continue;
 		if (!recorded.has(urlKey(hrefOf(url)))) urls.push(url);
 	}
-	if (urls.length === 0) return;
-	const fetched = await fetchLinks(session, urls, limits, stage, sink);
+	const allowed = await whitelistedTargets(session, urls, limits, sink);
+	if (allowed.length === 0) return;
+	const fetched = await fetchLinks(session, allowed, limits, stage, sink);
 	const p = publishLinks(destination, fetched, sink);
 	noticeOrFail(sink, "url-activities", `url activities: imported=${p.imported} failures=${p.failures}`, "url activities");
 	echoLinkDiagnostics(sink, p.report);
+}
+
+/** The URL activities whose target is on a whitelisted host; one whose target cannot be resolved is skipped too. */
+async function whitelistedTargets(session: MoodleSession, urls: URL[], limits: Limits, sink: LiveSink): Promise<URL[]> {
+	if (limits.hosts === undefined) return urls;
+	const out: URL[] = [];
+	for (const url of urls) {
+		let target: URL;
+		try {
+			target = (await interruptible(sink, session.moodleTarget(url))) ?? url;
+		} catch (error) {
+			const e = asLive(error);
+			if (e.code === "cancelled") throw e;
+			sink.warning("url-activity-unresolved", `url activity ${hrefOf(url)}: ${e.message}`);
+			continue;
+		}
+		if (hostAllowed(limits.hosts, target)) out.push(url);
+		else noticeOrFail(sink, "not-whitelisted", `url activity ${hrefOf(url)} left as a link: ${target.hostname} is not a whitelisted host`, "url activities");
+	}
+	return out;
 }
 
 /** Re-fetches the subject's additional sources after a course import; Moodle links only when `includeMoodle`. */
