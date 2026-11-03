@@ -166,8 +166,35 @@ export function sanitize(html: string, baseUrl: string, notePath: string, links:
 	return children(parseHtmlFragment(html).root, baseUrl, notePath, links);
 }
 
+/**
+ * At most one empty line in a row. Whitespace-only lines are kept: htmd writes `<br>` as a `"  "` hard-break line,
+ * which is content, not spacing. Fenced code blocks (``` or ~~~, indented up to 3 spaces) are kept byte for byte.
+ */
+export function collapseBlankLines(markdown: string): string {
+	const out: string[] = [];
+	let fence: string | null = null;
+	let blank = false;
+	for (const line of markdown.split("\n")) {
+		const open = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+		if (fence !== null) {
+			out.push(line);
+			if (open !== undefined && open[0] === fence[0] && open.length >= fence.length && trim(line.slice(line.indexOf(open) + open.length)) === "") fence = null;
+			continue;
+		}
+		if (open !== undefined) fence = open;
+		if (line === "") {
+			if (!blank) out.push("");
+			blank = true;
+			continue;
+		}
+		blank = false;
+		out.push(line);
+	}
+	return out.join("\n");
+}
+
 export function fragment(html: string, baseUrl: string, notePath: string, links: LinkMap): string {
-	return htmlToMarkdown(sanitize(html, baseUrl, notePath, links), { olNumberSpacing: 1, ulBulletSpacing: 1, bullet: "-" });
+	return collapseBlankLines(htmlToMarkdown(sanitize(html, baseUrl, notePath, links), { olNumberSpacing: 1, ulBulletSpacing: 1, bullet: "-" }));
 }
 
 function heading(label: string, url: string, note: string, links: LinkMap, level: number): string {
@@ -199,13 +226,13 @@ export function renderCourseWithHubs(course: Course, notePath: string, links: Li
 			out += "\n\n";
 		}
 	}
-	return `${trimEnd(out)}\n`;
+	return `${trimEnd(collapseBlankLines(out))}\n`;
 }
 
 export function renderActivity(activity: Activity, notePath: string, links: LinkMap): string {
 	let out = `<a id="cm-${lastSegment(activity.source.id)}"></a>\n\n# ${convert(escapeHtml(activity.title))}\n\n`;
 	out += fragment(activity.detail_html ?? activity.inline_html, activity.source.url, notePath, links);
-	return `${trimEnd(out)}\n`;
+	return `${trimEnd(collapseBlankLines(out))}\n`;
 }
 
 function hubFiles(files: readonly FileReference[], indent: string, hubPath: string, links: LinkMap, seen: Set<string>): [string, boolean] {
@@ -241,7 +268,7 @@ export function renderSectionHub(course: Course, section: Section, hubPath: stri
 	}
 	if (!listed) out += "No materials were imported for this section.\n";
 	out += "\n## Moje poznámky\n";
-	return out;
+	return collapseBlankLines(out);
 }
 
 export function noteAliases(course: Course): Map<string, string> {

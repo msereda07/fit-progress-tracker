@@ -119,7 +119,7 @@ beforeAll(() => {
 	walk(GOLDENS, GOLDENS, golden);
 }, 600_000);
 
-describe("rust goldens", () => {
+describe("import goldens", () => {
 	it("every golden directory is a LAYOUT.txt category", () => {
 		const dirs = new Set(golden.filter((g) => g.includes("/")).map((g) => g.split("/")[0] as string));
 		expect([...dirs].filter((d) => !categories.includes(d))).toEqual([]);

@@ -2,6 +2,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { collapseBlankLines } from "../src/import/markdown";
 import type { Course, FileReference } from "../src/import/model";
 import { readCourseHtml, urlKey } from "../src/import/moodle";
 import { artifactLinks, type ImportReport, type MaterialResult, name, publishCourse } from "../src/import/saved";
@@ -192,6 +193,15 @@ describe("import::saved tests", () => {
 		expect(current).not.toBe(artifactPath);
 		expect(fs.readFileSync(path.join(out, artifactPath), "utf8")).toBe(body);
 		expect(fs.readFileSync(path.join(out, changed.root_note as string), "utf8")).toContain("manual-2-2.pdf");
+	});
+});
+
+describe("collapseBlankLines", () => {
+	it("keeps at most one empty line, leaves hard-break lines and fenced code alone", () => {
+		expect(collapseBlankLines("a\n\n\n\nb\n\n\nc")).toBe("a\n\nb\n\nc");
+		expect(collapseBlankLines("a  \n  \n\n\nb")).toBe("a  \n  \n\nb");
+		expect(collapseBlankLines("x\n\n\n```c\nint a;\n\n\n\nint b;\n```\n\n\ny")).toBe("x\n\n```c\nint a;\n\n\n\nint b;\n```\n\ny");
+		expect(collapseBlankLines("~~~~\n```\n\n\n~~~~\n\n\nz")).toBe("~~~~\n```\n\n\n~~~~\n\nz");
 	});
 });
 

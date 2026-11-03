@@ -942,6 +942,28 @@ describe("moodle_storage", () => {
 		expect(aot(phase04Root(again), "versions").length).toBe(1);
 	});
 
+	it("refreshes notes rendered before the blank-line collapse: unedited ones update, edited ones keep the user's text", async () => {
+		for (const edited of [false, true]) {
+			const dir = new FixtureDir();
+			const course = () => phase04Course("<p>A</p><p>B</p>");
+			const first = phase04Root(await phase04Publish(course(), dir));
+			const path = must(first.str("path"));
+			const current = fs.readFileSync(dir.join(path), "utf8");
+			// What an earlier version wrote: the same note with runs of empty lines.
+			const old = current.replaceAll("\n\n", "\n\n\n");
+			expect(old).not.toBe(current);
+			fs.writeFileSync(dir.join(must(at(aot(first, "versions")).str("rendered_baseline"))), old);
+			fs.writeFileSync(dir.join(path), edited ? `${old}\nmy note\n` : old);
+			const root = phase04Root(await phase04Publish(course(), dir));
+			if (edited) {
+				expect(fs.readFileSync(dir.join(path), "utf8")).toBe(`${old}\nmy note\n`);
+			} else {
+				expect(fs.readFileSync(dir.join(must(root.str("path"))), "utf8")).toBe(current);
+				expect(root.has("reviews")).toBe(false);
+			}
+		}
+	});
+
 	it("metadata_should_keep_one_work_and_hand_edits_across_move", () => {
 		let d = doc();
 		const section: Section = {

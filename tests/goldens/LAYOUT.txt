@@ -1,5 +1,7 @@
-Goldens recorded from the former Rust implementation for the TypeScript port - do not edit.
-The Rust generator has been removed; these files are a frozen reference for packages/core/tests/import-golden.test.ts.
+Goldens recorded from the former Rust implementation for the TypeScript port - do not edit by hand.
+The Rust generator has been removed; these files are the reference for packages/core/tests/import-golden.test.ts.
+2.3: markdown/ regenerated from the TS port after the blank-line collapse (empty lines removed only); the
+semantic_probe values in probe/ and compare/ stay frozen.
 
 corpus/                 INPUT (extract-corpus.mjs): HTML literals from the Rust tests, index.json provenance, pairs.json
 model/<fixture>.json    readers' Course model (read_course_html, apply_*_html, read_frontpage); model/corpus.json for corpus
