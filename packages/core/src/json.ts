@@ -29,12 +29,16 @@ export function moodleSourceId(doc: TomlDocument): string | null {
 }
 
 export function sectionsJson(doc: TomlDocument): Section[] {
-	return entries(doc, "sections").map((s) => ({
-		id: field(s, "id"),
-		title: field(s, "title"),
-		path: s.str("path") ?? null,
-		source_url: s.str("source_url") ?? null,
-	}));
+	return entries(doc, "sections").map((s) => {
+		const out: Section = { id: field(s, "id"), title: field(s, "title"), path: s.str("path") ?? null, source_url: s.str("source_url") ?? null };
+		const parent = s.str("parent");
+		if (parent !== undefined) out.parent = parent;
+		const found = s.str("found_in");
+		if (found !== undefined) out.found_in = found;
+		const anchor = s.str("found_anchor");
+		if (anchor !== undefined) out.found_anchor = anchor;
+		return out;
+	});
 }
 
 function attachmentsJson(doc: TomlDocument, id: string): Attachment[] {

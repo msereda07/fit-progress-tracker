@@ -190,7 +190,7 @@ export function upsertSection(doc: TomlDocument, section: Section, preferredPath
 	const taken = (id: string): boolean => list.some((t) => get(t, "id") === id);
 	let id: string;
 	if (web) {
-		const prefix = extra ? "extra-section" : "web-section";
+		const prefix = section.source.id.includes("::page-section:") ? "page-section" : extra ? "extra-section" : "web-section";
 		let n = 1;
 		while (taken(`${prefix}-${n}`)) n++;
 		id = `${prefix}-${n}`;

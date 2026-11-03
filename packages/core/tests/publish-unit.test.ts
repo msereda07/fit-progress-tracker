@@ -1,5 +1,6 @@
 // Ports of the in-source #[cfg(test)] tests of src/storage/import.rs (2) and src/import/saved.rs (3).
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { collapseBlankLines } from "../src/import/markdown";
@@ -9,7 +10,7 @@ import { artifactLinks, type ImportReport, type MaterialResult, name, publishCou
 import { LiveError, newLimits } from "../src/net";
 import { sortedKeys } from "../src/shared/text";
 import { artifactForUrl, readSized } from "../src/storage/import";
-import { entries, load } from "../src/storage/manifest";
+import { entries, load, newSubject, validateMetadata } from "../src/storage/manifest";
 import { ensureDir } from "../src/storage/workspace";
 import { fixture, reply, runCleanups, Server, session, stage } from "./net-helpers";
 
@@ -193,6 +194,22 @@ describe("import::saved tests", () => {
 		expect(current).not.toBe(artifactPath);
 		expect(fs.readFileSync(path.join(out, artifactPath), "utf8")).toBe(body);
 		expect(fs.readFileSync(path.join(out, changed.root_note as string), "utf8")).toContain("manual-2-2.pdf");
+	});
+});
+
+describe("section parents", () => {
+	it("accepts nested page-sections and rejects an unknown parent, a cycle and a non-string found_in", () => {
+		const subject = fs.mkdtempSync(path.join(os.tmpdir(), "fpt-parents-"));
+		const doc = (rows: [string, Record<string, string>][]) => {
+			const d = newSubject("IAL", "Algoritmy");
+			for (const [id, extra] of rows) d.pushTable(d.root, "sections", [["id", id], ["title", id], ...Object.entries(extra)]);
+			return d;
+		};
+		expect(() => validateMetadata(subject, doc([["s", {}], ["p1", { parent: "s", found_in: "IAL.md" }], ["p2", { parent: "p1" }]]))).not.toThrow();
+		expect(() => validateMetadata(subject, doc([["p1", { parent: "gone" }]]))).toThrow("unknown parent");
+		expect(() => validateMetadata(subject, doc([["a", { parent: "b" }], ["b", { parent: "a" }]]))).toThrow("parent cycle");
+		expect(() => validateMetadata(subject, doc([["a", { parent: "a" }]]))).toThrow("parent cycle");
+		expect(() => validateMetadata(subject, doc([["a", { found_in: "../outside.md" }]]))).toThrow();
 	});
 });
 

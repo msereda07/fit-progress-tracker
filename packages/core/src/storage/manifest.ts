@@ -84,6 +84,21 @@ function validateTree(entry: Table, subject: string, context: string): void {
 	}
 }
 
+/** A section's `parent` names another existing section, and following parents never comes back to it. */
+function validateSectionParents(doc: TomlDocument): void {
+	const parents = new Map<string, string | undefined>();
+	for (const t of entries(doc, "sections")) parents.set(field(t, "id"), t.str("parent"));
+	for (const [id, parent] of parents) {
+		if (parent === undefined) continue;
+		if (!parents.has(parent)) throw new Error(`section ${id}: unknown parent ${parent}`);
+		const seen = new Set([id]);
+		for (let at: string | undefined = parent; at !== undefined; at = parents.get(at)) {
+			if (seen.has(at)) throw new Error(`section ${id}: parent cycle`);
+			seen.add(at);
+		}
+	}
+}
+
 /** Identity and imported-artifact checks (Rust `storage::import::validate_metadata`). */
 export function validateMetadata(subject: string, doc: TomlDocument): void {
 	const ids = new Set<string>();
@@ -102,9 +117,15 @@ export function validateMetadata(subject: string, doc: TomlDocument): void {
 				if (source !== undefined && t.str("path") === undefined) throw new Error(`imported section ${id} requires a string path`);
 				const p = t.str("path");
 				if (p !== undefined) relativeFile(subject, p);
+				for (const k of ["parent", "found_in", "found_anchor"]) {
+					if (t.hasValue(k) && t.str(k) === undefined) throw new Error(`section ${id}: ${k} must be a string`);
+				}
+				const found = t.str("found_in");
+				if (found !== undefined) relativeFile(subject, found);
 			}
 		}
 	}
+	validateSectionParents(doc);
 	validateArtifacts(subject, doc);
 }
 

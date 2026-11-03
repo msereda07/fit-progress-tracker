@@ -30,11 +30,17 @@ import { LiveError, newLimits } from "../src/net/errors";
 import { toggleTarget, rateTarget } from "../src/storage/edit";
 import { artifactForUrl, get } from "../src/storage/import";
 import { entries, load, rating, replaceChecked } from "../src/storage/manifest";
-import type { TomlDocument } from "../src/toml/document";
+import type { Table, TomlDocument } from "../src/toml/document";
 import { RecordingSink } from "./live-helpers";
 import { fixture, type Reply, reply, runCleanups, Server, session, stage } from "./net-helpers";
 
 afterEach(runCleanups);
+
+/** `[parent, path, found_in, found_anchor]` of a section row. */
+function sectionRow(doc: TomlDocument, id: string): (string | undefined)[] {
+	const t = entries(doc, "sections").find((s) => get(s, "id") === id);
+	return t === undefined ? [] : ["parent", "path", "found_in", "found_anchor"].map((k) => get(t, k));
+}
 
 const HTML = "Content-Type: text/html; charset=UTF-8\r\n";
 const LIMITS = newLimits(1, 1n);
@@ -302,8 +308,10 @@ describe("web", () => {
 		await resolveUrlActivities(s, course, subject, LIMITS, staged, new RecordingSink());
 		const doc = load(path.join(subject, "ISS.toml")).doc;
 		const page = entries(doc, "items").find((t) => get(t, "source_url") === activityUrl && (get(t, "id") ?? "").startsWith("extra-page-"));
-		// In the activity's course section (the course-page title needs the real Moodle host, see moodleActivity).
-		expect(page === undefined ? undefined : [get(page, "section"), get(page, "path")]).toEqual(["moodle-section-7", "Materials/Course web/index.md"]);
+		// A section of its own inside the activity's course section, found at the activity in the course note (the
+		// course-page title needs the real Moodle host, see moodleActivity).
+		expect(page === undefined ? undefined : [get(page, "section"), get(page, "path")]).toEqual(["page-section-1", "Materials/Course web/index.md"]);
+		expect(sectionRow(doc, "page-section-1")).toEqual(["moodle-section-7", "Materials/Course web", "ISS.md", "cm-5"]);
 		expect(fs.readFileSync(path.join(subject, "Materials/Course web/index.md"), "utf8")).toContain("slides");
 		// A later import leaves the recorded page to the additional-sources refresh instead of fetching it again.
 		await resolveUrlActivities(s, course, subject, LIMITS, staged, new RecordingSink());
@@ -384,11 +392,13 @@ describe("web", () => {
 		const extras = entries(doc, "items")
 			.filter((t) => (get(t, "id") ?? "").startsWith("extra-"))
 			.map((t) => [get(t, "id"), get(t, "section"), get(t, "path")]);
+		// A picked page is a section of its own (folder = page folder) holding its note and files.
 		expect(extras).toEqual([
 			["extra-file-1", "web-section-1", "web/Course site/public/notes.pdf"],
-			["extra-page-1", "web-section-1", "web/Course site/public/Deeper/index.md"],
-			["extra-file-2", "web-section-1", "web/Course site/public/Deeper/extra.pdf"],
+			["extra-page-1", "page-section-1", "web/Course site/public/Deeper/index.md"],
+			["extra-file-2", "page-section-1", "web/Course site/public/Deeper/extra.pdf"],
 		]);
+		expect(sectionRow(doc, "page-section-1")).toEqual(["web-section-1", "web/Course site/public/Deeper", "web/Course site/public/other.md", undefined]);
 		const deeperNote = fs.readFileSync(path.join(subject, extras[1]?.[2] as string), "utf8");
 		expect(deeperNote.includes("one") && deeperNote.includes("](extra.pdf)"), deeperNote).toBe(true);
 		const after = unresolvedLinks(first.manifest);
@@ -402,6 +412,46 @@ describe("web", () => {
 		const otherNote = fs.readFileSync(path.join(subject, itemPath("web-page-2")), "utf8");
 		expect(otherNote, otherNote).toContain("](notes.pdf)");
 		expect(otherNote, otherNote).not.toContain(notesUrl.href);
+	});
+
+	it("nests a page picked from inside another picked page, and refreshes a pre-2.3 manifest into page-sections", async () => {
+		const subject = await courseSubject();
+		const page = (url: string, title: string, content: string): [URL, Fetched] => [
+			new URL(url),
+			{ kind: "page", page: { url, base: url, title, document_title: null, heading: null, content }, files: [] },
+		];
+		const a = page("https://example.org/a.html", "A", '<p><a href="https://example.org/b.html">B</a></p>');
+		const b = page("https://example.org/b.html", "B", "<p>b</p>");
+		const file = publishLinks(subject, [a], new RecordingSink()).report.manifest;
+		publishLinks(subject, [b], new RecordingSink());
+		let doc = load(file).doc;
+		const row = (id: string) => [field(doc, id, "section"), field(doc, id, "path")];
+		expect(row("extra-page-1")).toEqual(["page-section-1", "Additional sources/A/index.md"]);
+		expect(row("extra-page-2")).toEqual(["page-section-2", "Additional sources/A/B/index.md"]);
+		const extra = (entries(doc, "sections").find((t) => get(t, "title") === "Additional sources") as Table).str("id");
+		expect(sectionRow(doc, "page-section-1")).toEqual([extra, "Additional sources/A", undefined, undefined]);
+		expect(sectionRow(doc, "page-section-2")).toEqual(["page-section-1", "Additional sources/A/B", "Additional sources/A/index.md", undefined]);
+
+		// What 2.2 wrote: the same files, both pages as items of "Additional sources", no page-sections; a rating.
+		let text = fs.readFileSync(file, "utf8");
+		text = text.replace(/\[\[sections\]\]\nid = "page-section-\d"\n[\s\S]*?(?=\n\[\[)/g, "").replaceAll(/section = "page-section-\d"/g, `section = "${extra}"`);
+		text = text.replace('id = "extra-page-1"\n', 'id = "extra-page-1"\nrating = 7\n');
+		fs.writeFileSync(file, text);
+		expect(entries(load(file).doc, "sections").some((t) => (get(t, "id") ?? "").startsWith("page-section-"))).toBe(false);
+		const before = fs.readdirSync(path.join(subject, "Additional sources"), { recursive: true }).map(String).sort();
+
+		// The refresh re-homes them into page-sections without moving or dropping a file; ids and progress stay.
+		// (A's note now links B locally, so A also gets a new version beside the old one, as in 2.2.)
+		publishLinks(subject, [a, b], new RecordingSink());
+		doc = load(file).doc;
+		expect(row("extra-page-1")[1]?.startsWith("Additional sources/A/")).toBe(true);
+		expect(row("extra-page-2")[1]).toBe("Additional sources/A/B/index.md");
+		const own = (id: string) => entries(doc, "sections").find((t) => get(t, "id") === field(doc, id, "section")) as Table;
+		expect([own("extra-page-1").str("path"), own("extra-page-1").str("parent")]).toEqual(["Additional sources/A", extra]);
+		expect([own("extra-page-2").str("path"), own("extra-page-2").str("parent")]).toEqual(["Additional sources/A/B", own("extra-page-1").str("id")]);
+		expect(entries(doc, "items").find((t) => get(t, "id") === "extra-page-1")?.value("rating")).toBe(7n);
+		const after = new Set(fs.readdirSync(path.join(subject, "Additional sources"), { recursive: true }).map(String));
+		expect(before.filter((f) => !after.has(f))).toEqual([]);
 	});
 
 	it("should_place_a_moodle_activity_in_its_course_section_and_move_an_earlier_copy", async () => {
@@ -433,7 +483,9 @@ describe("web", () => {
 		// With it, the activity sits in its course section under its course-page title, moved once.
 		publish();
 		doc = load(file).doc;
-		expect(["section", "title", "path"].map((f) => item(doc, f))).toEqual(["moodle-section-136698", "Oznámení", "Úvod/Oznámení/index.md"]);
+		expect(["section", "title", "path"].map((f) => item(doc, f))).toEqual(["page-section-1", "Oznámení", "Úvod/Oznámení/index.md"]);
+		// Its section moved along and now sits in the course section, found at the activity in the course note.
+		expect(sectionRow(doc, "page-section-1")).toEqual(["moodle-section-136698", "Úvod/Oznámení", "IAL.md", "cm-712820"]);
 		expect(fs.statSync(path.join(subject, "Úvod/Oznámení/index.md")).isFile()).toBe(true);
 		expect(fs.existsSync(path.join(subject, "Additional sources"))).toBe(false);
 		expect(entries(doc, "sections").some((t) => get(t, "title") === "Additional sources")).toBe(false);

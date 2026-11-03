@@ -53,6 +53,8 @@ const PAGE_BUDGET = 100;
 const PAGE_EXTENSIONS = ["php", "html", "htm", "shtml", "xhtml", "asp", "aspx", "jsp", "cgi"];
 const NOTE_LIMIT = 4 * 1024 * 1024;
 const EXTRA_SECTION = "Additional sources";
+/** `source_id` infix of a picked page's own section: `extra:<CODE>::page-section:<page url>`. */
+const PAGE_SECTION = "::page-section:";
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const asciiLower = (s: string): string => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
@@ -1051,6 +1053,9 @@ interface Placement {
 	section: string | null;
 	/** Course-page title of a Moodle activity; `null` keeps the fetched page title. */
 	title: string | null;
+	/** Subject-relative note that links the URL, and the `<a id>` anchor of the block linking it; null if unknown. */
+	note: string | null;
+	anchor: string | null;
 }
 
 class Places {
@@ -1078,7 +1083,7 @@ class Places {
 		const recorded = recordedRaw !== undefined && (root === undefined || recordedRaw.section !== this.extraSection) ? recordedRaw : undefined;
 		const found = recorded ?? root ?? this.noted.get(key);
 		if (found === undefined) return null;
-		return { folder: found.folder, section: found.section, title: activity?.title ?? null };
+		return { folder: found.folder, section: found.section, title: activity?.title ?? null, note: found.note, anchor: found.anchor };
 	}
 }
 
@@ -1120,6 +1125,8 @@ function rootActivities(destination: string, doc: TomlDocument): [Map<string, Pl
 	};
 	let section: [string, string, string] | undefined;
 	let activity: string | null = null;
+	/** Anchor of the block a link sits in: the activity's `cm-N`, else its section's `section-N`. */
+	let block: string | null = null;
 	for (const raw of lines(bytes.toString("utf8"))) {
 		const line = trim(raw);
 		const number = anchor(line, "section");
@@ -1127,22 +1134,24 @@ function rootActivities(destination: string, doc: TomlDocument): [Map<string, Pl
 		if (number !== null) {
 			section = sections.find(([n]) => n === number);
 			activity = null;
+			block = `section-${number}`;
 		} else if (cm !== null) {
 			activity = cm;
+			block = `cm-${cm}`;
 		} else if (line.startsWith("#")) {
 			const id = activity;
 			activity = null;
 			if (id !== null && section !== undefined) {
 				const heading = trim(trimStartMatches(line, "#"));
 				const title = markdownLinks(heading)[0]?.[0] ?? heading;
-				out.set(id, { folder: section[2], section: section[1], title: trim(title.replaceAll("\\", "")) });
+				out.set(id, { folder: section[2], section: section[1], title: trim(title.replaceAll("\\", "")), note: path, anchor: `cm-${id}` });
 			}
 		}
 		// Any other link of a section block sits in that section too, the first one wins.
 		if (section !== undefined) {
 			for (const [, url] of markdownLinks(line)) {
 				const key = urlKey(url);
-				if (!links.has(key)) links.set(key, { folder: section[2], section: section[1], title: null });
+				if (!links.has(key)) links.set(key, { folder: section[2], section: section[1], title: null, note: path, anchor: block });
 			}
 		}
 	}
@@ -1156,10 +1165,21 @@ function rootActivities(destination: string, doc: TomlDocument): [Map<string, Pl
 function placements(manifestPath: string, doc: TomlDocument): Places {
 	const destination = manifestPath.slice(0, manifestPath.lastIndexOf("/")) || "/";
 	const recorded = new Map<string, Placement>();
+	// A page's own item lives in its page-section; the page itself sits in that section's parent.
+	const ownSection = new Map<string, [string, string | null]>();
+	for (const t of entries(doc, "sections")) {
+		const id = get(t, "id");
+		const url = get(t, "source_url");
+		if (id !== undefined && url !== undefined && (get(t, "source_id") ?? "").includes(PAGE_SECTION)) ownSection.set(id, [urlKey(url), get(t, "parent") ?? null]);
+	}
 	for (const t of entries(doc, "items")) {
 		const url = get(t, "source_url");
 		const folder = get(t, "extra_folder");
-		if (url !== undefined && folder !== undefined) recorded.set(urlKey(url), { folder, section: get(t, "section") ?? null, title: null });
+		if (url === undefined || folder === undefined) continue;
+		let section = get(t, "section") ?? null;
+		const own = section === null ? undefined : ownSection.get(section);
+		if (own !== undefined && own[0] === urlKey(url)) section = own[1];
+		recorded.set(urlKey(url), { folder, section, title: null, note: null, anchor: null });
 	}
 	const sections: [string, string][] = [];
 	for (const t of entries(doc, "sections")) {
@@ -1180,7 +1200,7 @@ function placements(manifestPath: string, doc: TomlDocument): Places {
 		for (const link of note.links) {
 			const key = urlKey(link.url);
 			const existing = noted.get(key);
-			if (existing === undefined || (existing.section === null && section !== null)) noted.set(key, { folder, section, title: null });
+			if (existing === undefined || (existing.section === null && section !== null)) noted.set(key, { folder, section, title: null, note: note.path, anchor: null });
 		}
 	}
 	const extra = entries(doc, "sections").find((t) => (get(t, "source_id") ?? "").startsWith("extra:"));
@@ -1339,13 +1359,41 @@ class LinkWriter {
 		return keys;
 	}
 
-	/** Drops "Additional sources" once no item is left in it, with its folder if empty. */
+	/**
+	 * The section of a picked page: `path` is the page's folder, `parent` the deepest other section whose folder holds
+	 * it (`fallback` when none does: the section it was placed in), `found_in` and `found_anchor` the note and block that
+	 * link it. Created on first use; a moved page takes its section along.
+	 */
+	pageSection(page: Page, title: string, dir: string, fallback: string, place: Placement | null): string {
+		const sid = upsertSection(this.doc, emptySection(`${this.extra}${PAGE_SECTION}${page.url}`, page.url, title), dir);
+		const t = entries(this.doc, "sections").find((t) => get(t, "id") === sid) as Table;
+		if (get(t, "path") !== dir) set(this.doc, t, "path", dir);
+		const holder = dirOf(dir);
+		let parent: [string, string] | undefined;
+		for (const s of entries(this.doc, "sections")) {
+			const id = get(s, "id");
+			const p = get(s, "path");
+			if (id === undefined || p === undefined || id === sid || !(holder === p || holder.startsWith(`${p}/`))) continue;
+			if (parent === undefined || p.length > parent[1].length) parent = [id, p];
+		}
+		const chosen = parent?.[0] ?? fallback;
+		if (chosen !== sid) set(this.doc, t, "parent", chosen);
+		if (place?.note != null) {
+			set(this.doc, t, "found_in", place.note);
+			if (place.anchor !== null) set(this.doc, t, "found_anchor", place.anchor);
+			else this.doc.remove(t, "found_anchor");
+		}
+		return sid;
+	}
+
+	/** Drops "Additional sources" once no item or page-section is left in it, with its folder if empty. */
 	dropEmptyExtra(): void {
 		const t = entries(this.doc, "sections").find((t) => get(t, "source_id") === this.extra);
 		const sid = t === undefined ? undefined : get(t, "id");
 		const path = t === undefined ? undefined : get(t, "path");
 		if (sid === undefined || path === undefined) return;
 		if (entries(this.doc, "items").some((t) => get(t, "section") === sid)) return;
+		if (entries(this.doc, "sections").some((t) => get(t, "parent") === sid)) return;
 		for (const s of (this.doc.root.aot("sections") ?? []).filter((s) => get(s, "id") === sid)) this.doc.removeTable(this.doc.root, "sections", s);
 		const dir = relativeFile(this.destination, path);
 		let empty = false;
@@ -1467,7 +1515,7 @@ export function publishLinks(destinationArg: string, fetched: readonly [URL, Fet
 	const w = new LinkWriter(destination, doc.clone(), doc, `extra:${code}`, artifactIds(doc), links);
 	const duplicates = w.retireDuplicates();
 	const picked = new Set(fetched.map(([u]) => urlKey(hrefOf(u))));
-	const pages: [Page, [URL, StagedFile | LiveError][], string, string, string | null][] = [];
+	const pages: [Page, [URL, StagedFile | LiveError][], string, string, Placement | null][] = [];
 	const taken = new Set<string>();
 	sink.event(phaseEvent("publish"));
 	for (const [url, item] of fetched) {
@@ -1475,7 +1523,7 @@ export function publishLinks(destinationArg: string, fetched: readonly [URL, Fet
 		const place = places.get(url);
 		const [folder, sid] = w.place(place);
 		if (item.kind === "page") {
-			pages.push([item.page, item.files, folder, sid, place?.title ?? null]);
+			pages.push([item.page, item.files, folder, sid, place]);
 		} else if (item.kind === "file") {
 			w.relocate(w.extra, hrefOf(url), folder, null, taken);
 			w.file(url, item.staged, sid, folder, null);
@@ -1495,14 +1543,9 @@ export function publishLinks(destinationArg: string, fetched: readonly [URL, Fet
 			w.diagnostics.push(diagnostic(owner, "duplicate-page", `${page.url}: same page as ${same}`));
 			continue;
 		}
-		const title = placed ?? page.title;
+		const title = placed?.title ?? page.title;
 		const moved = w.relocate(owner, page.url, folder, title, taken);
 		const follows = w.followsSource(owner);
-		const work = w.work({ id: owner, url: page.url }, sid, title, "note", folder, null);
-		if (follows) w.retitle(work, sid, title);
-		// Page files stay in their page's section, also after the page moved.
-		for (const t of (w.doc.root.aot("items") ?? []).filter((t) => get(t, "extra_parent") === page.url)) set(w.doc, t, "section", sid);
-		const id = artifactId(w.doc, owner, page.url, w.reserved);
 		let predicted: string;
 		if (moved !== null) {
 			predicted = moved;
@@ -1511,9 +1554,15 @@ export function publishLinks(destinationArg: string, fetched: readonly [URL, Fet
 			taken.add(dir);
 			predicted = `${dir}/index.md`;
 		}
+		// The page is a section of its own, inside the section it was found in; its note and files are its items.
+		const psid = w.pageSection(page, title, dirOf(predicted), sid, placed);
+		const work = w.work({ id: owner, url: page.url }, psid, title, "note", folder, null);
+		if (follows) w.retitle(work, psid, title);
+		for (const t of (w.doc.root.aot("items") ?? []).filter((t) => get(t, "extra_parent") === page.url)) set(w.doc, t, "section", psid);
+		const id = artifactId(w.doc, owner, page.url, w.reserved);
 		w.links.set(urlKey(page.url), predicted);
 		w.links.set(urlKey(page.base), predicted);
-		notes.push([page, files, sid, owner, work, id, predicted]);
+		notes.push([page, files, psid, owner, work, id, predicted]);
 	}
 	for (const [page, files, sid, , , , predicted] of notes) {
 		const dir = dirOf(predicted);

@@ -31,6 +31,26 @@ function subjectWithSubtasks(root: FixtureDir): string {
 }
 
 describe("cli_json", () => {
+	it("lists a page-section's parent and where it was found, and refuses an unknown parent", () => {
+		const root = new FixtureDir();
+		const manifest = json(root, ["create-subject", "--semester", SEM, "--code", "IZP", "--title", "Intro"]).result.manifest;
+		expect(study(root, "add-section", ["--title", "Week"]).result.id).toBe("week");
+		const base = readText(manifest);
+		const page = (parent: string) =>
+			`${base}\n[[sections]]\nid = "page-section-1"\ntitle = "Course web"\nparent = "${parent}"\nfound_in = "IZP.md"\nfound_anchor = "cm-5"\n`;
+		fs.writeFileSync(manifest, page("week"));
+		for (const command of ["list-items", "list-sections"]) {
+			const sections: any[] = study(root, command, []).result.sections;
+			expect(sections.find((s) => s.id === "page-section-1"), command).toMatchObject({ parent: "week", found_in: "IZP.md", found_anchor: "cm-5" });
+			const week = sections.find((s) => s.id === "week");
+			expect(["parent", "found_in", "found_anchor"].filter((k) => k in week), command).toEqual([]);
+		}
+		fs.writeFileSync(manifest, page("gone"));
+		const refused = envelope(runCli(["--root", root.path, "--json", "list-items", "--semester", SEM, "--subject", "IZP"]));
+		expect(refused.ok, JSON.stringify(refused)).toBe(false);
+		expect(JSON.stringify(refused.error)).toContain("unknown parent");
+	});
+
 	it("study_commands_return_item_tree_and_weighted_progress", () => {
 		const root = new FixtureDir();
 		const manifest = subjectWithSubtasks(root);
