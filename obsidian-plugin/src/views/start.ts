@@ -9,6 +9,8 @@ import type { AdoptResult, CourseCheckResult, ImportEvent, MoodleCourse, MoodleT
 import { filterLinks, importMoreLabel, linkCount, linksNeedSession } from "./start-model";
 import { changedCourseUrls, courseRows, isTermOpen, toggleTerm, type OpenTerms } from "./course-model";
 import type { MoodleConnection } from "../session";
+import { MOODLE_ORIGIN, signInRequests, withSiteCookies } from "../session-model";
+import type { ElectronCookie, SessionPayload, SignInRequest } from "../session-model";
 import {
 	activitySubject,
 	adoptRows,
@@ -69,6 +71,10 @@ export interface StartDeps {
 	openCourse?(subject: ImportedSubject): void;
 	/** Open a Moodle source link. Default: window.open. */
 	openUrl?(url: string): void;
+	/** Opens a sign-in tab for links a third-party login blocked; true once the user signed in. */
+	signIn?(request: SignInRequest, context: string): Promise<boolean>;
+	/** Cookies collected by sign-in tabs; sent with imports so signed-in sites keep working. */
+	siteCookies?(): Promise<ElectronCookie[]>;
 }
 
 export interface StartHandle {
@@ -109,6 +115,9 @@ export class StartView extends ItemView {
 	private subjectCount: number | null = null;
 	private activity: Activity | null = null;
 	private run: EventRun<unknown> | null = null;
+	/** File events of the current run that a third-party sign-in blocked, and how many other files failed. */
+	private blocked: ImportEvent[] = [];
+	private otherFailures = 0;
 	private plan: PlanState | null = null;
 	private result: ResultState | null = null;
 	private more: MoreState | null = null;
@@ -250,7 +259,8 @@ export class StartView extends ItemView {
 			this.activity = startActivity("moodle-import", activitySubject(course.code, course.title));
 			this.render();
 			try {
-				const session = await this.deps.moodle.payload();
+				const moodle = await this.deps.moodle.payload();
+				const session = withSiteCookies(moodle, await this.siteCookies()) ?? moodle;
 				const run = this.begin(
 					this.deps.backend().importLive(session, course.url, course.destination, course.code, (e) => this.onEvent(e)),
 				);
@@ -264,6 +274,7 @@ export class StartView extends ItemView {
 				}
 			}
 			this.run = null;
+			if (!(await this.retrySignIns(semester, course.code, course.code))) break;
 			const snapshot = await this.deps
 				.backend()
 				.listItems(semester, course.code)
@@ -300,10 +311,50 @@ export class StartView extends ItemView {
 
 	private begin<T>(run: EventRun<T>): EventRun<T> {
 		this.run = run;
+		this.blocked = [];
+		this.otherFailures = 0;
 		return run;
 	}
 
+	private siteCookies(): Promise<ElectronCookie[]> {
+		return this.deps.siteCookies ? this.deps.siteCookies() : Promise.resolve([]);
+	}
+
+	/**
+	 * Opens a sign-in tab for each third-party site that blocked links of the last run, then imports those links again
+	 * with the cookies it collected. False when a retry failed; its error is shown.
+	 */
+	private async retrySignIns(semester: string, code: string, context: string): Promise<boolean> {
+		const requests = signInRequests(this.blocked);
+		this.blocked = [];
+		if (!this.deps.signIn) return true;
+		for (const request of requests) {
+			if (!(await this.deps.signIn(request, context))) continue;
+			this.activity = startActivity("links-import", code);
+			this.render();
+			const urls = request.links.map((link) => link.url);
+			try {
+				const moodle = urls.some((url) => url.startsWith(`${MOODLE_ORIGIN}/`)) ? await this.deps.moodle.payload() : null;
+				const session = withSiteCookies(moodle, await this.siteCookies());
+				await this.begin(this.deps.backend().importLinks(session, semester, code, urls, (e) => this.onEvent(e))).done;
+			} catch (error) {
+				if (error instanceof BackendError && error.code === "auth_expired") this.deps.moodle.expired();
+				this.failActivity(error);
+				this.run = null;
+				return false;
+			} finally {
+				this.blocked = [];
+			}
+			this.run = null;
+		}
+		return true;
+	}
+
 	private onEvent(event: ImportEvent): void {
+		if (event.event === "file" && event.outcome === "failed") {
+			if (event.sign_in !== undefined) this.blocked.push(event);
+			else this.otherFailures += 1;
+		}
 		if (!this.activity) return;
 		this.activity = reduceEvent(this.activity, event);
 		// Events can arrive in the hundreds; paint at most once per frame.
@@ -1093,19 +1144,30 @@ export class StartView extends ItemView {
 		this.error = null;
 		this.activity = startActivity("links-import", subject.code);
 		this.render();
+		let failure: unknown = null;
 		try {
-			const session = needsSession ? await this.deps.moodle.payload() : null;
+			const session = withSiteCookies(needsSession ? await this.deps.moodle.payload() : null, await this.siteCookies());
 			const run = this.begin(
 				this.deps.backend().importLinks(session, subject.semester, subject.code, urls, (e) => this.onEvent(e)),
 			);
 			await run.done;
 		} catch (error) {
-			if (error instanceof BackendError && error.code === "auth_expired") this.deps.moodle.expired();
-			this.failActivity(error);
-			this.run = null;
-			return;
+			failure = error;
 		}
 		this.run = null;
+		// Links a third-party sign-in blocked leave the run partial; they are retried after the sign-in below.
+		const otherFailures = this.otherFailures;
+		const blocked = failure instanceof BackendError && failure.code === "partial" && signInRequests(this.blocked).length > 0;
+		if (failure !== null && !blocked) {
+			if (failure instanceof BackendError && failure.code === "auth_expired") this.deps.moodle.expired();
+			this.failActivity(failure);
+			return;
+		}
+		if (!(await this.retrySignIns(subject.semester, subject.code, subject.code))) return;
+		if (failure !== null && otherFailures > 0) {
+			this.failActivity(failure);
+			return;
+		}
 		const snapshot = await this.deps.backend().listItems(subject.semester, subject.code).catch(() => null);
 		this.result = { outcome: importOutcome(snapshot), subject };
 		this.activity = finishActivity(this.activity ?? startActivity("links-import"), "done");

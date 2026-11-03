@@ -1005,8 +1005,9 @@ async function fetchLinks(session: MoodleSession, urls: URL[], limits: Limits, s
 		}
 		const href = hrefOf(url);
 		const failure: [string, string] | null = fetched.kind === "failed" ? [fetched.error.code, fetched.error.message] : null;
+		const signIn = fetched.kind === "failed" ? fetched.error.signIn : null;
 		done += 1;
-		sink.event(fileEvent(done, total, href, fileNameOfUrl(href) ?? href, failure === null ? "downloaded" : "failed", failure));
+		sink.event(fileEvent(done, total, href, fileNameOfUrl(href) ?? href, failure === null ? "downloaded" : "failed", failure, signIn));
 		sink.event(countEvent("files", done, total));
 		out.push([url, fetched]);
 	}
@@ -1591,13 +1592,15 @@ function echoLinkDiagnostics(sink: LiveSink, report: ImportReport): void {
 
 /**
  * Imports the picked links into the subject in `destination` and records them as additional sources. `jar` carries
- * Moodle cookies for Moodle links, `fit` the FIT website cookies for its login-only files.
+ * Moodle cookies for Moodle links, `fit` the FIT website cookies for its login-only files, `sites` the cookies of
+ * third-party sites the user signed in to (Google, ...).
  */
 export async function importLinks(
 	urls: string[],
 	destination: string,
 	jar: CookieJar | null,
 	fit: CookieJar | null,
+	sites: CookieJar | null,
 	limits: Limits,
 	sink: LiveSink,
 ): Promise<ImportReport> {
@@ -1605,6 +1608,7 @@ export async function importLinks(
 	const parsed = urls.map(linkUrl);
 	const session = new MoodleSession(jar ?? new CookieJar());
 	if (fit !== null) session.setFitCookies(fit);
+	if (sites !== null) session.setSiteCookies(sites);
 	return withStage(sink, (stage) => linksWith(session, parsed, destination, limits, stage, sink));
 }
 

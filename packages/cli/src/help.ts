@@ -63,4 +63,7 @@ sources" moves there once); other root-note links go to "Additional sources".
 Later import-moodle and import-web runs re-fetch them. Page files behind a separate
 login stay links and are not listed by links again; their page retries them. With
 --json --session-stdin, Moodle links use the piped Moodle session and FIT website
-links its www.fit.vut.cz cookies; other links are always fetched anonymously.`;
+links its www.fit.vut.cz cookies; other links get only the payload's cookies for
+their own site (from the plugin's sign-in tab), else they are fetched anonymously.
+A link redirected to a sign-in page (VUT SSO, Google, Microsoft) is reported as
+login-required.`;

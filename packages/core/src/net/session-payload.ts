@@ -1,6 +1,6 @@
 import type { Readable } from "node:stream";
 import type { CookieJar } from "tough-cookie";
-import { cookieJar, fitCookieJar } from "./cookies";
+import { cookieJar, fitCookieJar, otherSiteCookieJar } from "./cookies";
 import { LiveError } from "./errors";
 import { isObject } from "./util";
 import { strictUtf8 } from "./util";
@@ -34,6 +34,15 @@ export class SessionPayload {
 	fitJar(): CookieJar {
 		try {
 			return fitCookieJar(this.#cookies, Date.now() / 1000);
+		} catch (error) {
+			throw new Error(`--session-stdin: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	/** Cookies of third-party sites signed in to through the plugin's sign-in tab; empty when there are none. */
+	siteJar(): CookieJar {
+		try {
+			return otherSiteCookieJar(this.#cookies, Date.now() / 1000);
 		} catch (error) {
 			throw new Error(`--session-stdin: ${error instanceof Error ? error.message : String(error)}`);
 		}

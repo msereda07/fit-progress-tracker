@@ -6,6 +6,7 @@ import { register as registerInspector } from "./views/inspector";
 import { openGraph, refreshGraphs, register as registerGraph } from "./views/graph";
 import { OBSIDIAN_GRAPH_DEFAULTS, parseGraphConfig } from "./views/graph-forces";
 import type { GraphConfig } from "./views/graph-forces";
+import { SiteSignIn } from "./views/sign-in";
 import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
 import { MoodleConnection } from "./session";
 
@@ -78,8 +79,11 @@ export default class FitTrackerPlugin extends Plugin {
 				},
 			},
 		});
+		const sites = new SiteSignIn(this);
 		const start = registerStart(this, {
 			moodle,
+			signIn: (request, context) => sites.signIn(request, context),
+			siteCookies: () => sites.cookies(),
 			rememberDevice: () => this.settings.rememberDevice,
 			backend: () => this.backend(),
 			workspaceRoot: () => this.workspaceRoot(),

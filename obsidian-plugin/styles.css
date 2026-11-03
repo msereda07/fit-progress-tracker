@@ -717,6 +717,35 @@
 	height: min(680px, 72vh);
 }
 
+.fit-sign-in {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.fit-sign-in-links {
+	max-height: 8em;
+	overflow-y: auto;
+	margin: 0;
+}
+
+.fit-sign-in-hint {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.fit-sign-in-actions {
+	display: flex;
+	gap: var(--size-4-2);
+}
+
+.fit-sign-in-webview {
+	display: flex;
+	flex: 1;
+	width: 100%;
+	min-height: 480px;
+}
+
 /* Study graph (design screen 01). Design tokens -> Obsidian theme variables
    (docs/design/obsidian-ui-spec.md, section "Suggested Obsidian CSS variable mapping"). */
 

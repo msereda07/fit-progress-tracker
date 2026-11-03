@@ -240,6 +240,7 @@ export async function execute(root: string, command: string, options: Options, o
 			const limits = liveLimits(options);
 			let jar = null;
 			let fit = null;
+			let sites = null;
 			if (out.sessionStdin) {
 				const payload = await out.sessionPayload(command);
 				const roots = [new URL("https://moodle.vut.cz/")];
@@ -251,10 +252,12 @@ export async function execute(root: string, command: string, options: Options, o
 						// not a URL; import_links reports it
 					}
 				}
-				jar = payload.jar(roots);
+				// Moodle cookies are required only for Moodle links; a retry after a third-party sign-in may carry none.
+				if (roots.length > 1) jar = payload.jar(roots);
 				fit = payload.fitJar();
+				sites = payload.siteJar();
 			}
-			const report = await importLinks(urls, nodePath.dirname(path), jar, fit, limits, out);
+			const report = await importLinks(urls, nodePath.dirname(path), jar, fit, sites, limits, out);
 			return reportImport(out, report, "links");
 		}
 		case "session-check": {

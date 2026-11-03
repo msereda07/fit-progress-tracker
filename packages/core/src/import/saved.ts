@@ -85,13 +85,22 @@ export function phaseEvent(phase: string): unknown {
 export function countEvent(phase: string, done: number, total: number | null): unknown {
 	return { v: 1, event: "count", phase, done, total };
 }
-/** One file step; `failure` is `[code, message]` for `failed` and `skipped`. */
-export function fileEvent(done: number, total: number, sourceId: string, title: string, outcome: string, failure: [string, string] | null): unknown {
+/** One file step; `failure` is `[code, message]` for `failed` and `skipped`; `signIn` the sign-in page that blocked it. */
+export function fileEvent(
+	done: number,
+	total: number,
+	sourceId: string,
+	title: string,
+	outcome: string,
+	failure: [string, string] | null,
+	signIn: string | null = null,
+): unknown {
 	const event: Record<string, unknown> = { v: 1, event: "file", phase: "files", done, total, source_id: sourceId, title, outcome };
 	if (failure !== null) {
 		event.code = failure[0];
 		event.message = failure[1];
 	}
+	if (signIn !== null) event.sign_in = signIn;
 	return event;
 }
 

@@ -35,10 +35,11 @@ export const FRONTPAGE = "https://moodle.vut.cz/local/customfrontpage/index.php"
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** `SessionPayload::session`: the Moodle jar for the origin root plus `extra`, and the payload's FIT cookies. */
+/** `SessionPayload::session`: the Moodle jar for the origin root plus `extra`, and the payload's FIT and site cookies. */
 function payloadSession(payload: SessionPayload, extra: readonly URL[]): MoodleSession {
 	const session = new MoodleSession(payload.jar([new URL(`${ORIGIN}/`), ...extra]));
 	session.setFitCookies(payload.fitJar());
+	session.setSiteCookies(payload.siteJar());
 	return session;
 }
 

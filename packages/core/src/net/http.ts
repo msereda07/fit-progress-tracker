@@ -9,6 +9,7 @@ import { LiveError, type Limits } from "./errors";
 import { loginHtml, rejectedHtml, resourceDownloadUrl, ResourceViewerError, urlWorkaroundLinks } from "./html";
 import { validatePublicAddresses } from "./ip";
 import type { OwnedStage } from "./stage";
+import { isSignInUrl } from "../shared/sign-in";
 import { cleanUrl, endpointId, hasFragment } from "./urls";
 import { asciiLower, lossyUtf8, now, rustTrim, strictUtf8 } from "./util";
 import { verifyFile } from "./verify";
@@ -339,8 +340,9 @@ function decodePublicPage(bytes: Uint8Array, headerCharset: string | undefined):
 
 /**
  * Port of `MoodleSession`: an authenticated Moodle transport with manual redirects. Cookies of the Moodle jar
- * go only to the Moodle origin, FIT cookies only to the FIT origin, every other hop is cookie free, resolved by
- * this code and pinned to addresses that passed the public-IP guard.
+ * go only to the Moodle origin, FIT cookies only to the FIT origin; every other hop carries only the matching
+ * cookies of the third-party site jar (empty unless the user signed in to that site) and is resolved by this code
+ * and pinned to addresses that passed the public-IP guard.
  */
 export class MoodleSession {
 	/** Not options: only `testSession` (a subclass in `./testing`) replaces these. */
@@ -351,6 +353,7 @@ export class MoodleSession {
 	protected fixturePort: number | null = null;
 	private cookies: CookieJar;
 	private fit: CookieJar | null = null;
+	private sites: CookieJar | null = null;
 	readonly deadlines: Deadlines;
 
 	constructor(jar: CookieJar, options: MoodleSessionOptions = {}) {
@@ -369,6 +372,11 @@ export class MoodleSession {
 	/** Sends `jar` with every request to the FIT website, so its login-only files download. */
 	setFitCookies(jar: CookieJar): void {
 		this.fit = jar;
+	}
+
+	/** Sends each cookie of `jar` to its own third-party site, so files behind that site's sign-in download. */
+	setSiteCookies(jar: CookieJar): void {
+		this.sites = jar;
 	}
 
 	isMoodle(url: URL): boolean {
@@ -421,6 +429,7 @@ export class MoodleSession {
 			agent = this.plainAgent();
 		} else {
 			agent = await this.publicAgent(url, op.deadline);
+			if (!this.isMoodle(url)) jar = this.sites;
 		}
 		let headersMs: number;
 		try {
@@ -476,6 +485,8 @@ export class MoodleSession {
 		let previousMoodle = this.isMoodle(start);
 		for (let hops = 0; hops <= MAX_REDIRECTS; hops++) {
 			remaining(op.deadline);
+			// A third-party sign-in page is never requested; checked before safeUrl, whose rules its query may break.
+			if (isSignInUrl(url)) throw new LiveError("file", "login-page", url.href);
 			safeUrl(url);
 			if (ssoUrl(url)) {
 				throw this.isMoodle(url) || (previousMoodle && url.hostname === "id.vut.cz")
@@ -558,7 +569,7 @@ export class MoodleSession {
 		try {
 			response = await this.fetch(url, false, false, op);
 		} catch (error) {
-			if (error instanceof LiveError && error.code === "login-page") throw new LiveError("page", "login-required");
+			if (error instanceof LiveError && error.code === "login-page") throw new LiveError("page", "login-required", error.signIn);
 			throw error;
 		}
 		try {

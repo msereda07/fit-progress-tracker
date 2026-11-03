@@ -75,6 +75,25 @@ describe("session_bridge", () => {
 		}
 	});
 
+	it("imports non-Moodle links with only third-party site cookies, without requiring a Moodle session", async () => {
+		const root = new FixtureDir();
+		const created = await withDeadline(
+			finished(spawnCli(["--root", root.path, "create-subject", "--semester", "2026-2027/winter", "--code", "ISS", "--title", "Signals"])),
+			60_000,
+			"create-subject",
+		);
+		expect(created.status).toBe(0);
+		const child = spawnCli(["--root", root.path, "--json", "--session-stdin", "import-links", "--semester", "2026-2027/winter", "--subject", "ISS", "--urls", "https://192.0.2.1/file"]);
+		child.stdin.on("error", () => {});
+		const done = finished(child);
+		child.stdin.end(payload([cookie(".google.com")]));
+		const value = secretFreeEnvelope(await withDeadline(done, 60_000, "import-links"));
+		expect(value.command).toBe("import-links");
+		// The link itself fails (TEST-NET address), but not for a missing Moodle session.
+		expect(JSON.stringify(value)).not.toContain("auth_expired");
+		expect(JSON.stringify(value)).not.toContain("missing-moodle-cookies");
+	});
+
 	it("should_read_only_the_payload_line_while_events_stdin_stays_open", async () => {
 		const root = new FixtureDir();
 		const destination = root.join("subject");

@@ -306,6 +306,17 @@ describe("web", () => {
 		staged.cleanup();
 	});
 
+	it("reports a picked link blocked by a third-party sign-in with the page to open", async () => {
+		const signIn = "https://accounts.google.com/ServiceLogin?continue=https://drive.google.com/file/d/1/view";
+		const server = await Server.start((origin) => [...site(origin, "first", "%PDF-1.4\nx"), reply(302, `Location: ${signIn}\r\n`, "", true)]);
+		const subject = path.join(stage().root, "IAL");
+		await importSite(server, subject, "IAL");
+		const link = server.url("/drive/file");
+		const { events } = await pickEvents(server, subject, [link]);
+		const file = events.find((e) => e.event === "file" && e.source_id === link.href);
+		expect(file).toMatchObject({ outcome: "failed", code: "login-required", sign_in: signIn });
+	});
+
 	it("should_list_import_and_refresh_picked_links", async () => {
 		const server = await Server.start((origin) => [
 			...site(origin, "first", "%PDF-1.4\nx"),

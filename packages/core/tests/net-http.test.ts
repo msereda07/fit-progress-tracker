@@ -11,6 +11,7 @@ import {
 	validatePublicAddresses,
 	verifyFile,
 } from "../src/net";
+import { otherSiteCookieJar } from "../src/net/cookies";
 import { file, fixture, reply, Server, session, silent, stage as makeStage, runCleanups } from "./net-helpers";
 
 afterEach(runCleanups);
@@ -306,6 +307,52 @@ describe("src/import/http.rs tests", () => {
 		const downloaded = await s.download(file(server.url("/a.pdf")), makeStage(), limits());
 		expect(downloaded.protectedMoodle).toBe(false);
 		expect(downloaded.protectionWarning).not.toBeNull();
+	});
+});
+
+describe("third-party sign-in", () => {
+	it("reports a redirect to a sign-in host as login-required without requesting it", async () => {
+		const toGoogle = () => reply(302, "Location: https://accounts.google.com/ServiceLogin?continue=x\r\n", "", true);
+		const pub = await Server.start([toGoogle(), toGoogle()]);
+		const s = session(await Server.start([]), pub);
+		const error = await failure(s.publicPage(pub.url("/file/d/1/view")));
+		expect([error.stage, error.code, error.signIn]).toEqual(["page", "login-required", "https://accounts.google.com/ServiceLogin?continue=x"]);
+		expect(error.message).toBe("page: login-required");
+		const download = await failure(s.download(file(pub.url("/uc")), makeStage(), limits()));
+		expect([download.code, download.signIn]).toEqual(["login-page", "https://accounts.google.com/ServiceLogin?continue=x"]);
+	});
+
+	it("sends site cookies only to their own host, never to Moodle, and keeps VUT cookies out", async () => {
+		const cookie = (domain: string, name: string, extra: Record<string, unknown> = {}) => ({
+			domain,
+			name,
+			value: "v",
+			path: "/",
+			session: true,
+			expires: -1,
+			secure: false,
+			httpOnly: true,
+			...extra,
+		});
+		const jar = otherSiteCookieJar(
+			[
+				cookie("127.0.0.1", "SID"),
+				cookie("other.example", "ELSEWHERE"),
+				cookie(".vut.cz", "VUTSSO"),
+				cookie("127.0.0.1", "OLD", { session: false, expires: 1 }),
+			],
+			Date.now() / 1000,
+		);
+		expect(jar.getCookieStringSync("https://www.vut.cz/")).toBe("");
+		const pub = await Server.start([reply(200, "Content-Type: text/html\r\n", "<html>ok</html>", true)]);
+		const moodle = await Server.start([reply(200, "Content-Type: text/html\r\n", "<html>moodle</html>", true)]);
+		const s = session(moodle, pub);
+		s.setSiteCookies(jar);
+		await s.publicPage(pub.url("/"));
+		await s.page(moodle.url("/my/"));
+		expect(pub.requests[0]).toMatch(/\r\ncookie: sid=v\r\n/);
+		expect(pub.requests[0]).not.toMatch(/elsewhere|old=/);
+		expect(moodle.requests[0]).not.toContain("sid=");
 	});
 });
 

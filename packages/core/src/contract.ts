@@ -247,6 +247,8 @@ export interface FileEvent {
 	/** only for failed and skipped files */
 	code?: string;
 	message?: string;
+	/** For a picked link blocked by a third-party sign-in (Google, Microsoft): the sign-in page to open. */
+	sign_in?: string;
 }
 
 export type ImportEvent = PhaseEvent | CountEvent | FileEvent;

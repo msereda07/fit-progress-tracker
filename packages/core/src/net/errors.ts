@@ -2,12 +2,15 @@
 export class LiveError extends Error {
 	readonly stage: string;
 	readonly code: string;
+	/** Third-party sign-in page a download was redirected to (never requested); not part of the message. */
+	readonly signIn: string | null;
 
-	constructor(stage: string, code: string) {
+	constructor(stage: string, code: string, signIn: string | null = null) {
 		super(`${stage}: ${code}`);
 		this.name = "LiveError";
 		this.stage = stage;
 		this.code = code;
+		this.signIn = signIn;
 	}
 
 	/** The caller asked to stop; the message is `import: cancelled`. */
