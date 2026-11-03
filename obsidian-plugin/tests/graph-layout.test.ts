@@ -3,7 +3,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Backend } from "../src/backend";
-import type { ListItemsResult } from "../src/contract";
+import type { Item, ListItemsResult } from "../src/contract";
 import {
 	actualSizeViewport,
 	boundsOf,
@@ -11,7 +11,10 @@ import {
 	fitViewport,
 	matchesFilter,
 	nodeRadius,
+	type GraphNode,
 	notePath,
+	sectionTarget,
+	targetLine,
 	toVaultPath,
 	truncateLabel,
 	zoomAt,
@@ -161,6 +164,42 @@ describe("graph layout edge cases and viewport", () => {
 		untracked: [],
 		progress: { rated_items: 0, unrated_items: 0, completed_weight: 0, total_weight: 0, percent: null, bar: "" },
 	};
+
+	it("hangs resolved pages off the section they were found in and opens hub, finding note or page", () => {
+		const item = (id: string, section: string, path: string, url: string): Item => ({
+			id, address: id, number: "1", section, kind: "note", title: id, path, status: "TRACKED", rating: null, done: false,
+			state: "not done", progress: null, source_url: url, attachments: [], subtasks: [],
+		});
+		const web = "https://www.fit.vut.cz/study/course/ISS/public/";
+		const deep = "https://www.fit.vut.cz/study/course/ISS/public/opora/";
+		const data: ListItemsResult = {
+			...empty,
+			sections: [
+				{ id: "s1", title: "Info", path: "Info", source_url: "https://moodle.vut.cz/course/section.php?id=1", hub_path: "Info/Info.md" },
+				{ id: "p1", title: "ISS web", path: "Info/ISS web", source_url: web, parent: "s1", found_in: "IAL.md", found_anchor: "cm-5" },
+				{ id: "p2", title: "opora", path: "Info/ISS web/opora", source_url: deep, parent: "p1" },
+				{ id: "manual", title: "Mine", path: null, source_url: null },
+			],
+			items: [item("pg1", "p1", "Info/ISS web/index.md", web), item("pg2", "p2", "Info/ISS web/opora/index.md", deep)],
+		};
+		const layout = buildGraphLayout(data);
+		const edges = layout.edges.filter((e) => e.to.startsWith("section:")).map((e) => `${e.from}>${e.to}`);
+		expect(edges).toEqual(["course:IAL>section:s1", "section:s1>section:p1", "section:p1>section:p2", "course:IAL>section:manual"]);
+		const byId = new Map(layout.nodes.map((n) => [n.id, n]));
+		const open = (id: string, double: boolean) => sectionTarget(byId.get(`section:${id}`) as GraphNode, byId, double);
+		expect(open("s1", false)).toEqual({ path: "Info/Info.md", anchor: null, url: null });
+		expect(open("p1", false)).toEqual({ path: "IAL.md", anchor: "cm-5", url: web });
+		expect(open("p1", true)).toEqual({ path: "Info/ISS web/index.md", anchor: null, url: web });
+		// No recorded finding note: the parent page has no hub either, so the page itself.
+		expect(open("p2", false)).toEqual({ path: "Info/ISS web/opora/index.md", anchor: null, url: deep });
+		expect(open("manual", false)).toBeNull();
+		expect(sectionTarget(byId.get("item:p1:1") as GraphNode, byId, false)).toBeNull();
+
+		const note = `# IAL\n\n<a id="cm-4"></a>\n\n### [Other](x)\n\n<a id="cm-5"></a>\n\n### [ISS web](${web})\n`;
+		expect(targetLine(note, { path: "IAL.md", anchor: "cm-5", url: web })).toBe(6);
+		expect(targetLine(note, { path: "IAL.md", anchor: "cm-9", url: web })).toBe(8);
+		expect(targetLine(note, { path: "IAL.md", anchor: null, url: null })).toBeNull();
+	});
 
 	it("renders only the course hub for an empty subject", () => {
 		const layout = buildGraphLayout(empty);

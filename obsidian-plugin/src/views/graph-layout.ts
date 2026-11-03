@@ -2,7 +2,7 @@
 // Input is the `list-items` snapshot (TOML-authoritative); output is a fixed,
 // deterministic, source-order radial tree: course hub -> section hubs -> items -> attachments.
 
-import type { CompletionState, Int, Item, ListItemsResult } from "../contract";
+import type { CompletionState, Int, Item, ListItemsResult, Section } from "../contract";
 import { toNumber } from "../num";
 
 export type GraphNodeKind = "course" | "section" | "item" | "attachment";
@@ -34,6 +34,51 @@ export interface GraphNode {
 	/** Subject-relative note path (item nodes) or attachment path. */
 	path: string | null;
 	parent: string | null;
+	/** Section nodes: the notes a click opens (see `sectionTarget`). */
+	links?: SectionLinks;
+}
+
+export interface SectionLinks {
+	/** Section-hub note of a Moodle section. */
+	hub: string | null;
+	/** Resolved page's section: the note that links the page, and the `<a id>` anchor there. */
+	foundIn: string | null;
+	foundAnchor: string | null;
+	/** Resolved page's section: the page's own note, and its URL. */
+	page: string | null;
+	url: string | null;
+}
+
+/** A note to open and where in it: the line holding `<a id="anchor">`, else the one holding `url`, else the top. */
+export interface NoteTarget {
+	path: string;
+	anchor: string | null;
+	url: string | null;
+}
+
+/**
+ * What a section node opens. Click: a Moodle section its hub; a resolved page's section the note where the page was
+ * found (at its link), else its parent section's hub, else the page. Double click: the page, or the hub.
+ */
+export function sectionTarget(node: GraphNode, nodes: ReadonlyMap<string, GraphNode>, double: boolean): NoteTarget | null {
+	const links = node.links;
+	if (node.kind !== "section" || links === undefined) return null;
+	const at = (path: string | null, anchor: string | null = null): NoteTarget | null => (path === null ? null : { path, anchor, url: links.url });
+	if (links.page === null) return at(links.hub);
+	if (double) return at(links.page);
+	const parentHub = node.parent === null ? null : (nodes.get(node.parent)?.links?.hub ?? null);
+	return at(links.foundIn, links.foundAnchor) ?? at(parentHub) ?? at(links.page);
+}
+
+/** 0-based line of `target` in a note's text: its `<a id>` anchor, else its URL; null for the top of the note. */
+export function targetLine(text: string, target: NoteTarget): number | null {
+	const lines = text.split("\n");
+	const find = (needle: string | null): number | null => {
+		if (needle === null) return null;
+		const at = lines.findIndex((l) => l.includes(needle));
+		return at < 0 ? null : at;
+	};
+	return find(target.anchor === null ? null : `<a id="${target.anchor}"></a>`) ?? find(target.url);
 }
 
 export interface GraphEdge {
@@ -110,15 +155,16 @@ interface SectionGroup {
 	id: string;
 	title: string;
 	items: Item[];
+	section: Section | null;
 }
 
 function groupSections(data: ListItemsResult): SectionGroup[] {
 	const groups = new Map<string, SectionGroup>();
-	for (const section of data.sections) groups.set(section.id, { id: section.id, title: section.title, items: [] });
+	for (const section of data.sections) groups.set(section.id, { id: section.id, title: section.title, items: [], section });
 	for (const item of data.items) {
 		let group = groups.get(item.section);
 		if (!group) {
-			group = { id: item.section, title: item.section, items: [] };
+			group = { id: item.section, title: item.section, items: [], section: null };
 			groups.set(item.section, group);
 		}
 		group.items.push(item);
@@ -170,10 +216,18 @@ export function buildGraphLayout(data: ListItemsResult): GraphLayout {
 		});
 
 		let start = -Math.PI / 2;
+		const groupIds = new Set(groups.map((g) => g.id));
 		groups.forEach((group, index) => {
 			const wedge = wedges[index];
 			const centre = start + wedge / 2;
 			const sectionId = `section:${group.id}`;
+			const section = group.section;
+			// A resolved page's section hangs off the section it was found in.
+			const parentId = section?.parent !== undefined && section.parent !== group.id && groupIds.has(section.parent) ? `section:${section.parent}` : courseId;
+			const page =
+				section?.parent === undefined
+					? null
+					: (group.items.find((i) => i.source_url !== null && i.source_url === section.source_url && (i.path ?? "").endsWith(".md"))?.path ?? null);
 			nodes.push({
 				id: sectionId,
 				kind: "section",
@@ -190,9 +244,16 @@ export function buildGraphLayout(data: ListItemsResult): GraphLayout {
 				address: null,
 				number: null,
 				path: null,
-				parent: courseId,
+				parent: parentId,
+				links: {
+					hub: section?.hub_path ?? null,
+					foundIn: section?.found_in ?? null,
+					foundAnchor: section?.found_anchor ?? null,
+					page,
+					url: section?.parent === undefined ? null : (section.source_url ?? null),
+				},
 			});
-			edges.push({ id: `${courseId}>${sectionId}`, from: courseId, to: sectionId });
+			edges.push({ id: `${parentId}>${sectionId}`, from: parentId, to: sectionId });
 
 			const count = group.items.length;
 			group.items.forEach((item, itemIndex) => {

@@ -28,9 +28,28 @@ export function moodleSourceId(doc: TomlDocument): string | null {
 	return text((doc.data.moodle as Record<string, unknown> | undefined)?.source_id);
 }
 
+/** Section-hub note path of each imported Moodle section, keyed by section `source_id`. */
+function hubPaths(doc: TomlDocument): Map<string, string> {
+	const out = new Map<string, string>();
+	const course = moodleSourceId(doc);
+	if (course === null) return out;
+	const artifacts = doc.root.aot("artifacts") ?? [];
+	for (const s of entries(doc, "sections")) {
+		const source = s.str("source_id");
+		if (source === undefined || !source.startsWith(`${course}:section:`)) continue;
+		const owner = `${course}:cm:hub-${source.slice(source.lastIndexOf(":") + 1)}`;
+		const path = artifacts.find((a) => a.str("owner_source_id") === owner)?.str("path");
+		if (path !== undefined) out.set(source, path);
+	}
+	return out;
+}
+
 export function sectionsJson(doc: TomlDocument): Section[] {
+	const hubs = hubPaths(doc);
 	return entries(doc, "sections").map((s) => {
 		const out: Section = { id: field(s, "id"), title: field(s, "title"), path: s.str("path") ?? null, source_url: s.str("source_url") ?? null };
+		const hub = hubs.get(s.str("source_id") ?? "");
+		if (hub !== undefined) out.hub_path = hub;
 		const parent = s.str("parent");
 		if (parent !== undefined) out.parent = parent;
 		const found = s.str("found_in");

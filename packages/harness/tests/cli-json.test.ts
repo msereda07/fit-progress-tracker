@@ -156,6 +156,10 @@ describe("cli_json", () => {
 		for (const section of listed.sections) {
 			expect(typeof section.path === "string" && typeof section.source_url === "string", JSON.stringify(section)).toBe(true);
 		}
+		// Imported Moodle sections name their section-hub note, which exists on disk.
+		const hubs = listed.sections.filter((s: any) => s.hub_path !== undefined);
+		expect(hubs.length).toBeGreaterThan(0);
+		for (const s of hubs) expect(fs.existsSync(`${listed.subject.folder}/${s.hub_path}`), s.hub_path).toBe(true);
 		const items: any[] = listed.items;
 		expect(
 			items.every((i) => typeof i.source_url === "string"),

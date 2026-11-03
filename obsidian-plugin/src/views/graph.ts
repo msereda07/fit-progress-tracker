@@ -32,6 +32,9 @@ import {
 	GraphFilter,
 	GraphLayout,
 	GraphNode,
+	type NoteTarget,
+	sectionTarget,
+	targetLine,
 	Viewport,
 	ZOOM_STEP,
 	actualSizeViewport,
@@ -322,7 +325,7 @@ export class GraphView extends ItemView {
 		}
 		const footer = legend.createDiv({ cls: "fit-graph-legend-row is-footer" });
 		footer.createSpan({
-			text: "Select a node to rate it, double-click to open its study note, drag to move it.",
+			text: "Select a node to rate it, double-click to open its study note, drag to move it. Click a section to open its hub, or for a resolved page the note where it was found.",
 			cls: "fit-graph-hint",
 		});
 		const zoom = footer.createDiv({ cls: "fit-graph-zoom" });
@@ -652,6 +655,21 @@ export class GraphView extends ItemView {
 				}
 			});
 		}
+		if (node.kind === "section" && node.links !== undefined) {
+			group.setAttribute("tabindex", "0");
+			group.setAttribute("role", "button");
+			group.setAttribute("aria-label", this.nodeTooltip(node));
+			group.addEventListener("click", () => {
+				if (!this.suppressClick) void this.openSection(node, false);
+			});
+			group.addEventListener("dblclick", () => void this.openSection(node, true));
+			group.addEventListener("keydown", (event) => {
+				if (event.key === "Enter" || event.key === " ") {
+					event.preventDefault();
+					void this.openSection(node, false);
+				}
+			});
+		}
 		group.addEventListener("pointerenter", () => this.setHover(node.id));
 		group.addEventListener("pointerleave", () => {
 			if (!this.drag) this.setHover(null);
@@ -743,6 +761,22 @@ export class GraphView extends ItemView {
 		await openVaultNote(this.app, absolute);
 	}
 
+	/** Click: a section's hub, or where a resolved page was found; double click: the page itself. */
+	private async openSection(node: GraphNode, double: boolean): Promise<void> {
+		if (!this.data || !this.layout) return;
+		const target = sectionTarget(node, new Map(this.layout.nodes.map((n) => [n.id, n])), double);
+		if (target === null) {
+			new Notice("This section has no note to open.");
+			return;
+		}
+		const absolute = notePath(this.data.subject.folder, target.path);
+		if (this.deps.openNote) {
+			await this.deps.openNote(absolute);
+			return;
+		}
+		await openVaultNote(this.app, absolute, target);
+	}
+
 	private attachPanZoom(svg: SVGSVGElement): void {
 		let drag: { x: number; y: number; tx: number; ty: number } | null = null;
 		svg.addEventListener("pointerdown", (event) => {
@@ -780,13 +814,14 @@ export class GraphView extends ItemView {
 	}
 }
 
-async function openVaultNote(app: App, absolute: string): Promise<void> {
+async function openVaultNote(app: App, absolute: string, target: NoteTarget | null = null): Promise<void> {
 	const adapter = app.vault.adapter;
 	const base = adapter instanceof FileSystemAdapter ? adapter.getBasePath() : "";
 	const relative = toVaultPath(absolute, base);
 	const file = app.vault.getAbstractFileByPath(relative);
 	if (file instanceof TFile) {
-		await app.workspace.getLeaf(false).openFile(file);
+		const line = target === null ? null : targetLine(await app.vault.cachedRead(file), target);
+		await app.workspace.getLeaf(false).openFile(file, line === null ? undefined : { eState: { line } });
 	} else {
 		new Notice(`Note not found in the vault: ${relative}`);
 	}

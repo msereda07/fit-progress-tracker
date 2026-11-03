@@ -100,6 +100,8 @@ export interface Section {
 	path: string | null;
 	/** null for manual sections */
 	source_url: string | null;
+	/** Subject-relative section-hub note of an imported Moodle section (2.3). */
+	hub_path?: string;
 	/** A resolved page's section (2.3): the section it was found in. Absent for other sections. */
 	parent?: string;
 	/** Subject-relative note that links the page, and the `<a id>` anchor of the block linking it. */
