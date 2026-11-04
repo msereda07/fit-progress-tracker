@@ -454,6 +454,28 @@ describe("web", () => {
 		expect(before.filter((f) => !after.has(f))).toEqual([]);
 	});
 
+	it("rewrites a picked page written before the blank-line collapse where it is", async () => {
+		const subject = await courseSubject();
+		const url = "https://example.org/p.html";
+		const fetched = (): [URL, Fetched][] => [
+			[new URL(url), { kind: "page", page: { url, base: url, title: "P", document_title: null, heading: null, content: "<p>one</p><p>two</p>" }, files: [] }],
+		];
+		const file = publishLinks(subject, fetched(), new RecordingSink()).report.manifest;
+		const note = path.join(subject, "Additional sources/P/index.md");
+		const current = fs.readFileSync(note, "utf8");
+		const stretch = (p: string) => fs.writeFileSync(p, fs.readFileSync(p, "utf8").replaceAll("\n\n", "\n\n\n"));
+		stretch(note);
+		for (const name of fs.readdirSync(path.dirname(note))) if (name.startsWith(".fit-")) stretch(path.join(path.dirname(note), name));
+		expect(fs.readFileSync(note, "utf8")).not.toBe(current);
+
+		publishLinks(subject, fetched(), new RecordingSink());
+		expect(field(load(file).doc, "extra-page-1", "path")).toBe("Additional sources/P/index.md");
+		expect(fs.readFileSync(note, "utf8")).toBe(current);
+		expect(fs.existsSync(path.join(subject, "Additional sources/P/index-2.md"))).toBe(false);
+		const artifact = artifactForUrl(load(file).doc, `extra:IAL::page:${url}`, url);
+		expect(artifact?.has("reviews")).toBe(false);
+	});
+
 	it("should_place_a_moodle_activity_in_its_course_section_and_move_an_earlier_copy", async () => {
 		const subject = await courseSubject();
 		const forum = new URL("https://moodle.vut.cz/mod/forum/view.php?id=712820");

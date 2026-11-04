@@ -229,6 +229,19 @@ export function publishFile(path: string, bytes: Uint8Array): void {
 	syncDirectory(path);
 }
 
+/** Atomically replaces an existing file (temp file + rename): for a note whose unedited copy is re-rendered in place. */
+export function replaceFile(path: string, bytes: Uint8Array): void {
+	safePath(path);
+	const temp = writeTemp(path, bytes);
+	try {
+		fs.renameSync(temp, path);
+	} catch (error) {
+		fs.rmSync(temp, { force: true });
+		throw ioError(path, error);
+	}
+	syncDirectory(path);
+}
+
 function readSnapshot(path: string): Buffer {
 	try {
 		return fs.readFileSync(path);

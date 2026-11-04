@@ -7,6 +7,7 @@
 // `doc.clone()` + `doc.assign(provisional)`.
 
 import * as fs from "node:fs";
+import { collapseBlankLines } from "../import/markdown";
 import type { Diagnostic, Section, Source } from "../import/model";
 import {
 	boundHistory,
@@ -33,7 +34,7 @@ import { cleanUrl, urlKey } from "../shared/url";
 import type { Table, TomlDocument, TomlValue } from "../toml/document";
 import { relativeFile } from "./discovery";
 import { strip } from "./frontmatter";
-import { entries, field, publishFile, validateMetadata } from "./manifest";
+import { entries, field, publishFile, replaceFile, validateMetadata } from "./manifest";
 import { setField } from "./progress";
 import { ensureDir, ioMessage, isNotFound, rustJoin, safePath } from "./workspace";
 
@@ -80,6 +81,8 @@ export interface PublishedArtifact {
 export interface ArtifactAssessment {
 	upstream: ContentComparison;
 	local_edited: boolean | null;
+	/** Unedited note differing from its last rendering only by collapsed blank lines: rewrite it in place. */
+	format_only?: boolean;
 	rendered_changed: boolean;
 	local_missing: boolean;
 	previous_path: string | null;
@@ -429,7 +432,8 @@ function samePath(a: string, b: string): boolean {
 	return parts(a) === parts(b);
 }
 
-function publishBytesArtifact(subject: string, doc: TomlDocument, i: ArtifactInput, forceVersion: boolean): PublishedArtifact {
+/** `inPlace`: a new version rewrites the current file instead of taking a new path (`ArtifactAssessment.format_only`). */
+function publishBytesArtifact(subject: string, doc: TomlDocument, i: ArtifactInput, forceVersion: boolean, inPlace = false): PublishedArtifact {
 	relativeFile(subject, i.preferred_path);
 	if (i.id === "" || !validId(i.id)) throw new Error("invalid artifact ID");
 	const unchanged = !forceVersion && artifactUnchanged(subject, doc, i);
@@ -445,6 +449,7 @@ function publishBytesArtifact(subject: string, doc: TomlDocument, i: ArtifactInp
 	}
 	const reuse = i.reuse_local !== null && samePath(i.reuse_local, rustJoin(subject, i.preferred_path)) && current === null;
 	let path: string;
+	let rewrite = false;
 	if (reuse) {
 		const local = i.reuse_local as string;
 		safePath(local);
@@ -456,6 +461,9 @@ function publishBytesArtifact(subject: string, doc: TomlDocument, i: ArtifactInp
 		}
 		if (!same(bytes, i.rendered)) throw new Error("local file changed during import");
 		path = i.preferred_path;
+	} else if (inPlace && current !== null && regularOr(subject, current)) {
+		path = current;
+		rewrite = true;
 	} else {
 		path = selectArtifactPath(subject, doc, i.id, i.preferred_path, !unchanged, new Set());
 	}
@@ -463,7 +471,7 @@ function publishBytesArtifact(subject: string, doc: TomlDocument, i: ArtifactInp
 	ensureDir(parentOf(full) || "/");
 	const provisional = doc.clone();
 	try {
-		if (!reuse) publishFile(full, i.rendered);
+		if (!reuse && !rewrite) publishFile(full, i.rendered);
 		const t = artifactRow(provisional, i.id);
 		if (!unchanged) {
 			let n = (t.aot("versions")?.length ?? 0) + 1;
@@ -493,6 +501,8 @@ function publishBytesArtifact(subject: string, doc: TomlDocument, i: ArtifactInp
 		if (i.work_item_id !== null) set(provisional, t, "work_item_id", i.work_item_id);
 		mergeAliases(provisional, t, i.source_urls);
 		provisional.remove(t, "diagnostic");
+		// Last, so a failure above leaves the note as it was.
+		if (rewrite) replaceFile(full, i.rendered);
 	} catch (error) {
 		recordFailure(doc, i, "failed", "artifact publication failed; preserve files and retry");
 		return {
@@ -646,6 +656,25 @@ export function assessArtifact(
 		// Changed display decoration is not a new source revision. A relink with the same source, or observed
 		// organisation change, is separate.
 		if (!organisationChanged && !sameSource) renderedChanged = false;
+	}
+	// Only blank lines differ from the last rendering (a note written before they were collapsed): no new content. An
+	// unedited note is rewritten in place; an edited one stays as the user left it, without a review.
+	if (version !== undefined && !localMissing && renderedBaseline !== undefined && (previousPath ?? "").toLowerCase().endsWith(".md")) {
+		const collapsed = (bytes: Buffer): Buffer => Buffer.from(collapseBlankLines(bytes.toString("utf8")), "utf8");
+		const source = kind === "binary" ? baselineOk(() => readBaseline(subject, version, "source_baseline", byteLimit)) : undefined;
+		const sameContent = kind === "binary" ? source !== undefined && same(collapsed(source), input.upstream) : upstream.verdict === "Same";
+		if (sameContent && !same(renderedBaseline, input.rendered) && same(collapsed(renderedBaseline), input.rendered)) {
+			const rewrite = localEdited === false;
+			return {
+				upstream: SAME,
+				local_edited: localEdited,
+				rendered_changed: rewrite,
+				local_missing: localMissing,
+				previous_path: previousPath,
+				retain_incomplete: retainIncomplete,
+				format_only: rewrite,
+			};
+		}
 	}
 	return {
 		upstream,
@@ -814,9 +843,11 @@ export function publishAssessedArtifact(
 		doc.remove(t, "comparison_reason");
 		return retainedResult(subject, i, assessment, "Unchanged", []);
 	}
+	// A note written before the blank-line collapse: rewritten where it is instead of getting a second copy.
+	const inPlace = assessment.format_only === true && !assessment.local_missing;
 	const provisional = doc.clone();
 	const force = comparison.verdict === "Changed" || assessment.rendered_changed;
-	const published = publishBytesArtifact(subject, provisional, i, force);
+	const published = publishBytesArtifact(subject, provisional, i, force, inPlace);
 	if (published.outcome === "Failed") return published;
 	let t = artifactMut(provisional, i);
 	const n = t.aot("versions")?.length ?? 0;

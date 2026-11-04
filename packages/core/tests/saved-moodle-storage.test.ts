@@ -942,7 +942,7 @@ describe("moodle_storage", () => {
 		expect(aot(phase04Root(again), "versions").length).toBe(1);
 	});
 
-	it("refreshes notes rendered before the blank-line collapse: unedited ones update, edited ones keep the user's text", async () => {
+	it("refreshes notes rendered before the blank-line collapse: unedited ones in place, edited ones left alone", async () => {
 		for (const edited of [false, true]) {
 			const dir = new FixtureDir();
 			const course = () => phase04Course("<p>A</p><p>B</p>");
@@ -952,14 +952,29 @@ describe("moodle_storage", () => {
 			// What an earlier version wrote: the same note with runs of empty lines.
 			const old = current.replaceAll("\n\n", "\n\n\n");
 			expect(old).not.toBe(current);
-			fs.writeFileSync(dir.join(must(at(aot(first, "versions")).str("rendered_baseline"))), old);
+			const firstVersion = at(aot(first, "versions"));
+			for (const key of ["rendered_baseline", "source_baseline"]) {
+				const p = dir.join(must(firstVersion.str(key)));
+				fs.writeFileSync(p, fs.readFileSync(p, "utf8").replaceAll("\n\n", "\n\n\n"));
+			}
 			fs.writeFileSync(dir.join(path), edited ? `${old}\nmy note\n` : old);
 			const root = phase04Root(await phase04Publish(course(), dir));
 			if (edited) {
+				// Blank lines are not content: the user's file stays as it is, with no copy and no review.
 				expect(fs.readFileSync(dir.join(path), "utf8")).toBe(`${old}\nmy note\n`);
-			} else {
-				expect(fs.readFileSync(dir.join(must(root.str("path"))), "utf8")).toBe(current);
+				expect(root.str("path")).toBe(path);
 				expect(root.has("reviews")).toBe(false);
+				expect(aot(root, "versions").length).toBe(1);
+				expect(fs.readdirSync(dir.path).filter((f) => f.endsWith(".md"))).toEqual([path]);
+			} else {
+				// Rewritten where it is: no second copy, no review.
+				expect(root.str("path")).toBe(path);
+				expect(fs.readFileSync(dir.join(path), "utf8")).toBe(current);
+				expect(root.has("reviews")).toBe(false);
+				expect(fs.readdirSync(dir.path).filter((f) => f.endsWith(".md"))).toEqual([path]);
+				// A further import with nothing new changes nothing.
+				const versions = aot(phase04Root(await phase04Publish(course(), dir)), "versions").length;
+				expect(versions).toBe(aot(root, "versions").length);
 			}
 		}
 	});
