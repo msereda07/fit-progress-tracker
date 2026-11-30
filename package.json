@@ -10,9 +10,6 @@
 		"typecheck": "pnpm -r typecheck",
 		"test": "pnpm --filter fit-progress-tracker build && pnpm -r test"
 	},
-	"pnpm": {
-		"onlyBuiltDependencies": ["esbuild"]
-	},
 	"devDependencies": {
 		"@types/node": "^22.10.0",
 		"typescript": "^5.7.0",

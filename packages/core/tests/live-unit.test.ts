@@ -193,6 +193,15 @@ describe("live", () => {
 		expect(fs.existsSync(live) && fs.existsSync(other) && fs.existsSync(own.root)).toBe(true);
 		expect(fs.existsSync(chrome)).toBe(true);
 	});
+
+	it("stages under a temp dir reached through a symlink (macOS /var -> /private/var)", () => {
+		const parent = stage(os.tmpdir());
+		const link = path.join(parent.root, "var");
+		fs.symlinkSync(parent.root, link);
+		const inner = OwnedStage.create(link);
+		expect(path.dirname(inner.root)).toBe(fs.realpathSync(parent.root));
+		inner.cleanup();
+	});
 });
 
 describe("moodle_live", () => {

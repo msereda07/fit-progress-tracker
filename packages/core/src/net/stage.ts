@@ -19,7 +19,14 @@ export class OwnedStage {
 		this.root = root;
 	}
 
-	static create(parent: string): OwnedStage {
+	static create(parentPath: string): OwnedStage {
+		let parent: string;
+		try {
+			// The system temp dir may sit behind an OS symlink (macOS: /var -> /private/var).
+			parent = fs.realpathSync(parentPath);
+		} catch {
+			throw new LiveError("stage", "missing-parent");
+		}
 		try {
 			safePath(parent);
 		} catch {
