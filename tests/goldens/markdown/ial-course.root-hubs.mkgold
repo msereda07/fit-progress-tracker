@@ -1,0 +1,133 @@
+# Synthetic course
+
+<a id="section-1"></a>
+
+## Synthetic section
+
+Section hub: [Synthetic section](Hubs/section-1.md)
+
+Kurz: Algoritmy (IAL 26/27Z)
+
+# Algoritmy (IAL 26/27Z)
+
+- Vážené studentky, vážení studenti,
+
+  najdete zde **studijní materiály**.
+
+  - [Oznámení](https://moodle.vut.cz/mod/forum/view.php?id=712820)
+- - [Prezentace k přednáškám](https://moodle.vut.cz/mod/folder/view.php?id=712821)
+
+    Níže najdete očekávaný rozpis témat.
+
+    1.  Organizační informace. Úvod do algoritmů. Asymptotická časová složitost. ([pdf](https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf?time=1789480235749))
+    2.  Abstraktní datový typ a jeho specifikace. ([pdf](https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf))
+    3.  Specifikace, implementace a použití ADT zásobník, fronta. ([pdf](https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf))
+    4.  Binární strom.
+    5.  Vyhledávání.
+    6.  *Půlsemestrální zkouška.*
+    7.  AVL strom.
+    8.  Řazení.
+    9.  Metody řazení polí II.
+    10. Vyhledávání v textu.
+    11. Techniky řešení problémů.
+    12. Grafové algoritmy, tvorba dokázaných programů.
+
+    Středeční přednášky se budou streamovat.[youtube-IAL playlist](https://www.youtube.com/playlist?list=PLZ_Q5Euh9Kd8)
+
+  - [Samostudium](https://moodle.vut.cz/mod/folder/view.php?id=712822)
+
+    Tato složka obsahuje doplňující materiály.
+- - ### 1\. domácí úloha
+
+  - [Zadání 1. domácí úlohy](https://moodle.vut.cz/mod/folder/view.php?id=712826)
+
+    Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu.
+- Organizace: [Daniel Dolejška](https://www.fit.vut.cz/person/dolejska/)
+
+- Rozdělení studentů do místností.
+
+<a id="cm-712826"></a>
+
+### [Synthetic activity](Notes/page.md)
+
+Kurz: Algoritmy (IAL 26/27Z)
+
+# Algoritmy (IAL 26/27Z)
+
+- Vážené studentky, vážení studenti,
+
+  najdete zde **studijní materiály**.
+
+  - [Oznámení](https://moodle.vut.cz/mod/forum/view.php?id=712820)
+- - [Prezentace k přednáškám](https://moodle.vut.cz/mod/folder/view.php?id=712821)
+
+    Níže najdete očekávaný rozpis témat.
+
+    1.  Organizační informace. Úvod do algoritmů. Asymptotická časová složitost. ([pdf](https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf?time=1789480235749))
+    2.  Abstraktní datový typ a jeho specifikace. ([pdf](https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf))
+    3.  Specifikace, implementace a použití ADT zásobník, fronta. ([pdf](https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf))
+    4.  Binární strom.
+    5.  Vyhledávání.
+    6.  *Půlsemestrální zkouška.*
+    7.  AVL strom.
+    8.  Řazení.
+    9.  Metody řazení polí II.
+    10. Vyhledávání v textu.
+    11. Techniky řešení problémů.
+    12. Grafové algoritmy, tvorba dokázaných programů.
+
+    Středeční přednášky se budou streamovat.[youtube-IAL playlist](https://www.youtube.com/playlist?list=PLZ_Q5Euh9Kd8)
+
+  - [Samostudium](https://moodle.vut.cz/mod/folder/view.php?id=712822)
+
+    Tato složka obsahuje doplňující materiály.
+- - ### 1\. domácí úloha
+
+  - [Zadání 1. domácí úlohy](https://moodle.vut.cz/mod/folder/view.php?id=712826)
+
+    Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu.
+- Organizace: [Daniel Dolejška](https://www.fit.vut.cz/person/dolejska/)
+
+- Rozdělení studentů do místností.
+
+<a id="cm-712827"></a>
+
+Kurz: Algoritmy (IAL 26/27Z)
+
+# Algoritmy (IAL 26/27Z)
+
+- Vážené studentky, vážení studenti,
+
+  najdete zde **studijní materiály**.
+
+  - [Oznámení](https://moodle.vut.cz/mod/forum/view.php?id=712820)
+- - [Prezentace k přednáškám](https://moodle.vut.cz/mod/folder/view.php?id=712821)
+
+    Níže najdete očekávaný rozpis témat.
+
+    1.  Organizační informace. Úvod do algoritmů. Asymptotická časová složitost. ([pdf](https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf?time=1789480235749))
+    2.  Abstraktní datový typ a jeho specifikace. ([pdf](https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf))
+    3.  Specifikace, implementace a použití ADT zásobník, fronta. ([pdf](https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf))
+    4.  Binární strom.
+    5.  Vyhledávání.
+    6.  *Půlsemestrální zkouška.*
+    7.  AVL strom.
+    8.  Řazení.
+    9.  Metody řazení polí II.
+    10. Vyhledávání v textu.
+    11. Techniky řešení problémů.
+    12. Grafové algoritmy, tvorba dokázaných programů.
+
+    Středeční přednášky se budou streamovat.[youtube-IAL playlist](https://www.youtube.com/playlist?list=PLZ_Q5Euh9Kd8)
+
+  - [Samostudium](https://moodle.vut.cz/mod/folder/view.php?id=712822)
+
+    Tato složka obsahuje doplňující materiály.
+- - ### 1\. domácí úloha
+
+  - [Zadání 1. domácí úlohy](https://moodle.vut.cz/mod/folder/view.php?id=712826)
+
+    Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu.
+- Organizace: [Daniel Dolejška](https://www.fit.vut.cz/person/dolejska/)
+
+- Rozdělení studentů do místností.

@@ -1,0 +1,30 @@
+{
+  "course": null,
+  "synthetic": {
+    "activity": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "projection": {
+        "unknown": "UnsupportedSyntax"
+      },
+      "self_verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "root": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "projection": {
+        "unknown": "UnsupportedSyntax"
+      },
+      "self_verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    }
+  },
+  "templated": false
+}

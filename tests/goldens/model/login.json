@@ -1,0 +1,38 @@
+{
+  "readers": {
+    "apply_activity_html": [
+      {
+        "base": "ial",
+        "result": {
+          "skipped": "no cmid body marker"
+        }
+      }
+    ],
+    "apply_section_html": [
+      {
+        "base": "ial",
+        "result": {
+          "skipped": "no section markers"
+        }
+      }
+    ],
+    "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+    "markers": {
+      "cmid": null,
+      "course": null,
+      "sections": []
+    },
+    "read_course_html": [
+      {
+        "code": null,
+        "result": {
+          "error": "login-or-error-page"
+        }
+      }
+    ],
+    "read_frontpage": {
+      "error": "login-or-error-page"
+    }
+  },
+  "templated": false
+}

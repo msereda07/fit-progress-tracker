@@ -1,0 +1,336 @@
+// Types for the fit-progress-tracker `--json` contract v1.
+// Every `--json` command prints one envelope: { ok, result } or { ok: false, error }.
+
+export const CONTRACT_VERSION = 1;
+
+export type ErrorCode = "usage" | "conflict" | "partial" | "failed" | "cancelled" | "auth_expired";
+
+export interface Warning {
+	source_id: string;
+	code: string;
+	message: string;
+}
+
+export interface ErrorBody {
+	code: ErrorCode;
+	message: string;
+}
+
+export interface OkEnvelope<T> {
+	v: number;
+	ok: true;
+	command: string;
+	result: T;
+	warnings: Warning[];
+}
+
+export interface ErrEnvelope {
+	v: number;
+	ok: false;
+	command: string;
+	error: ErrorBody;
+	warnings?: Warning[];
+}
+
+export type Envelope<T> = OkEnvelope<T> | ErrEnvelope;
+
+/**
+ * An integer that is a number while it is exact and a bigint beyond 2^53 (Rust prints exact i64 values).
+ * Serialize results containing it with `toJson`, never `JSON.stringify`.
+ */
+export type Int = number | bigint;
+
+export interface Progress {
+	rated_items: Int;
+	unrated_items: Int;
+	completed_weight: Int;
+	total_weight: Int;
+	/** null when no rated items or zero total weight */
+	percent: Int | null;
+	bar: string;
+}
+
+export type ItemStatus = "TRACKED" | "MISSING" | "FILELESS" | "FAILED" | "AMBIGUOUS" | "UNAVAILABLE";
+export type CompletionState = "done" | "working" | "not done";
+export type ItemKind = "note" | "task";
+
+export interface Attachment {
+	/** null when the artifact has no string id */
+	id: string | null;
+	/** null if never published */
+	path: string | null;
+	source_url: string | null;
+	/** raw stored artifact status, e.g. "local", "generated", "failed", "unavailable", "ambiguous" */
+	status: string | null;
+	diagnostic: string | null;
+	pending_reviews: number;
+}
+
+/** Root item or subtask (recursive). */
+export interface Item {
+	/** root items only; null for subtasks */
+	id: string | null;
+	/** value for --item; null if any title on the path contains '/' */
+	address: string | null;
+	/** numeric path within section, e.g. "1.2" */
+	number: string;
+	section: string;
+	/** root items only */
+	kind: ItemKind | string | null;
+	title: string;
+	/** subject-relative; null for fileless */
+	path: string | null;
+	/** root items only */
+	status: ItemStatus | string | null;
+	/** null = unrated */
+	rating: Int | null;
+	done: boolean;
+	state: CompletionState;
+	/** Progress for parents, null for leaves */
+	progress: Progress | null;
+	source_url: string | null;
+	attachments: Attachment[];
+	subtasks: Item[];
+}
+
+export interface Section {
+	id: string;
+	title: string;
+	/** null for manual sections */
+	path: string | null;
+	/** null for manual sections */
+	source_url: string | null;
+	/** Subject-relative section-hub note of an imported Moodle section (2.3). */
+	hub_path?: string;
+	/** A resolved page's section (2.3): the section it was found in. Absent for other sections. */
+	parent?: string;
+	/** Subject-relative note that links the page, and the `<a id>` anchor of the block linking it. */
+	found_in?: string;
+	found_anchor?: string;
+}
+
+export interface SubjectRef {
+	/** null when the manifest has no string code */
+	code: string | null;
+	/** null when the manifest has no string title */
+	title: string | null;
+	manifest: string;
+	folder: string;
+	last_local_update?: string | null;
+}
+
+export interface Subject extends Omit<SubjectRef, "code" | "title"> {
+	code: string;
+	title: string;
+	moodle_source_id: string | null;
+	progress: Progress;
+}
+
+export interface MoodleCourse {
+	url: string;
+	course_id: string;
+	title: string;
+	code: string | null;
+	destination: string | null;
+	manifest: string | null;
+}
+
+export interface MoodleTerm {
+	title: string;
+	courses: MoodleCourse[];
+}
+
+export interface MoodleCoursesResult {
+	semester: string | null;
+	terms: MoodleTerm[];
+}
+
+export interface CourseCheckResult {
+	status: "not_local" | "changed" | "unchanged";
+	changed: boolean;
+	complete: boolean;
+	pages: number;
+	new: { sections: unknown[]; items: unknown[]; files: unknown[] };
+	retitled: unknown[];
+	removed: { sections: unknown[]; items: unknown[]; files: unknown[] };
+}
+
+export interface ListSemestersResult {
+	semesters: string[];
+}
+
+export interface ListSubjectsResult {
+	subjects: Subject[];
+}
+
+export interface ListSectionsResult {
+	sections: Section[];
+	progress: Progress;
+}
+
+export interface ListItemsResult {
+	subject: SubjectRef;
+	sections: Section[];
+	items: Item[];
+	untracked: string[];
+	progress: Progress;
+}
+
+export interface CreateSubjectResult {
+	manifest: string;
+	folder: string;
+}
+
+export interface AddSectionResult {
+	id: string;
+	manifest?: string;
+}
+
+export interface AddResult {
+	id: string;
+	note: string | null;
+	manifest?: string;
+}
+
+export interface AddSubtaskResult {
+	address: string;
+	progress: Progress;
+	manifest?: string;
+}
+
+export interface RegisterResult {
+	id: string;
+	manifest?: string;
+}
+
+export interface RateResult {
+	item: string;
+	rating: number;
+	progress: Progress;
+	manifest?: string;
+}
+
+export interface DoneResult {
+	item: string;
+	done: boolean;
+	progress: Progress;
+	manifest?: string;
+}
+
+export interface Organisation {
+	title: string;
+	reason: string;
+}
+
+/** NDJSON progress events, printed before the final envelope with `--json --events`. */
+export type EventPhase = "login" | "course" | "pages" | "files" | "publish" | "cleanup" | "scan" | "index" | "commit";
+
+export interface PhaseEvent {
+	v: number;
+	event: "phase";
+	phase: EventPhase | string;
+}
+
+export interface CountEvent {
+	v: number;
+	event: "count";
+	phase: EventPhase | string;
+	done: number;
+	/** null while the total is not known yet */
+	total: number | null;
+}
+
+export type FileOutcome = "downloaded" | "unchanged" | "failed" | "skipped";
+
+export interface FileEvent {
+	v: number;
+	event: "file";
+	phase: "files";
+	done: number;
+	total: number;
+	source_id: string;
+	title: string;
+	outcome: FileOutcome | string;
+	/** only for failed and skipped files */
+	code?: string;
+	message?: string;
+	/** For a picked link blocked by a third-party sign-in (Google, Microsoft): the sign-in page to open. */
+	sign_in?: string;
+}
+
+export type ImportEvent = PhaseEvent | CountEvent | FileEvent;
+
+export interface AdoptSection {
+	title: string;
+	new: boolean;
+}
+
+export interface AdoptItem {
+	path: string;
+	title: string;
+	kind: string;
+	companions: string[];
+}
+
+export interface AdoptSkipped {
+	path: string;
+	reason: string;
+}
+
+export type AdoptNeed = "code" | "title";
+
+/** Result of `adopt` in plan or apply mode. */
+export interface AdoptResult {
+	mode: "plan" | "apply";
+	folder: string;
+	/** null until a manifest exists */
+	manifest: string | null;
+	/** SHA-256 of the current manifest bytes; null if there is none. After a write: the new bytes. */
+	base_sha256: string | null;
+	placement: "ok" | "outside-semester";
+	/** only when placement is outside-semester */
+	suggested_path?: string;
+	needs: AdoptNeed[];
+	code: string | null;
+	title: string | null;
+	existing: { items: number; rated: number; done: number };
+	sections: AdoptSection[];
+	items: AdoptItem[];
+	skipped: AdoptSkipped[];
+	/** apply only */
+	added?: { sections: number; items: number };
+}
+
+/** One still-online link of an imported note (`links`). */
+export interface LinkEntry {
+	url: string;
+	label: string;
+	/** "page" becomes a note, "file" is downloaded; guessed from the URL */
+	kind: "page" | "file" | string;
+	/** "moodle" links need the Moodle session */
+	origin: "moodle" | "web" | string;
+	/** stored status when an earlier fetch of this URL failed */
+	status: string | null;
+	diagnostic: string | null;
+}
+
+export interface NoteLinks {
+	/** subject-relative note path */
+	path: string;
+	title: string;
+	links: LinkEntry[];
+}
+
+export interface LinksResult {
+	manifest: string;
+	notes: NoteLinks[];
+}
+
+export interface ImportResult {
+	manifest: string;
+	/** null for `import-links` */
+	root_note: string | null;
+	work_items: number;
+	mode: "offline" | "live" | "web" | "links";
+	organisation: Organisation[];
+}

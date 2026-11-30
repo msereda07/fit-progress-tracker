@@ -1,5 +1,4 @@
-/* Start view (screens 00 and 04). Design tokens map to Obsidian variables per
-   docs/design/obsidian-ui-spec.md section (a); nothing here hardcodes a colour. */
+/* Start view. Colours come from Obsidian theme variables only. */
 
 .fit-start {
 	--fit-surface: var(--background-primary);
@@ -607,4 +606,33 @@
 	display: flex;
 	width: 100%;
 	height: min(680px, 72vh);
+}
+
+.fit-sign-in {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.fit-sign-in-links {
+	max-height: 8em;
+	overflow-y: auto;
+	margin: 0;
+}
+
+.fit-sign-in-hint {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.fit-sign-in-actions {
+	display: flex;
+	gap: var(--size-4-2);
+}
+
+.fit-sign-in-webview {
+	display: flex;
+	flex: 1;
+	width: 100%;
+	min-height: 480px;
 }

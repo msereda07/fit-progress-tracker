@@ -3,7 +3,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Backend } from "../src/backend";
-import type { ListItemsResult } from "../src/contract";
+import type { Item, ListItemsResult } from "../src/contract";
 import {
 	actualSizeViewport,
 	boundsOf,
@@ -11,13 +11,22 @@ import {
 	fitViewport,
 	matchesFilter,
 	nodeRadius,
+	type GraphNode,
+	NODE_TYPE_INFO,
+	NODE_TYPES,
+	type NodeType,
+	nodeShape,
+	nodeType,
 	notePath,
+	sectionTarget,
+	targetLine,
 	toVaultPath,
 	truncateLabel,
 	zoomAt,
 } from "../src/views/graph-layout";
+import { FPT_BIN } from "./support";
 
-const BIN = process.env.FPT_BIN ?? "/tmp/opencode/fpt-head/target/debug/fit-progress-tracker";
+const BIN = FPT_BIN;
 const SEMESTER = "2026-2027/winter";
 
 describe("graph layout on a real list-items snapshot", () => {
@@ -160,6 +169,96 @@ describe("graph layout edge cases and viewport", () => {
 		untracked: [],
 		progress: { rated_items: 0, unrated_items: 0, completed_weight: 0, total_weight: 0, percent: null, bar: "" },
 	};
+
+	it("hangs resolved pages off the section they were found in and opens hub, finding note or page", () => {
+		const item = (id: string, section: string, path: string, url: string): Item => ({
+			id, address: id, number: "1", section, kind: "note", title: id, path, status: "TRACKED", rating: null, done: false,
+			state: "not done", progress: null, source_url: url, attachments: [], subtasks: [],
+		});
+		const web = "https://www.fit.vut.cz/study/course/ISS/public/";
+		const deep = "https://www.fit.vut.cz/study/course/ISS/public/opora/";
+		const data: ListItemsResult = {
+			...empty,
+			sections: [
+				{ id: "s1", title: "Info", path: "Info", source_url: "https://moodle.vut.cz/course/section.php?id=1", hub_path: "Info/Info.md" },
+				{ id: "p1", title: "ISS web", path: "Info/ISS web", source_url: web, parent: "s1", found_in: "IAL.md", found_anchor: "cm-5" },
+				{ id: "p2", title: "opora", path: "Info/ISS web/opora", source_url: deep, parent: "p1" },
+				{ id: "manual", title: "Mine", path: null, source_url: null },
+			],
+			items: [item("pg1", "p1", "Info/ISS web/index.md", web), item("pg2", "p2", "Info/ISS web/opora/index.md", deep)],
+		};
+		const layout = buildGraphLayout(data);
+		const edges = layout.edges.filter((e) => e.to.startsWith("section:")).map((e) => `${e.from}>${e.to}`);
+		expect(edges).toEqual(["course:IAL>section:s1", "section:s1>section:p1", "section:p1>section:p2", "course:IAL>section:manual"]);
+		const byId = new Map(layout.nodes.map((n) => [n.id, n]));
+		const open = (id: string, double: boolean) => sectionTarget(byId.get(`section:${id}`) as GraphNode, byId, double);
+		expect(open("s1", false)).toEqual({ path: "Info/Info.md", anchor: null, url: null });
+		expect(open("p1", false)).toEqual({ path: "IAL.md", anchor: "cm-5", url: web });
+		expect(open("p1", true)).toEqual({ path: "Info/ISS web/index.md", anchor: null, url: web });
+		// No recorded finding note: the parent page has no hub either, so the page itself.
+		expect(open("p2", false)).toEqual({ path: "Info/ISS web/opora/index.md", anchor: null, url: deep });
+		expect(open("manual", false)).toBeNull();
+		expect(sectionTarget(byId.get("item:p1:1") as GraphNode, byId, false)).toBeNull();
+
+		const note = `# IAL\n\n<a id="cm-4"></a>\n\n### [Other](x)\n\n<a id="cm-5"></a>\n\n### [ISS web](${web})\n`;
+		expect(targetLine(note, { path: "IAL.md", anchor: "cm-5", url: web })).toBe(6);
+		expect(targetLine(note, { path: "IAL.md", anchor: "cm-9", url: web })).toBe(8);
+		expect(targetLine(note, { path: "IAL.md", anchor: null, url: null })).toBeNull();
+	});
+
+	it("types items, attachments and unfetched links, with one external node per link", () => {
+		expect(
+			[
+				["Lectures/slides.pdf", null],
+				["a/notes.DOCX", null],
+				["a/l1.pptx", null],
+				["a/run.ipynb", null],
+				["a/proj.zip", null],
+				["a/main.c", null],
+				["a/data.csv", null],
+				["a/fig.png", null],
+				["a/test.l16", null],
+				["a/blob.bin", null],
+				["Info/Info.md", "https://moodle.vut.cz/course/section.php?id=1"],
+				["Ukol/index.md", "https://moodle.vut.cz/mod/assign/view.php?id=3"],
+				["Dir/index.md", "https://moodle.vut.cz/mod/folder/view.php?id=4"],
+				["Web/index.md", "https://moodle.vut.cz/mod/url/view.php?id=5"],
+				["Fit/index.md", "https://www.fit.vut.cz/study/course/ISS/public/"],
+				["Yt/index.md", "https://www.youtube.com/watch?v=x"],
+				["Nb/index.md", "https://colab.research.google.com/drive/1"],
+				[null, null],
+			].map(([p, u]) => nodeType(p, u)),
+		).toEqual([
+			"pdf", "doc", "ppt", "notebook", "archive", "code", "sheet", "image", "audio", "file",
+			"page", "assignment", "folder", "web", "web", "video", "notebook", "page",
+		]);
+		expect(["page", "web", "pdf", "external"].map((t) => nodeShape(t as NodeType))).toEqual(["circle", "diamond", "square", "diamond"]);
+		for (const type of NODE_TYPES) expect(NODE_TYPE_INFO[type].label).not.toBe("");
+
+		const item: Item = {
+			id: "w", address: "w", number: "1", section: "s", kind: "note", title: "Week 1", path: "Week/Week.md", status: "TRACKED",
+			rating: null, done: false, state: "not done", progress: null, source_url: null,
+			attachments: [{ id: "a1", path: "Week/slides.pdf", source_url: null, status: "local", diagnostic: null, pending_reviews: 0 }],
+			subtasks: [],
+		};
+		const data: ListItemsResult = { ...empty, sections: [{ id: "s", title: "Week", path: "Week", source_url: null }], items: [item] };
+		const link = (url: string, origin = "web") => ({ url, label: url.split("/").at(-1) ?? url, kind: "page", origin, status: null, diagnostic: null });
+		const layout = buildGraphLayout(data, [
+			{ path: "Week/Week.md", title: "Week 1", links: [link("https://example.org/book"), link("https://example.org/x.pdf"), link("https://moodle.vut.cz/mod/page/view.php?id=9", "moodle")] },
+			{ path: "IAL.md", title: "IAL", links: [link("https://example.org/book"), link("https://www.youtube.com/watch?v=y")] },
+		]);
+		const externals = layout.nodes.filter((n) => n.kind === "external").map((n) => [n.url, n.type, n.parent, n.dashed]);
+		expect(externals).toEqual([
+			["https://example.org/book", "external", "item:s:1", true],
+			["https://example.org/x.pdf", "pdf", "item:s:1", true],
+			["https://www.youtube.com/watch?v=y", "video", "course:IAL", true],
+		]);
+		// A link two notes share is one node with an edge from each.
+		expect(layout.edges.filter((e) => e.to === "external:https://example.org/book").map((e) => e.from)).toEqual(["item:s:1", "course:IAL"]);
+		expect(layout.nodes.find((n) => n.kind === "item")?.type).toBe("page");
+		expect(layout.nodes.find((n) => n.kind === "attachment")?.type).toBe("pdf");
+		expect(buildGraphLayout(data, [])).toEqual(buildGraphLayout(data));
+	});
 
 	it("renders only the course hub for an empty subject", () => {
 		const layout = buildGraphLayout(empty);

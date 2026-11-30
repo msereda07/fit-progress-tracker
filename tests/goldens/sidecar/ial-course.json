@@ -1,0 +1,695 @@
+{
+  "course": {
+    "activities": {
+      "712820": {
+        "extra": {
+          "sidecar": null
+        },
+        "legacy": {
+          "evidence": {
+            "complete": null,
+            "gaps": [
+              "LostAttributes"
+            ],
+            "retained": {}
+          },
+          "vs_new": {
+            "reason": "IncompleteContent",
+            "verdict": "Unknown"
+          }
+        },
+        "projection": {
+          "unknown": "IncompleteContent"
+        },
+        "self_verdict": {
+          "reason": "IncompleteContent",
+          "verdict": "Unknown"
+        }
+      },
+      "712821": {
+        "extra": {
+          "sidecar": null
+        },
+        "legacy": {
+          "error": "UnsupportedSyntax"
+        },
+        "projection": {
+          "unknown": "IncompleteContent"
+        },
+        "self_verdict": {
+          "reason": "IncompleteContent",
+          "verdict": "Unknown"
+        }
+      },
+      "712822": {
+        "extra": {
+          "sidecar": null
+        },
+        "legacy": {
+          "evidence": {
+            "complete": null,
+            "gaps": [
+              "LostAttributes"
+            ],
+            "retained": {
+              "moodle:https://moodle.vut.cz:course:302503:cm:712822:detail/p:0": [
+                {
+                  "Text": "Tato složka obsahuje doplňující materiály."
+                }
+              ]
+            }
+          },
+          "vs_new": {
+            "reason": "IncompleteContent",
+            "verdict": "Unknown"
+          }
+        },
+        "projection": {
+          "unknown": "IncompleteContent"
+        },
+        "self_verdict": {
+          "reason": "IncompleteContent",
+          "verdict": "Unknown"
+        }
+      },
+      "712824": {
+        "extra": {
+          "sidecar": null
+        },
+        "legacy": {
+          "evidence": {
+            "complete": null,
+            "gaps": [
+              "LostAttributes"
+            ],
+            "retained": {}
+          },
+          "vs_new": {
+            "reason": "IncompleteContent",
+            "verdict": "Unknown"
+          }
+        },
+        "projection": {
+          "unknown": "IncompleteContent"
+        },
+        "self_verdict": {
+          "reason": "IncompleteContent",
+          "verdict": "Unknown"
+        }
+      },
+      "712826": {
+        "extra": {
+          "sidecar": null
+        },
+        "legacy": {
+          "evidence": {
+            "complete": null,
+            "gaps": [
+              "LostAttributes"
+            ],
+            "retained": {
+              "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+                {
+                  "Text": "Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu."
+                }
+              ]
+            }
+          },
+          "vs_new": {
+            "reason": "IncompleteContent",
+            "verdict": "Unknown"
+          }
+        },
+        "projection": {
+          "unknown": "IncompleteContent"
+        },
+        "self_verdict": {
+          "reason": "IncompleteContent",
+          "verdict": "Unknown"
+        }
+      }
+    },
+    "root": {
+      "extra": {
+        "sidecar": {
+          "artifact": "moodle:https://moodle.vut.cz:course:302503",
+          "bytes": 8945,
+          "candidate": {
+            "bytes": 8957,
+            "roundtrip": {
+              "ok": "equal"
+            },
+            "toml": "format = \"study-source-v1\"\nartifact_id = \"moodle:https://moodle.vut.cz:course:302503\"\nowner_source_id = \"moodle:https://moodle.vut.cz:course:302503\"\nsemantic_kind = \"root\"\npublication_ref = \"candidate:candidate-1\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503\"\ntitle = \"Algoritmy (IAL 26/27Z)\"\nposition = 0\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:136698\"\ntitle = \"Úvod\"\nposition = 0\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712820\"\ntitle = \"Oznámení\"\nposition = 0\nsection_id = \"moodle:https://moodle.vut.cz:course:302503:section:136698\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141188\"\ntitle = \"Přednášky\"\nposition = 1\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712821\"\ntitle = \"Prezentace k přednáškám\"\nposition = 0\nsection_id = \"moodle:https://moodle.vut.cz:course:302503:section:141188\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712822\"\ntitle = \"Samostudium\"\nposition = 1\nsection_id = \"moodle:https://moodle.vut.cz:course:302503:section:141188\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141189\"\ntitle = \"Domácí úlohy\"\nposition = 2\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712824\"\ntitle = \"1. domácí úloha\"\nposition = 0\nsection_id = \"moodle:https://moodle.vut.cz:course:302503:section:141189\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712826\"\ntitle = \"Zadání 1. domácí úlohy\"\nposition = 1\nsection_id = \"moodle:https://moodle.vut.cz:course:302503:section:141189\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141190\"\ntitle = \"Náhradní projekty\"\nposition = 3\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141192\"\ntitle = \"Organizace zkoušek\"\nposition = 4\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:cm:712820:inline\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712820\"\nsource_kind = \"link-only\"\nsurface = \"activity-inline\"\ngenerated_target = { tag = \"web\", url_without_fragment = \"https://moodle.vut.cz/mod/forum/view.php?id=712820\" }\ntokens = []\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:cm:712821:inline\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712821\"\nsource_kind = \"folder\"\nsurface = \"activity-inline\"\ngenerated_target = { tag = \"moodle\", owner_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712821\", endpoint = \"https://moodle.vut.cz/mod/folder/view.php?id=712821\" }\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Níže najdete očekávaný rozpis témat.\", type = \"text\" }, { tag = \"paragraph\", type = \"end\" }, { start = 1, tag = \"ordered-list\", type = \"start\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Organizační informace. Úvod do algoritmů. Asymptotická časová složitost. (\", type = \"text\" }, { target = { tag = \"web\", url_without_fragment = \"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf?time=1789480235749\" }, type = \"link-start\" }, { text = \"pdf\", type = \"text\" }, { type = \"link-end\" }, { text = \")\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Abstraktní datový typ a jeho specifikace. (\", type = \"text\" }, { target = { tag = \"web\", url_without_fragment = \"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf\" }, type = \"link-start\" }, { text = \"pdf\", type = \"text\" }, { type = \"link-end\" }, { text = \")\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Specifikace, implementace a použití ADT zásobník, fronta. (\", type = \"text\" }, { target = { tag = \"web\", url_without_fragment = \"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf\" }, type = \"link-start\" }, { text = \"pdf\", type = \"text\" }, { type = \"link-end\" }, { text = \")\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Binární strom.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Vyhledávání.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Půlsemestrální zkouška.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"AVL strom.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Řazení.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Metody řazení polí II.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Vyhledávání v textu.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Techniky řešení problémů.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Grafové algoritmy, tvorba dokázaných programů.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { start = 1, tag = \"ordered-list\", type = \"end\" }, { tag = \"paragraph\", type = \"start\" }, { text = \"Středeční přednášky se budou streamovat.\", type = \"text\" }, { target = { tag = \"web\", url_without_fragment = \"https://www.youtube.com/playlist?list=PLZ_Q5Euh9Kd8\" }, type = \"link-start\" }, { text = \"youtube-IAL playlist\", type = \"text\" }, { type = \"link-end\" }, { tag = \"paragraph\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:cm:712822:inline\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712822\"\nsource_kind = \"folder\"\nsurface = \"activity-inline\"\ngenerated_target = { tag = \"moodle\", owner_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712822\", endpoint = \"https://moodle.vut.cz/mod/folder/view.php?id=712822\" }\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Tato složka obsahuje doplňující materiály.\", type = \"text\" }, { tag = \"paragraph\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:cm:712824:inline\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712824\"\nsource_kind = \"label\"\nsurface = \"activity-inline\"\ntokens = [{ level = 3, tag = \"heading\", type = \"start\" }, { text = \"1. domácí úloha\", type = \"text\" }, { level = 3, tag = \"heading\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:cm:712826:inline\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712826\"\nsource_kind = \"assignment\"\nsurface = \"activity-inline\"\ngenerated_target = { tag = \"web\", url_without_fragment = \"https://moodle.vut.cz/mod/folder/view.php?id=712826\" }\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu.\", type = \"text\" }, { tag = \"paragraph\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:section:136698:summary\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:136698\"\nsource_kind = \"section\"\nsurface = \"section-summary\"\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Vážené studentky, vážení studenti,\", type = \"text\" }, { tag = \"break\", type = \"start\" }, { tag = \"break\", type = \"end\" }, { text = \"najdete zde studijní materiály.\", type = \"text\" }, { tag = \"paragraph\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:section:141188:summary\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141188\"\nsource_kind = \"section\"\nsurface = \"section-summary\"\ntokens = []\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:section:141189:summary\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141189\"\nsource_kind = \"section\"\nsurface = \"section-summary\"\ntokens = []\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:section:141190:summary\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141190\"\nsource_kind = \"section\"\nsurface = \"section-summary\"\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Organizace: \", type = \"text\" }, { target = { tag = \"web\", url_without_fragment = \"https://www.fit.vut.cz/person/dolejska/\" }, type = \"link-start\" }, { text = \"Daniel Dolejška\", type = \"text\" }, { type = \"link-end\" }, { tag = \"paragraph\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:section:141192:summary\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141192\"\nsource_kind = \"section\"\nsurface = \"section-summary\"\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Rozdělení studentů do místností.\", type = \"text\" }, { tag = \"paragraph\", type = \"end\" }]\n"
+          },
+          "decode": {
+            "bad-publication": {
+              "error": "ForeignEvidence"
+            },
+            "candidate-publication": {
+              "error": "ForeignEvidence"
+            },
+            "empty": {
+              "error": "CorruptHistory"
+            },
+            "future-format": {
+              "error": "UnsupportedFormat"
+            },
+            "not-utf8": {
+              "error": "CorruptHistory"
+            },
+            "roundtrip": {
+              "ok": "equal"
+            },
+            "truncated": {
+              "error": "CorruptHistory"
+            },
+            "wrong-artifact": {
+              "error": "ForeignEvidence"
+            },
+            "wrong-kind": {
+              "error": "ForeignEvidence"
+            },
+            "wrong-owner": {
+              "error": "ForeignEvidence"
+            },
+            "wrong-publication": {
+              "error": "ForeignEvidence"
+            }
+          },
+          "encode_publication": {
+            "": {
+              "error": "ForeignEvidence"
+            },
+            "bad": {
+              "error": "ForeignEvidence"
+            },
+            "candidate:1": {
+              "error": "ForeignEvidence"
+            },
+            "candidate:candidate-0": {
+              "error": "ForeignEvidence"
+            },
+            "version:": {
+              "error": "ForeignEvidence"
+            },
+            "version:-1": {
+              "error": "ForeignEvidence"
+            },
+            "version:0": {
+              "error": "ForeignEvidence"
+            }
+          },
+          "format": "study-source-v1",
+          "publication": "version:1",
+          "toml": "format = \"study-source-v1\"\nartifact_id = \"moodle:https://moodle.vut.cz:course:302503\"\nowner_source_id = \"moodle:https://moodle.vut.cz:course:302503\"\nsemantic_kind = \"root\"\npublication_ref = \"version:1\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503\"\ntitle = \"Algoritmy (IAL 26/27Z)\"\nposition = 0\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:136698\"\ntitle = \"Úvod\"\nposition = 0\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712820\"\ntitle = \"Oznámení\"\nposition = 0\nsection_id = \"moodle:https://moodle.vut.cz:course:302503:section:136698\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141188\"\ntitle = \"Přednášky\"\nposition = 1\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712821\"\ntitle = \"Prezentace k přednáškám\"\nposition = 0\nsection_id = \"moodle:https://moodle.vut.cz:course:302503:section:141188\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712822\"\ntitle = \"Samostudium\"\nposition = 1\nsection_id = \"moodle:https://moodle.vut.cz:course:302503:section:141188\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141189\"\ntitle = \"Domácí úlohy\"\nposition = 2\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712824\"\ntitle = \"1. domácí úloha\"\nposition = 0\nsection_id = \"moodle:https://moodle.vut.cz:course:302503:section:141189\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712826\"\ntitle = \"Zadání 1. domácí úlohy\"\nposition = 1\nsection_id = \"moodle:https://moodle.vut.cz:course:302503:section:141189\"\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141190\"\ntitle = \"Náhradní projekty\"\nposition = 3\n\n[[organisation]]\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141192\"\ntitle = \"Organizace zkoušek\"\nposition = 4\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:cm:712820:inline\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712820\"\nsource_kind = \"link-only\"\nsurface = \"activity-inline\"\ngenerated_target = { tag = \"web\", url_without_fragment = \"https://moodle.vut.cz/mod/forum/view.php?id=712820\" }\ntokens = []\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:cm:712821:inline\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712821\"\nsource_kind = \"folder\"\nsurface = \"activity-inline\"\ngenerated_target = { tag = \"moodle\", owner_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712821\", endpoint = \"https://moodle.vut.cz/mod/folder/view.php?id=712821\" }\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Níže najdete očekávaný rozpis témat.\", type = \"text\" }, { tag = \"paragraph\", type = \"end\" }, { start = 1, tag = \"ordered-list\", type = \"start\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Organizační informace. Úvod do algoritmů. Asymptotická časová složitost. (\", type = \"text\" }, { target = { tag = \"web\", url_without_fragment = \"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf?time=1789480235749\" }, type = \"link-start\" }, { text = \"pdf\", type = \"text\" }, { type = \"link-end\" }, { text = \")\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Abstraktní datový typ a jeho specifikace. (\", type = \"text\" }, { target = { tag = \"web\", url_without_fragment = \"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf\" }, type = \"link-start\" }, { text = \"pdf\", type = \"text\" }, { type = \"link-end\" }, { text = \")\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Specifikace, implementace a použití ADT zásobník, fronta. (\", type = \"text\" }, { target = { tag = \"web\", url_without_fragment = \"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf\" }, type = \"link-start\" }, { text = \"pdf\", type = \"text\" }, { type = \"link-end\" }, { text = \")\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Binární strom.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Vyhledávání.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Půlsemestrální zkouška.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"AVL strom.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Řazení.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Metody řazení polí II.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Vyhledávání v textu.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Techniky řešení problémů.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { tag = \"list-item\", type = \"start\" }, { text = \"Grafové algoritmy, tvorba dokázaných programů.\", type = \"text\" }, { tag = \"list-item\", type = \"end\" }, { start = 1, tag = \"ordered-list\", type = \"end\" }, { tag = \"paragraph\", type = \"start\" }, { text = \"Středeční přednášky se budou streamovat.\", type = \"text\" }, { target = { tag = \"web\", url_without_fragment = \"https://www.youtube.com/playlist?list=PLZ_Q5Euh9Kd8\" }, type = \"link-start\" }, { text = \"youtube-IAL playlist\", type = \"text\" }, { type = \"link-end\" }, { tag = \"paragraph\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:cm:712822:inline\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712822\"\nsource_kind = \"folder\"\nsurface = \"activity-inline\"\ngenerated_target = { tag = \"moodle\", owner_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712822\", endpoint = \"https://moodle.vut.cz/mod/folder/view.php?id=712822\" }\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Tato složka obsahuje doplňující materiály.\", type = \"text\" }, { tag = \"paragraph\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:cm:712824:inline\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712824\"\nsource_kind = \"label\"\nsurface = \"activity-inline\"\ntokens = [{ level = 3, tag = \"heading\", type = \"start\" }, { text = \"1. domácí úloha\", type = \"text\" }, { level = 3, tag = \"heading\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:cm:712826:inline\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:cm:712826\"\nsource_kind = \"assignment\"\nsurface = \"activity-inline\"\ngenerated_target = { tag = \"web\", url_without_fragment = \"https://moodle.vut.cz/mod/folder/view.php?id=712826\" }\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu.\", type = \"text\" }, { tag = \"paragraph\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:section:136698:summary\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:136698\"\nsource_kind = \"section\"\nsurface = \"section-summary\"\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Vážené studentky, vážení studenti,\", type = \"text\" }, { tag = \"break\", type = \"start\" }, { tag = \"break\", type = \"end\" }, { text = \"najdete zde studijní materiály.\", type = \"text\" }, { tag = \"paragraph\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:section:141188:summary\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141188\"\nsource_kind = \"section\"\nsurface = \"section-summary\"\ntokens = []\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:section:141189:summary\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141189\"\nsource_kind = \"section\"\nsurface = \"section-summary\"\ntokens = []\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:section:141190:summary\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141190\"\nsource_kind = \"section\"\nsurface = \"section-summary\"\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Organizace: \", type = \"text\" }, { target = { tag = \"web\", url_without_fragment = \"https://www.fit.vut.cz/person/dolejska/\" }, type = \"link-start\" }, { text = \"Daniel Dolejška\", type = \"text\" }, { type = \"link-end\" }, { tag = \"paragraph\", type = \"end\" }]\n\n[[blocks]]\nkey = \"moodle:https://moodle.vut.cz:course:302503:section:141192:summary\"\nsource_id = \"moodle:https://moodle.vut.cz:course:302503:section:141192\"\nsource_kind = \"section\"\nsurface = \"section-summary\"\ntokens = [{ tag = \"paragraph\", type = \"start\" }, { text = \"Rozdělení studentů do místností.\", type = \"text\" }, { tag = \"paragraph\", type = \"end\" }]\n"
+        }
+      },
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "projection": {
+        "known": {
+          "blocks": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712820:inline": {
+              "generated_target": {
+                "Web": {
+                  "fragment": null,
+                  "url_without_fragment": "https://moodle.vut.cz/mod/forum/view.php?id=712820"
+                }
+              },
+              "payload": [],
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712820",
+              "source_kind": "activity:link-only",
+              "surface": "activity-inline"
+            },
+            "moodle:https://moodle.vut.cz:course:302503:cm:712821:inline": {
+              "generated_target": {
+                "Moodle": {
+                  "endpoint": "https://moodle.vut.cz/mod/folder/view.php?id=712821",
+                  "fragment": null,
+                  "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821"
+                }
+              },
+              "payload": [
+                {
+                  "Start": "Paragraph"
+                },
+                {
+                  "Text": "Níže najdete očekávaný rozpis témat."
+                },
+                {
+                  "End": "Paragraph"
+                },
+                {
+                  "Start": {
+                    "OrderedList": 1
+                  }
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Organizační informace. Úvod do algoritmů. Asymptotická časová složitost. ("
+                },
+                {
+                  "LinkStart": {
+                    "Web": {
+                      "fragment": null,
+                      "url_without_fragment": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf?time=1789480235749"
+                    }
+                  }
+                },
+                {
+                  "Text": "pdf"
+                },
+                "LinkEnd",
+                {
+                  "Text": ")"
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Abstraktní datový typ a jeho specifikace. ("
+                },
+                {
+                  "LinkStart": {
+                    "Web": {
+                      "fragment": null,
+                      "url_without_fragment": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf"
+                    }
+                  }
+                },
+                {
+                  "Text": "pdf"
+                },
+                "LinkEnd",
+                {
+                  "Text": ")"
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Specifikace, implementace a použití ADT zásobník, fronta. ("
+                },
+                {
+                  "LinkStart": {
+                    "Web": {
+                      "fragment": null,
+                      "url_without_fragment": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf"
+                    }
+                  }
+                },
+                {
+                  "Text": "pdf"
+                },
+                "LinkEnd",
+                {
+                  "Text": ")"
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Binární strom."
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Vyhledávání."
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Půlsemestrální zkouška."
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "AVL strom."
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Řazení."
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Metody řazení polí II."
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Vyhledávání v textu."
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Techniky řešení problémů."
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "Start": "ListItem"
+                },
+                {
+                  "Text": "Grafové algoritmy, tvorba dokázaných programů."
+                },
+                {
+                  "End": "ListItem"
+                },
+                {
+                  "End": {
+                    "OrderedList": 1
+                  }
+                },
+                {
+                  "Start": "Paragraph"
+                },
+                {
+                  "Text": "Středeční přednášky se budou streamovat."
+                },
+                {
+                  "LinkStart": {
+                    "Web": {
+                      "fragment": null,
+                      "url_without_fragment": "https://www.youtube.com/playlist?list=PLZ_Q5Euh9Kd8"
+                    }
+                  }
+                },
+                {
+                  "Text": "youtube-IAL playlist"
+                },
+                "LinkEnd",
+                {
+                  "End": "Paragraph"
+                }
+              ],
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+              "source_kind": "activity:folder",
+              "surface": "activity-inline"
+            },
+            "moodle:https://moodle.vut.cz:course:302503:cm:712822:inline": {
+              "generated_target": {
+                "Moodle": {
+                  "endpoint": "https://moodle.vut.cz/mod/folder/view.php?id=712822",
+                  "fragment": null,
+                  "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712822"
+                }
+              },
+              "payload": [
+                {
+                  "Start": "Paragraph"
+                },
+                {
+                  "Text": "Tato složka obsahuje doplňující materiály."
+                },
+                {
+                  "End": "Paragraph"
+                }
+              ],
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712822",
+              "source_kind": "activity:folder",
+              "surface": "activity-inline"
+            },
+            "moodle:https://moodle.vut.cz:course:302503:cm:712824:inline": {
+              "generated_target": null,
+              "payload": [
+                {
+                  "Start": {
+                    "Heading": 3
+                  }
+                },
+                {
+                  "Text": "1. domácí úloha"
+                },
+                {
+                  "End": {
+                    "Heading": 3
+                  }
+                }
+              ],
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712824",
+              "source_kind": "activity:label",
+              "surface": "activity-inline"
+            },
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:inline": {
+              "generated_target": {
+                "Web": {
+                  "fragment": null,
+                  "url_without_fragment": "https://moodle.vut.cz/mod/folder/view.php?id=712826"
+                }
+              },
+              "payload": [
+                {
+                  "Start": "Paragraph"
+                },
+                {
+                  "Text": "Doplňte c201.c, c203.c, c206.c a c206-ext.c a odevzdejte prostřednictvím STUDISu."
+                },
+                {
+                  "End": "Paragraph"
+                }
+              ],
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712826",
+              "source_kind": "activity:assignment",
+              "surface": "activity-inline"
+            },
+            "moodle:https://moodle.vut.cz:course:302503:section:136698:summary": {
+              "generated_target": null,
+              "payload": [
+                {
+                  "Start": "Paragraph"
+                },
+                {
+                  "Text": "Vážené studentky, vážení studenti,"
+                },
+                {
+                  "Start": "Break"
+                },
+                {
+                  "End": "Break"
+                },
+                {
+                  "Text": "najdete zde studijní materiály."
+                },
+                {
+                  "End": "Paragraph"
+                }
+              ],
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:section:136698",
+              "source_kind": "section",
+              "surface": "section-summary"
+            },
+            "moodle:https://moodle.vut.cz:course:302503:section:141188:summary": {
+              "generated_target": null,
+              "payload": [],
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:section:141188",
+              "source_kind": "section",
+              "surface": "section-summary"
+            },
+            "moodle:https://moodle.vut.cz:course:302503:section:141189:summary": {
+              "generated_target": null,
+              "payload": [],
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:section:141189",
+              "source_kind": "section",
+              "surface": "section-summary"
+            },
+            "moodle:https://moodle.vut.cz:course:302503:section:141190:summary": {
+              "generated_target": null,
+              "payload": [
+                {
+                  "Start": "Paragraph"
+                },
+                {
+                  "Text": "Organizace: "
+                },
+                {
+                  "LinkStart": {
+                    "Web": {
+                      "fragment": null,
+                      "url_without_fragment": "https://www.fit.vut.cz/person/dolejska/"
+                    }
+                  }
+                },
+                {
+                  "Text": "Daniel Dolejška"
+                },
+                "LinkEnd",
+                {
+                  "End": "Paragraph"
+                }
+              ],
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:section:141190",
+              "source_kind": "section",
+              "surface": "section-summary"
+            },
+            "moodle:https://moodle.vut.cz:course:302503:section:141192:summary": {
+              "generated_target": null,
+              "payload": [
+                {
+                  "Start": "Paragraph"
+                },
+                {
+                  "Text": "Rozdělení studentů do místností."
+                },
+                {
+                  "End": "Paragraph"
+                }
+              ],
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:section:141192",
+              "source_kind": "section",
+              "surface": "section-summary"
+            }
+          },
+          "kind": "root",
+          "organisation": [
+            {
+              "position": 0,
+              "section_id": null,
+              "source_id": "moodle:https://moodle.vut.cz:course:302503",
+              "title": "Algoritmy (IAL 26/27Z)"
+            },
+            {
+              "position": 0,
+              "section_id": null,
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:section:136698",
+              "title": "Úvod"
+            },
+            {
+              "position": 0,
+              "section_id": "moodle:https://moodle.vut.cz:course:302503:section:136698",
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712820",
+              "title": "Oznámení"
+            },
+            {
+              "position": 1,
+              "section_id": null,
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:section:141188",
+              "title": "Přednášky"
+            },
+            {
+              "position": 0,
+              "section_id": "moodle:https://moodle.vut.cz:course:302503:section:141188",
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+              "title": "Prezentace k přednáškám"
+            },
+            {
+              "position": 1,
+              "section_id": "moodle:https://moodle.vut.cz:course:302503:section:141188",
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712822",
+              "title": "Samostudium"
+            },
+            {
+              "position": 2,
+              "section_id": null,
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:section:141189",
+              "title": "Domácí úlohy"
+            },
+            {
+              "position": 0,
+              "section_id": "moodle:https://moodle.vut.cz:course:302503:section:141189",
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712824",
+              "title": "1. domácí úloha"
+            },
+            {
+              "position": 1,
+              "section_id": "moodle:https://moodle.vut.cz:course:302503:section:141189",
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712826",
+              "title": "Zadání 1. domácí úlohy"
+            },
+            {
+              "position": 3,
+              "section_id": null,
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:section:141190",
+              "title": "Náhradní projekty"
+            },
+            {
+              "position": 4,
+              "section_id": null,
+              "source_id": "moodle:https://moodle.vut.cz:course:302503:section:141192",
+              "title": "Organizace zkoušek"
+            }
+          ],
+          "owner_source_id": "moodle:https://moodle.vut.cz:course:302503"
+        }
+      },
+      "self_verdict": {
+        "verdict": "Same"
+      }
+    }
+  },
+  "synthetic": {
+    "activity": {
+      "extra": {
+        "sidecar": null
+      },
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "projection": {
+        "unknown": "UnsupportedSyntax"
+      },
+      "self_verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "root": {
+      "extra": {
+        "sidecar": null
+      },
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "projection": {
+        "unknown": "UnsupportedSyntax"
+      },
+      "self_verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    }
+  },
+  "templated": false
+}

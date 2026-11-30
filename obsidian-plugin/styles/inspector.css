@@ -1,5 +1,4 @@
-/* Item inspector side panel (OBS-06). Design tokens map to Obsidian variables per
-   docs/design/obsidian-ui-spec.md section (a); nothing here hardcodes a colour. */
+/* Item inspector side panel. Colours come from Obsidian theme variables only. */
 
 .fit-inspector {
 	--fit-surface: var(--background-primary);

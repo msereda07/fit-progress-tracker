@@ -1,0 +1,415 @@
+[
+  {
+    "group": "same-display",
+    "name": "same-display authored anchor order",
+    "a": "<h3 id='one'>A</h3><h3 id='two'>B</h3>",
+    "b": "<h3 id='two'>A</h3><h3 id='one'>B</h3>",
+    "source": "tests/moodle_markdown.rs:288"
+  },
+  {
+    "group": "same-display",
+    "name": "same-display meaningful cell spans",
+    "a": "<table><tr><td colspan='2'>A</td></tr></table>",
+    "b": "<table><tr><td>A</td></tr></table>",
+    "source": "tests/moodle_markdown.rs:293"
+  },
+  {
+    "group": "matrix",
+    "name": "class/style/emphasis",
+    "a": "<p>Read <em>carefully</em> now</p>",
+    "b": "<p class='x' style='color:red'>Read <strong>carefully</strong> now</p>",
+    "source": "tests/moodle_markdown.rs:306"
+  },
+  {
+    "group": "matrix",
+    "name": "ordinary whitespace",
+    "a": "<p> Read  carefully\n now </p>",
+    "b": "<p>Read carefully now</p>",
+    "source": "tests/moodle_markdown.rs:312"
+  },
+  {
+    "group": "matrix",
+    "name": "decorative boundary",
+    "a": "<p>a <em>b</em> c</p>",
+    "b": "<p>a b c</p>",
+    "source": "tests/moodle_markdown.rs:318"
+  },
+  {
+    "group": "matrix",
+    "name": "no invented word boundary",
+    "a": "<p>a<em>b</em>c</p>",
+    "b": "<p>abc</p>",
+    "source": "tests/moodle_markdown.rs:324"
+  },
+  {
+    "group": "matrix",
+    "name": "case",
+    "a": "<p>Read</p>",
+    "b": "<p>read</p>",
+    "source": "tests/moodle_markdown.rs:329"
+  },
+  {
+    "group": "matrix",
+    "name": "punctuation",
+    "a": "<p>Read!</p>",
+    "b": "<p>Read?</p>",
+    "source": "tests/moodle_markdown.rs:330"
+  },
+  {
+    "group": "matrix",
+    "name": "numbers",
+    "a": "<p>Study 12</p>",
+    "b": "<p>Study 13</p>",
+    "source": "tests/moodle_markdown.rs:331"
+  },
+  {
+    "group": "matrix",
+    "name": "word order",
+    "a": "<p>one two</p>",
+    "b": "<p>two one</p>",
+    "source": "tests/moodle_markdown.rs:332"
+  },
+  {
+    "group": "matrix",
+    "name": "block order",
+    "a": "<p>one</p><p>two</p>",
+    "b": "<p>two</p><p>one</p>",
+    "source": "tests/moodle_markdown.rs:334"
+  },
+  {
+    "group": "matrix",
+    "name": "heading depth",
+    "a": "<h2>Read</h2>",
+    "b": "<h3>Read</h3>",
+    "source": "tests/moodle_markdown.rs:339"
+  },
+  {
+    "group": "matrix",
+    "name": "known no language to rust",
+    "a": "<pre><code>a  b\n</code></pre>",
+    "b": "<pre><code class='language-rust'>a  b\n</code></pre>",
+    "source": "tests/moodle_markdown.rs:341"
+  },
+  {
+    "group": "matrix",
+    "name": "known rust to python",
+    "a": "<pre><code class='language-rust'>a  b\n</code></pre>",
+    "b": "<pre><code class='language-python'>a  b\n</code></pre>",
+    "source": "tests/moodle_markdown.rs:347"
+  },
+  {
+    "group": "matrix",
+    "name": "language declaration parity",
+    "a": "<pre><code lang='rust'>x</code></pre>",
+    "b": "<pre><code class='language-rust'>x</code></pre>",
+    "source": "tests/moodle_markdown.rs:353"
+  },
+  {
+    "group": "matrix",
+    "name": "code spaces",
+    "a": "<pre><code>a  b\n</code></pre>",
+    "b": "<pre><code>a b\n</code></pre>",
+    "source": "tests/moodle_markdown.rs:359"
+  },
+  {
+    "group": "matrix",
+    "name": "code terminal newline",
+    "a": "<pre><code>x\n</code></pre>",
+    "b": "<pre><code>x</code></pre>",
+    "source": "tests/moodle_markdown.rs:365"
+  },
+  {
+    "group": "matrix",
+    "name": "decoded code descendants",
+    "a": "<pre><code>a&amp;<span>b</span>\n</code></pre>",
+    "b": "<pre><code>a&amp;b\n</code></pre>",
+    "source": "tests/moodle_markdown.rs:371"
+  },
+  {
+    "group": "matrix",
+    "name": "inline code",
+    "a": "<p><code>a  b</code></p>",
+    "b": "<p><code>a b</code></p>",
+    "source": "tests/moodle_markdown.rs:377"
+  },
+  {
+    "group": "matrix",
+    "name": "backticks",
+    "a": "<pre><code>```a````b`</code></pre>",
+    "b": "<pre><code>```a````c`</code></pre>",
+    "source": "tests/moodle_markdown.rs:383"
+  },
+  {
+    "group": "matrix",
+    "name": "absent authored ID",
+    "a": "<h3>Read</h3>",
+    "b": "<h3 id='one'>Read</h3>",
+    "source": "tests/moodle_markdown.rs:389"
+  },
+  {
+    "group": "matrix",
+    "name": "authored heading ID",
+    "a": "<h3 id='one'>Read</h3>",
+    "b": "<h3 id='two'>Read</h3>",
+    "source": "tests/moodle_markdown.rs:395"
+  },
+  {
+    "group": "matrix",
+    "name": "anchor position",
+    "a": "<a name='one'></a><p>Read</p>",
+    "b": "<p>Read</p><a name='one'></a>",
+    "source": "tests/moodle_markdown.rs:401"
+  },
+  {
+    "group": "matrix",
+    "name": "anchor name/id parity",
+    "a": "<a name='one'></a>",
+    "b": "<a id='one'></a>",
+    "source": "tests/moodle_markdown.rs:407"
+  },
+  {
+    "group": "matrix",
+    "name": "explicit ordered start",
+    "a": "<ol start='2'><li>a</li></ol>",
+    "b": "<ol start='3'><li>a</li></ol>",
+    "source": "tests/moodle_markdown.rs:413"
+  },
+  {
+    "group": "matrix",
+    "name": "numbered div start",
+    "a": "<div>2. a</div><div>3. b</div>",
+    "b": "<div>1. a</div><div>2. b</div>",
+    "source": "tests/moodle_markdown.rs:419"
+  },
+  {
+    "group": "matrix",
+    "name": "numbered div parity",
+    "a": "<div>2. a</div><div>3. b</div>",
+    "b": "<ol start='2'><li>a</li><li>b</li></ol>",
+    "source": "tests/moodle_markdown.rs:425"
+  },
+  {
+    "group": "matrix",
+    "name": "list order",
+    "a": "<ul><li>a</li><li>b</li></ul>",
+    "b": "<ul><li>b</li><li>a</li></ul>",
+    "source": "tests/moodle_markdown.rs:431"
+  },
+  {
+    "group": "matrix",
+    "name": "table cells",
+    "a": "<table><tr><td>a</td><td>b</td></tr></table>",
+    "b": "<table><tr><td>ab</td><td></td></tr></table>",
+    "source": "tests/moodle_markdown.rs:437"
+  },
+  {
+    "group": "matrix",
+    "name": "table colspan",
+    "a": "<table><tr><td colspan='2'>a</td></tr></table>",
+    "b": "<table><tr><td>a</td></tr></table>",
+    "source": "tests/moodle_markdown.rs:443"
+  },
+  {
+    "group": "matrix",
+    "name": "table rowspan",
+    "a": "<table><tr><th rowspan='2'>a</th></tr></table>",
+    "b": "<table><tr><th>a</th></tr></table>",
+    "source": "tests/moodle_markdown.rs:449"
+  },
+  {
+    "group": "matrix",
+    "name": "table wrapper parity",
+    "a": "<table><tr><td>a</td></tr></table>",
+    "b": "<table><tbody><tr><td>a</td></tr></tbody></table>",
+    "source": "tests/moodle_markdown.rs:455"
+  },
+  {
+    "group": "matrix",
+    "name": "image target",
+    "a": "<img src='https://external.example/a' alt='Proof'>",
+    "b": "<img src='https://external.example/b' alt='Proof'>",
+    "source": "tests/moodle_markdown.rs:461"
+  },
+  {
+    "group": "matrix",
+    "name": "image alt",
+    "a": "<img src='https://external.example/a' alt='Proof'>",
+    "b": "<img src='https://external.example/a' alt='Other'>",
+    "source": "tests/moodle_markdown.rs:467"
+  },
+  {
+    "group": "matrix",
+    "name": "playlist target",
+    "a": "<iframe src='https://www.youtube.com/embed/videoseries?list=A'></iframe>",
+    "b": "<iframe src='https://www.youtube.com/embed/videoseries?list=B'></iframe>",
+    "source": "tests/moodle_markdown.rs:473"
+  },
+  {
+    "group": "matrix",
+    "name": "playlist label",
+    "a": "<iframe src='https://www.youtube.com/embed/videoseries?list=A' title='One'></iframe>",
+    "b": "<iframe src='https://www.youtube.com/embed/videoseries?list=A' title='Two'></iframe>",
+    "source": "tests/moodle_markdown.rs:479"
+  },
+  {
+    "group": "matrix",
+    "name": "authored link label",
+    "a": "<a href='https://external.example/a'>Read</a>",
+    "b": "<a href='https://external.example/a'>Study</a>",
+    "source": "tests/moodle_markdown.rs:485"
+  },
+  {
+    "group": "matrix",
+    "name": "external query",
+    "a": "<a href='https://external.example/a?q=1'>Read</a>",
+    "b": "<a href='https://external.example/a?q=2'>Read</a>",
+    "source": "tests/moodle_markdown.rs:491"
+  },
+  {
+    "group": "matrix",
+    "name": "external fragment",
+    "a": "<a href='https://external.example/a#one'>Read</a>",
+    "b": "<a href='https://external.example/a#two'>Read</a>",
+    "source": "tests/moodle_markdown.rs:497"
+  },
+  {
+    "group": "matrix",
+    "name": "fragment absent vs empty",
+    "a": "<a href='https://external.example/a'>Read</a>",
+    "b": "<a href='https://external.example/a#'>Read</a>",
+    "source": "tests/moodle_markdown.rs:503"
+  },
+  {
+    "group": "matrix",
+    "name": "escaped punctuation",
+    "a": "<p>[a] *b* _c_ \\ d &amp; e</p>",
+    "b": "<p>[a] *b* _c_ \\ d &amp; f</p>",
+    "source": "tests/moodle_markdown.rs:509"
+  },
+  {
+    "group": "matrix",
+    "name": "entity Unicode parity",
+    "a": "<p>č &#269; &amp; 😺</p>",
+    "b": "<p>č č &amp; 😺</p>",
+    "source": "tests/moodle_markdown.rs:515"
+  },
+  {
+    "group": "matrix",
+    "name": "Unicode intact",
+    "a": "<p>č 😺</p>",
+    "b": "<p>c 😺</p>",
+    "source": "tests/moodle_markdown.rs:520"
+  },
+  {
+    "group": "matrix",
+    "name": "quote",
+    "a": "<blockquote>Read</blockquote>",
+    "b": "<p>Read</p>",
+    "source": "tests/moodle_markdown.rs:522"
+  },
+  {
+    "group": "matrix",
+    "name": "deleted",
+    "a": "<del>Read</del>",
+    "b": "Read",
+    "source": "tests/moodle_markdown.rs:527"
+  },
+  {
+    "group": "matrix",
+    "name": "line break",
+    "a": "<p>a<br>b</p>",
+    "b": "<p>ab</p>",
+    "source": "tests/moodle_markdown.rs:528"
+  },
+  {
+    "group": "matrix",
+    "name": "rule",
+    "a": "<p>a</p><hr><p>b</p>",
+    "b": "<p>a</p><p>b</p>",
+    "source": "tests/moodle_markdown.rs:529"
+  },
+  {
+    "group": "matrix",
+    "name": "known empty",
+    "a": "",
+    "b": "",
+    "source": "tests/moodle_markdown.rs:530"
+  },
+  {
+    "group": "matrix",
+    "name": "conflicting language",
+    "a": "<pre lang='rust'><code class='language-python'>x</code></pre>",
+    "b": "<pre><code>x</code></pre>",
+    "source": "tests/moodle_markdown.rs:532"
+  },
+  {
+    "group": "matrix",
+    "name": "meaningful unsupported attr",
+    "a": "<ol reversed><li>a</li></ol>",
+    "b": "<ol><li>a</li></ol>",
+    "source": "tests/moodle_markdown.rs:540"
+  },
+  {
+    "group": "matrix",
+    "name": "invalid spans",
+    "a": "<table><tr><td rowspan='0'>a</td></tr></table>",
+    "b": "",
+    "source": "tests/moodle_markdown.rs:548"
+  },
+  {
+    "group": "matrix",
+    "name": "unsupported media",
+    "a": "<video src='https://external.example/a'></video>",
+    "b": "",
+    "source": "tests/moodle_markdown.rs:556"
+  },
+  {
+    "group": "matrix",
+    "name": "unsafe image",
+    "a": "<img src='javascript:evil()'>",
+    "b": "",
+    "source": "tests/moodle_markdown.rs:564"
+  },
+  {
+    "group": "matrix",
+    "name": "malformed duplicate attr",
+    "a": "<h3 id='one' id='two'>Read</h3>",
+    "b": "",
+    "source": "tests/moodle_markdown.rs:572"
+  },
+  {
+    "group": "matrix",
+    "name": "nested code meaningful attr",
+    "a": "<pre><code><span id='one'>x</span></code></pre>",
+    "b": "",
+    "source": "tests/moodle_markdown.rs:580"
+  },
+  {
+    "group": "matrix",
+    "name": "code secret DOM refused",
+    "a": "<pre><code><script>SECRET_SENTINEL</script>x</code></pre>",
+    "b": "",
+    "source": "tests/moodle_markdown.rs:588"
+  },
+  {
+    "group": "matrix",
+    "name": "unsafe language control",
+    "a": "<pre><code lang='rust&#10;python'>x</code></pre>",
+    "b": "",
+    "source": "tests/moodle_markdown.rs:596"
+  },
+  {
+    "group": "legacy-loss",
+    "name": "legacy code language",
+    "a": "<pre><code class='language-rust'>a  b\n</code></pre>",
+    "b": "<pre><code class='language-python'>a  b\n</code></pre>",
+    "source": "tests/moodle_markdown.rs:656"
+  },
+  {
+    "group": "legacy-loss",
+    "name": "legacy authored anchor",
+    "a": "<h3 id='authored-one'>Study</h3><p>Text</p>",
+    "b": "<h3 id='authored-two'>Study</h3><p>Text</p>",
+    "source": "tests/moodle_markdown.rs:661"
+  }
+]

@@ -1,0 +1,17 @@
+format = "study-source-v1"
+artifact_id = "moodle:https://moodle.vut.cz:course:302503:cm:712821"
+owner_source_id = "moodle:https://moodle.vut.cz:course:302503:cm:712821"
+semantic_kind = "activity"
+publication_ref = "version:1"
+
+[[organisation]]
+source_id = "moodle:https://moodle.vut.cz:course:302503:cm:712821"
+title = "Prezentace k přednáškám"
+position = 0
+
+[[blocks]]
+key = "moodle:https://moodle.vut.cz:course:302503:cm:712821:detail"
+source_id = "moodle:https://moodle.vut.cz:course:302503:cm:712821"
+source_kind = "folder"
+surface = "activity-detail"
+tokens = [{ tag = "paragraph", type = "start" }, { text = "Asymptotická časová složitost. Prezentace.", type = "text" }, { tag = "paragraph", type = "end" }, { tag = "unordered-list", type = "start" }, { tag = "list-item", type = "start" }, { target = { tag = "web", url_without_fragment = "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/01_2026_Uvod_a_slozitost.pdf?forcedownload=1" }, type = "link-start" }, { text = "01_2026_Uvod_a_slozitost.pdf", type = "text" }, { type = "link-end" }, { tag = "list-item", type = "end" }, { tag = "list-item", type = "start" }, { target = { tag = "web", url_without_fragment = "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/02_2026_ADT_seznamy.pdf?forcedownload=1" }, type = "link-start" }, { text = "02_2026_ADT_seznamy.pdf", type = "text" }, { type = "link-end" }, { tag = "list-item", type = "end" }, { tag = "list-item", type = "start" }, { target = { tag = "web", url_without_fragment = "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/03_2026_Zasobnik_fronta.pdf?forcedownload=1" }, type = "link-start" }, { text = "03_2026_Zasobnik_fronta.pdf", type = "text" }, { type = "link-end" }, { tag = "list-item", type = "end" }, { tag = "unordered-list", type = "end" }]

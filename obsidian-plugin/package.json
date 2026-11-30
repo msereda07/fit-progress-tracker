@@ -7,7 +7,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "node esbuild.config.mjs",
-		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+		"build": "pnpm --dir ../packages/cli build && tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"test": "vitest run"
 	},
 	"license": "MIT",
@@ -21,6 +21,7 @@
 		"vitest": "^3.0.0"
 	},
 	"dependencies": {
-		"d3-force": "^3.0.0"
+		"d3-force": "^3.0.0",
+		"smol-toml": "^1.9.1"
 	}
 }

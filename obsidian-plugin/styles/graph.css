@@ -1,5 +1,4 @@
-/* Study graph (design screen 01). Design tokens -> Obsidian theme variables
-   (docs/design/obsidian-ui-spec.md, section "Suggested Obsidian CSS variable mapping"). */
+/* Study graph. Colours come from Obsidian theme variables only. */
 
 .fit-graph {
 	--fit-graph-surface: var(--background-primary);
@@ -266,6 +265,63 @@
 .fit-graph-node.is-attachment .fit-graph-body {
 	fill: var(--fit-graph-surface);
 	stroke: var(--fit-graph-line-strong);
+}
+
+/* Unfetched web links: hollow, dashed, open in the browser */
+.fit-graph-node.is-external {
+	cursor: pointer;
+}
+
+.fit-graph-node.is-external .fit-graph-body {
+	fill: var(--fit-graph-surface);
+	stroke: var(--fit-graph-line-strong);
+	stroke-dasharray: 3 2;
+}
+
+.fit-graph-type-badge {
+	fill: var(--text-muted);
+	font-size: 8px;
+	font-weight: var(--font-semibold);
+	text-anchor: middle;
+	dominant-baseline: central;
+	pointer-events: none;
+}
+
+.fit-graph-type-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	padding: var(--size-2-1) var(--size-4-2);
+	border-radius: var(--radius-s);
+	font-size: var(--font-ui-smaller);
+}
+
+.fit-graph-type-chip.is-hidden {
+	opacity: 0.45;
+	text-decoration: line-through;
+}
+
+.fit-graph-type-shape {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.6em;
+	height: 1.4em;
+	font-size: 0.75em;
+	border: 1px solid var(--fit-graph-line-strong);
+}
+
+.fit-graph-type-chip.is-circle .fit-graph-type-shape {
+	border-radius: 999px;
+}
+
+.fit-graph-type-chip.is-square .fit-graph-type-shape {
+	border-radius: 3px;
+}
+
+.fit-graph-type-chip.is-diamond .fit-graph-type-shape {
+	border-style: dashed;
+	border-radius: 0;
 }
 
 /* Selection ring + keyboard focus */

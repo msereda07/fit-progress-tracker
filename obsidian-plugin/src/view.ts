@@ -1,5 +1,6 @@
 import { ItemView, WorkspaceLeaf } from "obsidian";
 import { BackendError } from "./backend";
+import { toNumber } from "./num";
 import type { Subject } from "./contract";
 import type FitTrackerPlugin from "./main";
 import { openGraph } from "./views/graph";
@@ -99,7 +100,7 @@ export class SubjectsView extends ItemView {
 
 			const bar = row.createDiv({ cls: "fit-tracker-bar" });
 			const fill = bar.createDiv({ cls: "fit-tracker-bar-fill" });
-			fill.style.width = `${Math.max(0, Math.min(100, progress.percent ?? 0))}%`;
+			fill.style.width = `${Math.max(0, Math.min(100, toNumber(progress.percent ?? 0)))}%`;
 			bar.setAttr("aria-label", progress.bar);
 
 			const meta = row.createDiv({ cls: "fit-tracker-meta" });

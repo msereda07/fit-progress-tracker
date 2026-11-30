@@ -3,8 +3,9 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Backend, BackendError } from "../src/backend";
+import { FPT_BIN, put, saveCollection } from "./support";
 
-const BIN = process.env.FPT_BIN ?? "/tmp/opencode/fpt-head/target/debug/fit-progress-tracker";
+const BIN = FPT_BIN;
 const SEMESTER = "2026-2027/winter";
 
 describe("links against the real CLI", () => {
@@ -105,49 +106,14 @@ describe("Backend against the real CLI", () => {
 
 	it("reports a missing binary as a spawn error", async () => {
 		const missing = new Backend({ binary: join(root, "missing-binary"), root });
-		await expect(missing.listSemesters()).rejects.toMatchObject({ code: "spawn" });
+		await expect(missing.links(SEMESTER, "IAL")).rejects.toMatchObject({ code: "spawn" });
 	});
 });
 
 // ---- adopt and streaming (--events) ----
 
-import { existsSync } from "fs";
-import { chmod, mkdir, writeFile } from "fs/promises";
+import { chmod, writeFile } from "fs/promises";
 import type { ImportEvent } from "../src/contract";
-
-// The fixtures live in the crate's tests/, above the plugin. Walk up from here (the plugin dir may be
-// reachable through a symlink, so a fixed ../.. is not reliable).
-function findFixtures(): string {
-	let dir = __dirname;
-	for (;;) {
-		const candidate = join(dir, "tests", "fixtures", "moodle");
-		if (existsSync(join(candidate, "ial-course.html"))) return candidate;
-		const parent = join(dir, "..");
-		if (parent === dir) throw new Error("tests/fixtures/moodle not found above " + __dirname);
-		dir = parent;
-	}
-}
-const FIXTURES = findFixtures();
-const ADOPT_SEMESTER = "2026-2027/winter";
-
-async function put(base: string, relative: string, content: string): Promise<void> {
-	const target = join(base, relative);
-	await mkdir(join(target, ".."), { recursive: true });
-	await writeFile(target, content);
-}
-
-/** Same layout as tests/support/mod.rs collection(): a saved Moodle course with sections and PDFs. */
-async function saveCollection(base: string): Promise<string> {
-	const fixture = (name: string) => readFile(join(FIXTURES, name), "utf8");
-	await put(base, "course.html", await fixture("ial-course.html"));
-	await put(base, "Přednášky/section.html", await fixture("ial-section.html"));
-	await put(base, "Přednášky/Prezentace k přednáškám/activity.html", await fixture("ial-presentations.html"));
-	await put(base, "Domácí úlohy/Zadání_1_domácí_úlohy/activity.html", await fixture("ial-assignment.html"));
-	for (const name of ["01_2026_Uvod_a_slozitost.pdf", "02_2026_ADT_seznamy.pdf", "03_2026_Zasobnik_fronta.pdf"]) {
-		await put(base, `Přednášky/Prezentace k přednáškám/${name}`, `%PDF-1.4\n${name}\n`);
-	}
-	return join(base, "course.html");
-}
 
 describe("adopt and streaming against the real CLI", () => {
 	let root: string;
@@ -163,12 +129,12 @@ describe("adopt and streaming against the real CLI", () => {
 	});
 
 	it("plans, applies and re-applies adopt on a folder", async () => {
-		const folder = join(ADOPT_SEMESTER, "IAL-Algoritmy");
+		const folder = join(SEMESTER, "IAL-Algoritmy");
 		await put(root, join(folder, "lectures/intro.md"), "# intro\n");
 		await put(root, join(folder, "lectures/intro.pdf"), "%PDF-1.4\n");
 		await put(root, join(folder, "notes.md"), "# notes\n");
 
-		const plan = await backend.adoptPlan(ADOPT_SEMESTER, folder);
+		const plan = await backend.adoptPlan(SEMESTER, folder);
 		expect(plan).toMatchObject({
 			mode: "plan",
 			manifest: null,
@@ -181,35 +147,35 @@ describe("adopt and streaming against the real CLI", () => {
 		expect(plan.items.map((i) => i.path).sort()).toEqual(["lectures/intro.md", "notes.md"]);
 		expect(plan.items.find((i) => i.path === "lectures/intro.md")?.companions).toEqual(["lectures/intro.pdf"]);
 
-		const applied = await backend.adoptApply({ semester: ADOPT_SEMESTER, folder, baseSha256: plan.base_sha256 });
+		const applied = await backend.adoptApply({ semester: SEMESTER, folder, baseSha256: plan.base_sha256 });
 		expect(applied).toMatchObject({ mode: "apply", added: { items: 2 } });
 		expect(applied.manifest).toMatch(/IAL\.toml$/);
 		expect(applied.base_sha256).toMatch(/^[0-9a-f]{64}$/);
-		expect((await backend.listSubjects(ADOPT_SEMESTER)).map((s) => s.code)).toEqual(["IAL"]);
+		expect((await backend.listSubjects(SEMESTER)).map((s) => s.code)).toEqual(["IAL"]);
 
-		const again = await backend.adoptApply({ semester: ADOPT_SEMESTER, folder, baseSha256: applied.base_sha256 });
+		const again = await backend.adoptApply({ semester: SEMESTER, folder, baseSha256: applied.base_sha256 });
 		expect(again.added).toEqual({ sections: 0, items: 0 });
 
 		const stale = await backend
-			.adoptApply({ semester: ADOPT_SEMESTER, folder, baseSha256: null })
+			.adoptApply({ semester: SEMESTER, folder, baseSha256: null })
 			.catch((e: unknown) => e);
 		expect(stale).toBeInstanceOf(BackendError);
 		expect(stale).toMatchObject({ code: "conflict", command: "adopt" });
 	});
 
 	it("asks for code and title when the folder name does not say, then applies them", async () => {
-		const folder = join(ADOPT_SEMESTER, "misc");
+		const folder = join(SEMESTER, "misc");
 		await put(root, join(folder, "a.md"), "# a\n");
-		const plan = await backend.adoptPlan(ADOPT_SEMESTER, folder);
+		const plan = await backend.adoptPlan(SEMESTER, folder);
 		expect(plan.needs).toEqual(["code", "title"]);
 
 		const refused = await backend
-			.adoptApply({ semester: ADOPT_SEMESTER, folder, baseSha256: plan.base_sha256 })
+			.adoptApply({ semester: SEMESTER, folder, baseSha256: plan.base_sha256 })
 			.catch((e: unknown) => e);
 		expect(refused).toMatchObject({ code: "usage" });
 
 		const applied = await backend.adoptApply({
-			semester: ADOPT_SEMESTER,
+			semester: SEMESTER,
 			folder,
 			baseSha256: plan.base_sha256,
 			code: "MISC",
@@ -220,17 +186,17 @@ describe("adopt and streaming against the real CLI", () => {
 
 	it("flags a folder outside the semester", async () => {
 		await put(root, "elsewhere/IFJ/a.md", "# a\n");
-		const plan = await backend.adoptPlan(ADOPT_SEMESTER, "elsewhere/IFJ");
+		const plan = await backend.adoptPlan(SEMESTER, "elsewhere/IFJ");
 		expect(plan.placement).toBe("outside-semester");
-		expect(plan.suggested_path).toContain(join(ADOPT_SEMESTER, "IFJ"));
+		expect(plan.suggested_path).toContain(join(SEMESTER, "IFJ"));
 	});
 
 	it("streams adopt events before one final envelope", async () => {
-		const folder = join(ADOPT_SEMESTER, "INP-Computers");
+		const folder = join(SEMESTER, "INP-Computers");
 		await put(root, join(folder, "x/a.md"), "# a\n");
 		await put(root, join(folder, "x/b.md"), "# b\n");
 		const events: ImportEvent[] = [];
-		const run = backend.adoptEvents({ semester: ADOPT_SEMESTER, folder, apply: false }, (e) => events.push(e));
+		const run = backend.adoptEvents({ semester: SEMESTER, folder, apply: false }, (e) => events.push(e));
 		const { result } = await run.done;
 		expect(result.mode).toBe("plan");
 		expect(events.map((e) => (e.event === "phase" ? `phase:${e.phase}` : `${e.event}:${e.phase}`))).toEqual(
@@ -244,7 +210,7 @@ describe("adopt and streaming against the real CLI", () => {
 		try {
 			const html = await saveCollection(input);
 			const events: ImportEvent[] = [];
-			const destination = join(root, ADOPT_SEMESTER, "IALSAVED");
+			const destination = join(root, SEMESTER, "IALSAVED");
 			const run = backend.importSaved(html, destination, (e) => events.push(e), { code: "IAL" });
 			const { result } = await run.done;
 			expect(result.mode).toBe("offline");
@@ -260,11 +226,11 @@ describe("adopt and streaming against the real CLI", () => {
 		}
 	});
 
-	it("cancel during adopt yields a cancelled error or a completed envelope, never a hang", async () => {
-		const folder = join(ADOPT_SEMESTER, "BIGONE");
+	it("cancel during adopt settles with a cancelled error", async () => {
+		const folder = join(SEMESTER, "BIGONE");
 		for (let i = 0; i < 300; i += 1) await put(root, join(folder, `s${i % 5}`, `f${i}.md`), `# ${i}\n`);
 		let cancelled = false;
-		const run = backend.adoptEvents({ semester: ADOPT_SEMESTER, folder, apply: false }, () => {
+		const run = backend.adoptEvents({ semester: SEMESTER, folder, apply: false }, () => {
 			if (!cancelled) {
 				cancelled = true;
 				run.cancel();
@@ -275,14 +241,14 @@ describe("adopt and streaming against the real CLI", () => {
 			(e: unknown) => (e instanceof BackendError ? e.code : "other"),
 		);
 		expect(cancelled).toBe(true);
-		expect(["plan", "cancelled"]).toContain(outcome);
+		expect(outcome).toBe("cancelled");
 	});
 
 	it("cancel right after spawning a saved import settles with cancelled or the envelope", async () => {
 		const input = await mkdtemp(join(tmpdir(), "fit-tracker-saved-"));
 		try {
 			const html = await saveCollection(input);
-			const run = backend.importSaved(html, join(root, ADOPT_SEMESTER, "IALCANCEL"), () => {}, { code: "IAL" });
+			const run = backend.importSaved(html, join(root, SEMESTER, "IALCANCEL"), () => {}, { code: "IAL" });
 			run.cancel();
 			const outcome = await run.done.then(
 				() => "completed",

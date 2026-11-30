@@ -35,8 +35,9 @@ import {
 	vaultFolderChoices,
 	visibleRows,
 } from "../src/views/start-model";
+import { FPT_BIN } from "./support";
 
-const BIN = process.env.FPT_BIN ?? "/tmp/opencode/fpt-head/target/debug/fit-progress-tracker";
+const BIN = FPT_BIN;
 
 function file(done: number, total: number, title: string, outcome: string, code?: string, message?: string): ImportEvent {
 	return { v: 1, event: "file", phase: "files", done, total, source_id: `s${done}`, title, outcome, code, message };

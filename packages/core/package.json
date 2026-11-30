@@ -1,0 +1,22 @@
+{
+	"name": "@fpt/core",
+	"private": true,
+	"type": "module",
+	"main": "src/engine.ts",
+	"scripts": {
+		"typecheck": "tsc -p .",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"cheerio": "^1.2.0",
+		"parse5": "^8.0.1",
+		"smol-toml": "^1.9.1",
+		"tough-cookie": "^6.0.2",
+		"undici": "^8.12.3",
+		"ws": "^8.22.0"
+	},
+	"devDependencies": {
+		"@types/ws": "^8.18.2",
+		"turndown": "^7.2.4"
+	}
+}

@@ -1,0 +1,3139 @@
+[
+  {
+    "file": "http-L1386.html",
+    "bytes": 194,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "src/import/http.rs",
+        "line": 1386,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "http-L1399.html",
+    "bytes": 4,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "src/import/http.rs",
+        "line": 1399,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "http-L1400.html",
+    "bytes": 53,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "src/import/http.rs",
+        "line": 1400,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "saved-L1348.html",
+    "bytes": 44,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "src/import/saved.rs",
+        "line": 1348,
+        "context": "unit-test"
+      },
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 52,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_live_publish.rs",
+        "line": 28,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "saved-L1349.html",
+    "bytes": 26,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "src/import/saved.rs",
+        "line": 1349,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "web-L2238.html",
+    "bytes": 376,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "src/import/web.rs",
+        "line": 2238,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "web-L2249.html",
+    "bytes": 182,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "src/import/web.rs",
+        "line": 2249,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "web-L2255.html",
+    "bytes": 159,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "src/import/web.rs",
+        "line": 2255,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "web-L2264.html",
+    "bytes": 103,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "src/import/web.rs",
+        "line": 2264,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "web-L2457.html",
+    "bytes": 39,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "src/import/web.rs",
+        "line": 2457,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "web-L2693.html",
+    "bytes": 31,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "src/import/web.rs",
+        "line": 2693,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "web-L2695.html",
+    "bytes": 127,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "src/import/web.rs",
+        "line": 2695,
+        "context": "unit-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_frontpage-L0019.html",
+    "bytes": 410,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_frontpage.rs",
+        "line": 19,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_http-L0042.html",
+    "bytes": 39,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_http.rs",
+        "line": 42,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0243.html",
+    "bytes": 3,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 243,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0243-2.html",
+    "bytes": 40,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 243,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0304.html",
+    "bytes": 488,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 304,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0308.html",
+    "bytes": 78,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 308,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0311.html",
+    "bytes": 62,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 311,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0424.html",
+    "bytes": 17,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 424,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0425.html",
+    "bytes": 16,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 425,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0431.html",
+    "bytes": 45,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 431,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 275,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1198,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0432.html",
+    "bytes": 45,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 432,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 276,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1199,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0438.html",
+    "bytes": 50,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 438,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0439.html",
+    "bytes": 52,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 439,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0445.html",
+    "bytes": 22,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 445,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 391,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 396,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 248,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 253,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1623,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0446.html",
+    "bytes": 22,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 446,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 397,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 254,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1641,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0452.html",
+    "bytes": 11,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 452,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 453,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 329,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 524,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 607,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 611,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 631,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 636,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 186,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 381,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 649,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 654,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 671,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 675,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 996,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1688,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1740,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0461.html",
+    "bytes": 473,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 461,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0464.html",
+    "bytes": 45,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 464,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0467.html",
+    "bytes": 80,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 467,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0644.html",
+    "bytes": 15,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 644,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0645.html",
+    "bytes": 45,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 645,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0652.html",
+    "bytes": 4,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 652,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0653.html",
+    "bytes": 74,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 653,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0749.html",
+    "bytes": 24,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 749,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_import-L0749-2.html",
+    "bytes": 21,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_import.rs",
+        "line": 749,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live-L0012.html",
+    "bytes": 201,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_live.rs",
+        "line": 12,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0008.html",
+    "bytes": 66,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 8,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0052.html",
+    "bytes": 354,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 52,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0063.html",
+    "bytes": 53,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 63,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0064.html",
+    "bytes": 296,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 64,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0067.html",
+    "bytes": 46,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 67,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0068.html",
+    "bytes": 78,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 68,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0099.html",
+    "bytes": 570,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 99,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0133.html",
+    "bytes": 227,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 133,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0153.html",
+    "bytes": 46,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 153,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0153-2.html",
+    "bytes": 89,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 153,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_dom-L0178.html",
+    "bytes": 377,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_dom.rs",
+        "line": 178,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_live_publish-L0029.html",
+    "bytes": 53,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_live_publish.rs",
+        "line": 29,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0092.html",
+    "bytes": 51,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 92,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 343,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 348,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 657,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 200,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 205,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0093.html",
+    "bytes": 53,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 93,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 349,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 658,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 206,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0094.html",
+    "bytes": 43,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 94,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 662,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0095.html",
+    "bytes": 43,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 95,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 663,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0115.html",
+    "bytes": 62,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 115,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 557,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0126.html",
+    "bytes": 61,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 126,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 800,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 569,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0246.html",
+    "bytes": 44,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 246,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 618,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0289.html",
+    "bytes": 38,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 289,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1202,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0290.html",
+    "bytes": 38,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 290,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1203,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0294.html",
+    "bytes": 46,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 294,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1206,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0295.html",
+    "bytes": 34,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 295,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1207,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0307.html",
+    "bytes": 34,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 307,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 169,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1364,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0308.html",
+    "bytes": 70,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 308,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 170,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0313.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 313,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 175,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0314.html",
+    "bytes": 25,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 314,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 176,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0319.html",
+    "bytes": 21,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 319,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 179,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0320.html",
+    "bytes": 12,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 320,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 179,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0325.html",
+    "bytes": 19,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 325,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 182,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0326.html",
+    "bytes": 10,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 326,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 183,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0329.html",
+    "bytes": 11,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 329,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 186,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0330.html",
+    "bytes": 12,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 330,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 187,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0330-2.html",
+    "bytes": 12,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 330,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 187,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0331.html",
+    "bytes": 15,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 331,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 188,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0331-2.html",
+    "bytes": 15,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 331,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 188,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0332.html",
+    "bytes": 14,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 332,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 189,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0332-2.html",
+    "bytes": 14,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 332,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 189,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0335.html",
+    "bytes": 20,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 335,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 192,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0336.html",
+    "bytes": 20,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 336,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 193,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0339.html",
+    "bytes": 13,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 339,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 196,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0339-2.html",
+    "bytes": 13,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 339,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 390,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 196,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 247,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0342.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 342,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 360,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 698,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 199,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 217,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 534,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0354.html",
+    "bytes": 37,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 354,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 211,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0355.html",
+    "bytes": 47,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 355,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 212,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0361.html",
+    "bytes": 28,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 361,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 707,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 218,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 546,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0366.html",
+    "bytes": 26,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 366,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 223,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0367.html",
+    "bytes": 25,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 367,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 534,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 224,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0372.html",
+    "bytes": 45,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 372,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 229,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0373.html",
+    "bytes": 32,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 373,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 230,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0378.html",
+    "bytes": 24,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 378,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 235,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0379.html",
+    "bytes": 23,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 379,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 236,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0384.html",
+    "bytes": 34,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 384,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 241,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0385.html",
+    "bytes": 34,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 385,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 242,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0402.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 402,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 259,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0403.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 403,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 260,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0408.html",
+    "bytes": 18,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 408,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 265,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0409.html",
+    "bytes": 16,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 409,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 266,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0414.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 414,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 271,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0415.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 415,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 272,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0420.html",
+    "bytes": 30,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 420,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 426,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 277,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 283,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0421.html",
+    "bytes": 30,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 421,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 278,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0427.html",
+    "bytes": 39,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 427,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 284,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0432.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 432,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 289,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0433.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 433,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 290,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0438.html",
+    "bytes": 44,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 438,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 295,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0439.html",
+    "bytes": 44,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 439,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 296,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0444.html",
+    "bytes": 46,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 444,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 301,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0445.html",
+    "bytes": 34,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 445,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 456,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 302,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 313,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0450.html",
+    "bytes": 46,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 450,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 307,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0451.html",
+    "bytes": 34,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 451,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 308,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0457.html",
+    "bytes": 49,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 457,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 314,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0462.html",
+    "bytes": 50,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 462,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 468,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 319,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 325,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0463.html",
+    "bytes": 50,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 463,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 320,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0469.html",
+    "bytes": 50,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 469,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 326,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0474.html",
+    "bytes": 72,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 474,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 331,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0475.html",
+    "bytes": 72,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 475,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 332,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0480.html",
+    "bytes": 84,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 480,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 337,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0481.html",
+    "bytes": 84,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 481,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 338,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0486.html",
+    "bytes": 45,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 486,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 504,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 343,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 361,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0487.html",
+    "bytes": 46,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 487,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 344,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0492.html",
+    "bytes": 49,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 492,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 349,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0493.html",
+    "bytes": 49,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 493,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 350,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0498.html",
+    "bytes": 49,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 498,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 355,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0499.html",
+    "bytes": 49,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 499,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 356,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0505.html",
+    "bytes": 46,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 505,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 362,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0510.html",
+    "bytes": 30,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 510,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 367,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0511.html",
+    "bytes": 30,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 511,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 368,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0516.html",
+    "bytes": 27,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 516,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 373,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0517.html",
+    "bytes": 23,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 517,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 374,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0520.html",
+    "bytes": 14,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 520,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 377,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0520-2.html",
+    "bytes": 13,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 520,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 377,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0523.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 523,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 380,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0527.html",
+    "bytes": 15,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 527,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 384,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0528.html",
+    "bytes": 13,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 528,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 385,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0528-2.html",
+    "bytes": 9,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 528,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 385,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0529.html",
+    "bytes": 20,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 529,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 386,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0529-2.html",
+    "bytes": 16,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 529,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 386,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0533.html",
+    "bytes": 61,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 533,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 390,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0541.html",
+    "bytes": 28,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 541,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 398,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0542.html",
+    "bytes": 19,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 542,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0549.html",
+    "bytes": 46,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 549,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 406,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0557.html",
+    "bytes": 48,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 557,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 414,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0565.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 565,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 422,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0573.html",
+    "bytes": 31,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 573,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 430,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0581.html",
+    "bytes": 47,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 581,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 438,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0589.html",
+    "bytes": 57,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 589,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 446,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0597.html",
+    "bytes": 48,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 597,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 454,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0640.html",
+    "bytes": 26,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 640,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1038,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 689,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 812,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0858.html",
+    "bytes": 25,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 858,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0930.html",
+    "bytes": 12,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 930,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 772,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L0931.html",
+    "bytes": 272,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 931,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 769,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1050.html",
+    "bytes": 9,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1050,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 813,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1070.html",
+    "bytes": 21,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1070,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 814,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1071.html",
+    "bytes": 35,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1071,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 815,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1073.html",
+    "bytes": 39,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1073,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 817,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1091.html",
+    "bytes": 5,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1091,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 820,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1091-2.html",
+    "bytes": 6,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1091,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 820,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1106.html",
+    "bytes": 19,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1106,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1122,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 821,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 840,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1120.html",
+    "bytes": 17,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1120,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 838,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1180.html",
+    "bytes": 34,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1180,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1277.html",
+    "bytes": 44,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1277,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1280.html",
+    "bytes": 61,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1280,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 950,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1386.html",
+    "bytes": 261,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1386,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1433.html",
+    "bytes": 27,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1433,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1455.html",
+    "bytes": 49,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1455,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_markdown-L1524.html",
+    "bytes": 71,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_markdown.rs",
+        "line": 1524,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0077.html",
+    "bytes": 120,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 77,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0078.html",
+    "bytes": 197,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 78,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0086.html",
+    "bytes": 70,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 86,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0090.html",
+    "bytes": 23,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 90,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0108.html",
+    "bytes": 59,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 108,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0127.html",
+    "bytes": 17,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 127,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0127-2.html",
+    "bytes": 17,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 127,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0481.html",
+    "bytes": 17,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 481,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 492,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 857,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0499.html",
+    "bytes": 15,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 499,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0504.html",
+    "bytes": 48,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 504,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0505.html",
+    "bytes": 50,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 505,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0508.html",
+    "bytes": 33,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 508,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0509.html",
+    "bytes": 33,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 509,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0714.html",
+    "bytes": 22,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 714,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0905.html",
+    "bytes": 30,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 905,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L0947.html",
+    "bytes": 48,
+    "templated": true,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 947,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L1117.html",
+    "bytes": 14,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1117,
+        "context": "integration-test"
+      },
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1256,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L1279.html",
+    "bytes": 73,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1279,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L1302.html",
+    "bytes": 47,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1302,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L1309.html",
+    "bytes": 49,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1309,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L1368.html",
+    "bytes": 42,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1368,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L1541.html",
+    "bytes": 8,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1541,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L1549.html",
+    "bytes": 8,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1549,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L1585.html",
+    "bytes": 20,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1585,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L1600.html",
+    "bytes": 22,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1600,
+        "context": "integration-test"
+      }
+    ]
+  },
+  {
+    "file": "moodle_storage-L1656.html",
+    "bytes": 29,
+    "templated": false,
+    "provenance": [
+      {
+        "path": "tests/moodle_storage.rs",
+        "line": 1656,
+        "context": "integration-test"
+      }
+    ]
+  }
+]

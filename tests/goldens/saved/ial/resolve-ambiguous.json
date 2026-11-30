@@ -1,0 +1,20 @@
+{
+  "diagnostics": [
+    {
+      "code": "ambiguous-local-file",
+      "message": "Prezentace k přednáškám: pdf",
+      "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf"
+    },
+    {
+      "code": "ambiguous-local-file",
+      "message": "Prezentace k přednáškám: 01_2026_Uvod_a_slozitost.pdf",
+      "source_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/01_2026_Uvod_a_slozitost.pdf"
+    }
+  ],
+  "map": {
+    "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/02_2026_ADT_seznamy.pdf": "Přednášky/Prezentace k přednáškám/02_2026_ADT_seznamy.pdf",
+    "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/03_2026_Zasobnik_fronta.pdf": "Přednášky/Prezentace k přednáškám/03_2026_Zasobnik_fronta.pdf",
+    "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf": "Přednášky/Prezentace k přednáškám/02_2026_ADT_seznamy.pdf",
+    "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf": "Přednášky/Prezentace k přednáškám/03_2026_Zasobnik_fronta.pdf"
+  }
+}

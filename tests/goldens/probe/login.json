@@ -1,0 +1,46 @@
+{
+  "course": null,
+  "synthetic": {
+    "activity": {
+      "legacy": {
+        "evidence": {
+          "complete": null,
+          "gaps": [
+            "LostAttributes"
+          ],
+          "retained": {
+            "moodle:https://moodle.vut.cz:course:302503:cm:712826:detail/p:0": [
+              {
+                "Text": "Vaše přihlášení vypršelo."
+              }
+            ]
+          }
+        },
+        "vs_new": {
+          "reason": "UnsupportedSyntax",
+          "verdict": "Unknown"
+        }
+      },
+      "projection": {
+        "unknown": "UnsupportedSyntax"
+      },
+      "self_verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "root": {
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "projection": {
+        "unknown": "UnsupportedSyntax"
+      },
+      "self_verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    }
+  },
+  "templated": false
+}

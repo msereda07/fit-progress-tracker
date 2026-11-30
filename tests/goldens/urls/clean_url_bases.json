@@ -1,0 +1,285 @@
+{
+  "cases": [
+    {
+      "base": "https://moodle.vut.cz/a/b/c.html?x=1#f",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/b/d)"
+      },
+      "href": "d"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b/c.html?x=1#f",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/d)"
+      },
+      "href": "../d"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b/c.html?x=1#f",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/d)"
+      },
+      "href": "/d"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b/c.html?x=1#f",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/b/c.html?y=2)"
+      },
+      "href": "?y=2"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b/c.html?x=1#f",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/b/c.html?x=1#g)"
+      },
+      "href": "#g"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b/c.html?x=1#f",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/b/c.html?x=1)"
+      },
+      "href": ""
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b/c.html?x=1#f",
+      "fragment": {
+        "ok": "[x](https://o.example/d)"
+      },
+      "href": "//o.example/d"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b/",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/b/c)"
+      },
+      "href": "c"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/c)"
+      },
+      "href": "c"
+    },
+    {
+      "base": "https://moodle.vut.cz",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/c)"
+      },
+      "href": "c"
+    },
+    {
+      "base": "https://moodle.vut.cz/",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/c)"
+      },
+      "href": "../../c"
+    },
+    {
+      "base": "http://[::1]:8080/x/y",
+      "fragment": {
+        "ok": "[x](http://[::1]:8080/x/z)"
+      },
+      "href": "z"
+    },
+    {
+      "base": "https://moodle.vut.cz:8443/p",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz:8443/q)"
+      },
+      "href": "q"
+    },
+    {
+      "base": "not a url",
+      "fragment": {
+        "ok": ""
+      },
+      "href": "a"
+    },
+    {
+      "base": "",
+      "fragment": {
+        "ok": ""
+      },
+      "href": "https://moodle.vut.cz/a"
+    },
+    {
+      "base": "/relative/base",
+      "fragment": {
+        "ok": ""
+      },
+      "href": "a"
+    },
+    {
+      "base": "file:///a/b",
+      "fragment": {
+        "ok": ""
+      },
+      "href": "c"
+    },
+    {
+      "base": "ftp://h/a",
+      "fragment": {
+        "ok": ""
+      },
+      "href": "b"
+    },
+    {
+      "base": "data:text/plain,hi",
+      "fragment": {
+        "ok": ""
+      },
+      "href": "x"
+    },
+    {
+      "base": "mailto:a@b",
+      "fragment": {
+        "ok": ""
+      },
+      "href": "c"
+    },
+    {
+      "base": "https://user:pw@moodle.vut.cz/",
+      "fragment": {
+        "ok": ""
+      },
+      "href": "a"
+    },
+    {
+      "base": "https://moodle.vut.cz/a?sesskey=1",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/b)"
+      },
+      "href": "b"
+    },
+    {
+      "base": "https://moodle.vut.cz/a?sesskey=1",
+      "fragment": {
+        "ok": ""
+      },
+      "href": ""
+    },
+    {
+      "base": "https://moodle.vut.cz/a?sesskey=1",
+      "fragment": {
+        "ok": ""
+      },
+      "href": "#f"
+    },
+    {
+      "base": "https://moodle.vut.cz/a?x=1",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a?)"
+      },
+      "href": "?"
+    },
+    {
+      "base": "https://moodle.vut.cz/a?x=1",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a?x=1#)"
+      },
+      "href": "#"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b",
+      "fragment": {
+        "ok": "[x](https://other.example/c)"
+      },
+      "href": "https://other.example/c"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b",
+      "fragment": {
+        "ok": "[x](http://other.example/c)"
+      },
+      "href": "HTTP://OTHER.example:80/c"
+    },
+    {
+      "base": "https://moodle.vut.cz/čeština/a",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/%C4%8De%C5%A1tina/b%20%C4%8D)"
+      },
+      "href": "b č"
+    },
+    {
+      "base": "https://moodle.vut.cz/a b/c",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a%20b/d)"
+      },
+      "href": "d"
+    },
+    {
+      "base": "https://moodle.vut.cz/a;p/b",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a;p/c)"
+      },
+      "href": "c"
+    },
+    {
+      "base": "https://moodle.vut.cz/course/view.php?id=7",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/section.php?id=5)"
+      },
+      "href": "section.php?id=5"
+    },
+    {
+      "base": "https://moodle.vut.cz/course/view.php?id=7",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/mod/page/view.php?id=9)"
+      },
+      "href": "../mod/page/view.php?id=9"
+    },
+    {
+      "base": "https://moodle.vut.cz/course/view.php?id=7",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/course/view.php?id=7#module-9)"
+      },
+      "href": "#module-9"
+    },
+    {
+      "base": "http://moodle.vut.cz/a",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a)"
+      },
+      "href": "https://moodle.vut.cz/a"
+    },
+    {
+      "base": "https://moodle.vut.cz/a",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/b)"
+      },
+      "href": "//moodle.vut.cz:443/b"
+    },
+    {
+      "base": "https://moodle.vut.cz/a",
+      "fragment": {
+        "ok": "[x](https://other.example/b)"
+      },
+      "href": "\\\\other.example\\b"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b/c",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/d)"
+      },
+      "href": "../../../../d"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b/c",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/b/d)"
+      },
+      "href": "./././d"
+    },
+    {
+      "base": "https://moodle.vut.cz/a/b/c",
+      "fragment": {
+        "ok": "[x](https://moodle.vut.cz/a/d)"
+      },
+      "href": ".%2e/d"
+    }
+  ],
+  "note": "markdown::fragment(<a href=H>x</a>, base_url=base, IAL.md, {}) - exercises clean_url with arbitrary bases"
+}

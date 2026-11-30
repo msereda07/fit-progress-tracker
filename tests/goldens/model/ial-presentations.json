@@ -1,0 +1,99 @@
+{
+  "readers": {
+    "apply_activity_html": [
+      {
+        "base": "ial",
+        "result": {
+          "direct_files": {},
+          "ok": {
+            "capture": null,
+            "detail_html": "<p>Asymptotická časová složitost. Prezentace.</p><form>Stáhnout složku</form><div class=\"foldertree\"><ul>\n<li><span class=\"fp-filename\"><a href=\"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/01_2026_Uvod_a_slozitost.pdf?forcedownload=1\">01_2026_Uvod_a_slozitost.pdf</a></span></li>\n<li><span class=\"fp-filename\"><a href=\"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/02_2026_ADT_seznamy.pdf?forcedownload=1\">02_2026_ADT_seznamy.pdf</a></span></li>\n<li><span class=\"fp-filename\"><a href=\"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/03_2026_Zasobnik_fronta.pdf?forcedownload=1\">03_2026_Zasobnik_fronta.pdf</a></span></li>\n</ul></div>",
+            "files": [
+              {
+                "label": "pdf",
+                "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+                "source": {
+                  "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf",
+                  "url": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf?time=1789480235749"
+                }
+              },
+              {
+                "label": "pdf",
+                "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+                "source": {
+                  "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf",
+                  "url": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf"
+                }
+              },
+              {
+                "label": "pdf",
+                "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+                "source": {
+                  "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf",
+                  "url": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf"
+                }
+              },
+              {
+                "label": "01_2026_Uvod_a_slozitost.pdf",
+                "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+                "source": {
+                  "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/01_2026_Uvod_a_slozitost.pdf",
+                  "url": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/01_2026_Uvod_a_slozitost.pdf?forcedownload=1"
+                }
+              },
+              {
+                "label": "02_2026_ADT_seznamy.pdf",
+                "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+                "source": {
+                  "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/02_2026_ADT_seznamy.pdf",
+                  "url": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/02_2026_ADT_seznamy.pdf?forcedownload=1"
+                }
+              },
+              {
+                "label": "03_2026_Zasobnik_fronta.pdf",
+                "owner_id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+                "source": {
+                  "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821:file:https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/03_2026_Zasobnik_fronta.pdf",
+                  "url": "https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/content/0/03_2026_Zasobnik_fronta.pdf?forcedownload=1"
+                }
+              }
+            ],
+            "inline_html": "<p>Níže najdete očekávaný rozpis témat.</p>\n<div>1. Organizační informace. Úvod do algoritmů. Asymptotická časová složitost. (<a href=\"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/01_2026_Uvod_a_slozitost.pdf?time=1789480235749\">pdf</a>)</div>\n<div>2. Abstraktní datový typ a jeho specifikace. (<a href=\"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/02_2026_ADT_seznamy.pdf\">pdf</a>)</div>\n<div>3. Specifikace, implementace a použití ADT zásobník, fronta. (<a href=\"https://moodle.vut.cz/pluginfile.php/1372005/mod_folder/intro/03_2026_Zasobnik_fronta.pdf\">pdf</a>)</div>\n<div>4. Binární strom.</div><div>5. Vyhledávání.</div><div>6. <em>Půlsemestrální zkouška.</em></div>\n<div>7. AVL strom.</div><div>8. Řazení.</div><div>9. Metody řazení polí II.</div><div>10. Vyhledávání v textu.</div>\n<div>11. Techniky řešení problémů.</div><div>12. Grafové algoritmy, tvorba dokázaných programů.</div>\n<p>Středeční přednášky se budou streamovat.<iframe src=\"https://www.youtube.com/embed/videoseries?list=PLZ_Q5Euh9Kd8\" title=\"youtube-IAL playlist\"></iframe></p>\n",
+            "kind": "folder",
+            "source": {
+              "id": "moodle:https://moodle.vut.cz:course:302503:cm:712821",
+              "url": "https://moodle.vut.cz/mod/folder/view.php?id=712821"
+            },
+            "title": "Prezentace k přednáškám"
+          }
+        }
+      }
+    ],
+    "apply_section_html": [
+      {
+        "base": "ial",
+        "result": {
+          "skipped": "no section markers"
+        }
+      }
+    ],
+    "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+    "markers": {
+      "cmid": "712821",
+      "course": "302503",
+      "sections": []
+    },
+    "read_course_html": [
+      {
+        "code": null,
+        "result": {
+          "error": "missing course heading"
+        }
+      }
+    ],
+    "read_frontpage": {
+      "error": "missing-customfrontpage"
+    }
+  },
+  "templated": false
+}

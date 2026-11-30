@@ -1,0 +1,36 @@
+{
+  "course": null,
+  "synthetic": {
+    "activity": {
+      "extra": {
+        "sidecar": null
+      },
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "projection": {
+        "unknown": "UnsupportedSyntax"
+      },
+      "self_verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    },
+    "root": {
+      "extra": {
+        "sidecar": null
+      },
+      "legacy": {
+        "error": "UnsupportedSyntax"
+      },
+      "projection": {
+        "unknown": "UnsupportedSyntax"
+      },
+      "self_verdict": {
+        "reason": "UnsupportedSyntax",
+        "verdict": "Unknown"
+      }
+    }
+  },
+  "templated": false
+}

@@ -1,0 +1,660 @@
+{
+  "cases": [
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "dir/a.pdf"
+      },
+      "target": "dir/a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "dir/index.md",
+      "result": {
+        "ok": "a.pdf"
+      },
+      "target": "dir/a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "dir/index.md",
+      "result": {
+        "ok": "../a.pdf"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "a/b/c.md",
+      "result": {
+        "ok": "../x.md"
+      },
+      "target": "a/x.md"
+    },
+    {
+      "fragment": null,
+      "note": "a/b/c.md",
+      "result": {
+        "ok": "../../d/e.md"
+      },
+      "target": "d/e.md"
+    },
+    {
+      "fragment": null,
+      "note": "a/b/c.md",
+      "result": {
+        "ok": "c.md"
+      },
+      "target": "a/b/c.md"
+    },
+    {
+      "fragment": null,
+      "note": "a/b/c.md",
+      "result": {
+        "ok": "c/d.md"
+      },
+      "target": "a/b/c/d.md"
+    },
+    {
+      "fragment": null,
+      "note": "a/b/c/d/e.md",
+      "result": {
+        "ok": "../../../../x/y.md"
+      },
+      "target": "x/y.md"
+    },
+    {
+      "fragment": "cm-1",
+      "note": "a/index.md",
+      "result": {
+        "ok": "b/index.md#cm-1"
+      },
+      "target": "a/b/index.md"
+    },
+    {
+      "fragment": "section-5",
+      "note": "IAL.md",
+      "result": {
+        "ok": "IAL.md#section-5"
+      },
+      "target": "IAL.md"
+    },
+    {
+      "fragment": null,
+      "note": "Přednášky/Prezentace k přednáškám/index.md",
+      "result": {
+        "ok": "a%20%281%29%23%25.pdf"
+      },
+      "target": "Přednášky/Prezentace k přednáškám/a (1)#%.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "P%C5%99edn%C3%A1%C5%A1ky/Prezentace%20k%20p%C5%99edn%C3%A1%C5%A1k%C3%A1m/a%20%281%29%23%25.pdf"
+      },
+      "target": "Přednášky/Prezentace k přednáškám/a (1)#%.pdf"
+    },
+    {
+      "fragment": "cm-712826",
+      "note": "Přednášky/index.md",
+      "result": {
+        "ok": "../IAL-2.md#cm-712826"
+      },
+      "target": "IAL-2.md"
+    },
+    {
+      "fragment": "a b",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#a%20b"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "č",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#%C4%8D"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "a/b",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#a%2Fb"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "#",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#%23"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "%41",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#%2541"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "a+b",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#a%2Bb"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "~x",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#~x"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "a(b)",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#a%28b%29"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "a'b",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#a%27b"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "a*b",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#a%2Ab"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "a!b",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#a%21b"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "a.b-c_d",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#a.b-c_d"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": "😺",
+      "note": "IAL.md",
+      "result": {
+        "ok": "a.pdf#%F0%9F%98%BA"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%20b.pdf"
+      },
+      "target": "a b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%2Bb.pdf"
+      },
+      "target": "a+b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a~b.pdf"
+      },
+      "target": "a~b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%281%29.pdf"
+      },
+      "target": "a(1).pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%27b.pdf"
+      },
+      "target": "a'b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%2Ab.pdf"
+      },
+      "target": "a*b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%21b.pdf"
+      },
+      "target": "a!b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%23b.pdf"
+      },
+      "target": "a#b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%25b.pdf"
+      },
+      "target": "a%b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%2541.pdf"
+      },
+      "target": "a%41.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "%C4%8De%C5%A1tina.pdf"
+      },
+      "target": "čeština.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "%F0%9F%98%BA.pdf"
+      },
+      "target": "😺.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%26b.pdf"
+      },
+      "target": "a&b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%3Db.pdf"
+      },
+      "target": "a=b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%2Cb%3Bc.pdf"
+      },
+      "target": "a,b;c.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%5Bb%5D.pdf"
+      },
+      "target": "a[b].pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%40b.pdf"
+      },
+      "target": "a@b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%3Ab.pdf"
+      },
+      "target": "a:b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%24b.pdf"
+      },
+      "target": "a$b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%3Fb.pdf"
+      },
+      "target": "a?b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%5Cb.pdf"
+      },
+      "target": "a\\b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "A.PDF"
+      },
+      "target": "A.PDF"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": ".hidden"
+      },
+      "target": ".hidden"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "dir/.hidden"
+      },
+      "target": "dir/.hidden"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a."
+      },
+      "target": "a."
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a..b"
+      },
+      "target": "a..b"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "e%CC%81.pdf"
+      },
+      "target": "é.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "%C3%A9.pdf"
+      },
+      "target": "é.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%09b.pdf"
+      },
+      "target": "a\tb.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a%0Ab.pdf"
+      },
+      "target": "a\nb.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a//b"
+      },
+      "target": "a//b"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a/"
+      },
+      "target": "a/"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a/./b"
+      },
+      "target": "a/./b"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "a/b/"
+      },
+      "target": "a/b/"
+    },
+    {
+      "fragment": null,
+      "note": "a//b.md",
+      "result": {
+        "ok": "../x.md"
+      },
+      "target": "a/x.md"
+    },
+    {
+      "fragment": null,
+      "note": "a/",
+      "result": {
+        "ok": "x.md"
+      },
+      "target": "a/x.md"
+    },
+    {
+      "fragment": null,
+      "note": "a/b/",
+      "result": {
+        "ok": "../x.md"
+      },
+      "target": "a/x.md"
+    },
+    {
+      "fragment": null,
+      "note": "a/./b.md",
+      "result": {
+        "ok": "../x.md"
+      },
+      "target": "a/x.md"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "../escape.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "../IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "./IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "./a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "a/../IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "a/../b.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "/IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "/a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": ""
+    },
+    {
+      "fragment": null,
+      "note": ".",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": ".."
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "."
+    },
+    {
+      "fragment": null,
+      "note": "//IAL.md",
+      "result": {
+        "error": "unsafe note/link path"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "C:\\x\\IAL.md",
+      "result": {
+        "ok": "a.pdf"
+      },
+      "target": "a.pdf"
+    },
+    {
+      "fragment": null,
+      "note": "IAL.md",
+      "result": {
+        "ok": "C%3A%5Cx%5Ca.pdf"
+      },
+      "target": "C:\\x\\a.pdf"
+    }
+  ]
+}

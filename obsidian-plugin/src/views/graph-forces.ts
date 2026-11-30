@@ -4,10 +4,13 @@
 
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force";
 import type { Simulation, SimulationLinkDatum, SimulationNodeDatum } from "d3-force";
-import type { GraphEdge, GraphLayout, GraphNode } from "./graph-layout";
+import { NODE_TYPES } from "./graph-layout";
+import type { GraphEdge, GraphLayout, GraphNode, NodeType } from "./graph-layout";
 
 export interface GraphConfig {
 	showAttachments: boolean;
+	/** Node types hidden by the legend's type chips (study graph only; not part of Obsidian's graph.json). */
+	hiddenTypes: readonly NodeType[];
 	showArrow: boolean;
 	textFadeMultiplier: number;
 	nodeSizeMultiplier: number;
@@ -18,10 +21,11 @@ export interface GraphConfig {
 	linkDistance: number;
 }
 
-export type GraphSliderKey = Exclude<keyof GraphConfig, "showAttachments" | "showArrow">;
+export type GraphSliderKey = Exclude<keyof GraphConfig, "showAttachments" | "showArrow" | "hiddenTypes">;
 
 export const OBSIDIAN_GRAPH_DEFAULTS: GraphConfig = {
 	showAttachments: false,
+	hiddenTypes: [],
 	showArrow: false,
 	textFadeMultiplier: 0,
 	nodeSizeMultiplier: 1,
@@ -53,6 +57,9 @@ export function parseGraphConfig(raw: unknown): Partial<GraphConfig> {
 	for (const key of ["showAttachments", "showArrow"] as const) {
 		const value = source[key];
 		if (typeof value === "boolean") config[key] = value;
+	}
+	if (Array.isArray(source.hiddenTypes)) {
+		config.hiddenTypes = NODE_TYPES.filter((t) => (source.hiddenTypes as unknown[]).includes(t));
 	}
 	for (const key of Object.keys(GRAPH_SLIDERS) as GraphSliderKey[]) {
 		const value = source[key];

@@ -13,7 +13,8 @@
 		"strictNullChecks": true,
 		"skipLibCheck": true,
 		"types": ["node"],
-		"lib": ["DOM", "ES2020"]
+		"lib": ["DOM", "ES2022"],
+		"paths": { "smol-toml": ["./node_modules/smol-toml"] }
 	},
 	"include": ["src/**/*.ts", "tests/**/*.ts"]
 }

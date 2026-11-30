@@ -1,8 +1,9 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { Backend } from "../src/backend";
+import { FPT_BIN } from "./support";
 
 it("projects a rating and completion before notifying other views", async () => {
 	const root = await mkdtemp(join(tmpdir(), "fit-projection-"));
@@ -13,7 +14,7 @@ it("projects a rating and completion before notifying other views", async () => 
 		await writeFile(join(folder, "lecture.md"), "# Lecture\n\nMy notes stay here.\n");
 		const changes: string[] = [];
 		const backend = new Backend({
-			binary: process.env.FPT_BIN ?? resolve("../target/debug/fit-progress-tracker"),
+			binary: FPT_BIN,
 			root,
 			onStudyChanged: async () => {
 				changes.push(await readFile(join(folder, "lecture.md"), "utf8"));

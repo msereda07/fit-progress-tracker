@@ -21,8 +21,9 @@ import {
 	type InspectorSnapshot,
 	type Selection,
 } from "../src/views/inspector-model";
+import { FPT_BIN } from "./support";
 
-const BIN = process.env.FPT_BIN ?? "/tmp/opencode/fpt-head/target/debug/fit-progress-tracker";
+const BIN = FPT_BIN;
 const SEMESTER = "2026-2027/winter";
 const NOW = new Date(2026, 9, 8, 12, 0, 0);
 

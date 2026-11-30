@@ -1,0 +1,64 @@
+{
+  "readers": {
+    "apply_activity_html": [
+      {
+        "base": "ial",
+        "result": {
+          "skipped": "no cmid body marker"
+        }
+      }
+    ],
+    "apply_section_html": [
+      {
+        "base": "ial",
+        "result": {
+          "skipped": "no section markers"
+        }
+      }
+    ],
+    "course_url": "https://moodle.vut.cz/course/view.php?id=302503",
+    "markers": {
+      "cmid": null,
+      "course": null,
+      "sections": []
+    },
+    "read_course_html": [
+      {
+        "code": null,
+        "result": {
+          "error": "missing-course-context"
+        }
+      }
+    ],
+    "read_frontpage": {
+      "ok": [
+        {
+          "courses": [
+            {
+              "code": "IFJ",
+              "title": "Formální jazyky a překladače (IFJ 26/27Z)",
+              "url": "https://moodle.vut.cz/course/view.php?id=302519"
+            },
+            {
+              "code": "IAL",
+              "title": "Algoritmy (IAL 26/27Z)",
+              "url": "https://moodle.vut.cz/course/view.php?id=302503"
+            }
+          ],
+          "title": "Zimní semestr 2026/2027"
+        },
+        {
+          "courses": [
+            {
+              "code": "0A9",
+              "title": "Ukázkový předmět (0A9 26/27L)",
+              "url": "https://moodle.vut.cz/course/view.php?id=303009"
+            }
+          ],
+          "title": "Letní semestr 2026/2027"
+        }
+      ]
+    }
+  },
+  "templated": false
+}
