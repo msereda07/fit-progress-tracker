@@ -1,178 +1,161 @@
 # FIT Learning Tracker
 
-A local-first study tracker for FIT VUT courses, with a TypeScript CLI and an Obsidian desktop plugin.
-Import Moodle material, organize it by semester and subject, and track complexity-weighted study progress.
-Subject TOML files store your study state alongside ordinary notes and course files.
+A local study tracker for FIT VUT courses. It has an Obsidian desktop plugin and a command-line tool (CLI).
+It imports course material from Moodle and tracks your progress per semester and subject.
+Your study state stays in plain TOML files next to your notes and course files.
 
 ## Features
 
-- Import a saved Moodle HTML page offline, or import live Moodle pages and course files through VUT sign-in.
-- Add existing subject folders through the Obsidian study workspace.
-- Browse subjects, sections, items, and subtasks.
-- Rate complexity from 1 to 10 and mark study work complete.
-- View a study graph with node sizes based on complexity and colors based on completion.
-- Open linked study notes and course attachments from the item inspector.
+- Import a course from Moodle through the VUT sign-in, or from a saved Moodle HTML page.
+- Import public course web pages and the files that they link.
+- Add a folder that you already have on disk as a subject.
+- Rate each item from 1 to 10 for complexity, and mark it as done.
+- Show each subject as a graph: node size is complexity, node color is completion.
+- Open notes and course files from the graph and the item inspector.
 
-Unrated work appears separately and does not contribute to complexity-weighted progress.
-The CLI and plugin use the same subject manifests.
+Progress is weighted by complexity. Unrated items show separately and do not count.
 
-## Install
+## Requirements
 
-Run the commands below from the repository root.
-
-### Requirements
-
-- Node.js 22.19 or newer and pnpm 10 to build and run the CLI and the plugin.
+- Node.js 22.19 or newer, and pnpm 10 or newer.
 - Obsidian desktop 1.5.0 or newer.
-- Bash for the install script (Linux or macOS).
-- Network access for the first dependency installation and live Moodle imports.
+- Bash, to run the install script (Linux or macOS).
+- Chrome or Chromium, for live Moodle imports from the CLI only.
 
-### 1. Install the CLI
+## Install the Obsidian plugin
+
+1. Open your vault in Obsidian once. This creates its `.obsidian` folder.
+2. From the repository root, run the install script:
+
+   ```sh
+   bash obsidian-plugin/install.sh "/absolute/path/to/My Vault"
+   ```
+
+3. Restart Obsidian.
+4. Open **Settings → Community plugins**, turn off **Restricted mode**, and enable **FIT Tracker**.
+
+The script builds the plugin and copies `main.js`, `fpt-cli.mjs`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugins/fit-tracker/`.
+It keeps your plugin settings (`data.json`).
+To update the plugin, run the same command again and reload the plugin.
+
+The plugin contains its own copy of the CLI (`fpt-cli.mjs`). It runs the CLI with the Node.js runtime of Obsidian, or with `node` from `PATH`.
+
+## Use the plugin
+
+Click the graduation-cap icon in the ribbon, or run **FIT Tracker: Open study workspace**.
+
+- Select a semester, or add one with **Add semester…**.
+- Connect Moodle in the VUT sign-in window. Then select courses and click **Import**.
+- Turn on **Remember this device** to keep the Moodle session until it expires. **Disconnect** deletes the session.
+- Click **Choose local folder** to add material that you already have.
+- Run **FIT Tracker: Import saved Moodle page** to import an HTML page that you saved from Moodle.
+- Open a course to see its study graph. Select an item to rate it or mark it as done.
+
+The plugin does not store your password.
+
+### Settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Crawl depth | 1 | How many link levels a Moodle import follows from the course page (0–5). 0 imports the course page only. |
+| Allowed hosts | `moodle.vut.cz`, `fit.vut.cz`, `fit.vutbr.cz` | Hosts that an import fetches linked pages from, with their subdomains. |
+| Allowed activity types | `page`, `folder`, `assign`, `url` | Moodle activities that an import opens. Files on the course page download in all cases. |
+| Workspace root | the vault folder | The folder that contains the year folders, for example `2026-2027/`. |
+| Semester | the latest semester | `YEAR/TERM`, for example `2026-2027/winter`. |
+
+Keep the semester folders inside the vault. Obsidian can then open your notes.
+
+## Use the CLI
+
+Build and link the CLI:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm --filter fit-progress-tracker build
-pnpm --dir packages/cli link --global   # or: cd packages/cli && npm link
+pnpm --dir packages/cli link --global
 fit-progress-tracker --help
 ```
 
-You can also run the built CLI directly, without linking:
-`packages/cli/bin/fit-progress-tracker --help`.
-The package (`packages/cli`) is ready to publish as the `fit-progress-tracker` npm bin (`files`: `dist`, `bin`; Node 22.19+), but is not published yet.
+You can also run `packages/cli/bin/fit-progress-tracker` without linking it.
 
-The plugin does not need it: it ships its own copy of the CLI (see below).
-
-### 2. Install the Obsidian plugin
-
-Open your vault in Obsidian once to create its `.obsidian` directory.
-Then run:
+Examples (use `winter` or `summer` as the term):
 
 ```sh
-bash obsidian-plugin/install.sh "/absolute/path/to/My Vault"
+VAULT="/absolute/path/to/My Vault"
+
+# Create a subject and list its sections.
+fit-progress-tracker --root "$VAULT" create-subject --semester 2026-2027/winter --code IAL --title "Algorithms"
+fit-progress-tracker --root "$VAULT" list-sections --semester 2026-2027/winter --subject IAL
+
+# Import a saved Moodle course page.
+fit-progress-tracker --root "$VAULT" import-moodle --html /path/to/course.html \
+  --destination "$VAULT/2026-2027/winter/IAL-Algorithms" --code IAL
+
+# Select a live Moodle course in the browser and import it.
+fit-progress-tracker --root "$VAULT" import-moodle --live select --semester 2026-2027/winter
+
+# Import a public course site. Run it again without --url to refresh it.
+fit-progress-tracker import-web --url https://www.fit.vut.cz/study/course/IFJ/public/materials/ \
+  --destination "$VAULT/2026-2027/winter/IFJ-Compilers" --code IFJ --depth 1
+
+# List the items with their IDs. Then rate one item and mark it as done.
+fit-progress-tracker --root "$VAULT" list-items --semester 2026-2027/winter --subject IAL
+fit-progress-tracker --root "$VAULT" rate --semester 2026-2027/winter --subject IAL --item moodle-file-2 --rating 7
+fit-progress-tracker --root "$VAULT" done --semester 2026-2027/winter --subject IAL --item moodle-file-2
+
+# Print the subjects as JSON.
+fit-progress-tracker --root "$VAULT" --json list-subjects --semester 2026-2027/winter
 ```
 
-The script installs locked pnpm dependencies, builds the CLI and the plugin.
-It copies these files into `<vault>/.obsidian/plugins/fit-tracker/`:
+Notes:
 
-```text
-main.js
-fpt-cli.mjs
-manifest.json
-styles.css
-```
+- `--destination` does not depend on `--root`. Give an absolute path.
+- A live import opens Chrome or Chromium for the sign-in. To use a different browser, add `--browser /path/to/browser`.
+- `import-web` does not sign in. It follows same-site links up to `--depth` and saves pages as Markdown under `web/`. Links to other sites and to files behind the FIT login stay as links.
+- A re-import keeps your note edits, ratings, and completion. If the source page changed, the new version goes into a separate copy.
+- Run `fit-progress-tracker` without a command to start the interactive shell.
+- Run `fit-progress-tracker --help` for all commands, including subtasks and folder adoption.
 
-The script preserves existing plugin settings in `data.json` and other vault files.
-Run the same command to update the plugin after source changes.
-The script supports the standard `.obsidian` configuration directory.
-Imports and Moodle sessions run `fpt-cli.mjs` with Obsidian's own Node runtime (`ELECTRON_RUN_AS_NODE`), falling back to `node` on `PATH`; study edits run inside the plugin.
-
-### 3. Enable and configure the plugin
-
-1. Restart Obsidian.
-2. Open **Settings → Community plugins**.
-3. Turn off **Restricted mode** and enable **FIT Tracker**.
-4. Open **Settings → FIT Tracker**.
-5. Set **Crawl depth** (0-5, default 1): how many link levels a Moodle import follows from the course page. 0 imports the course page only. From depth 1, Moodle URL activities (such as a course's "web" link) are followed to the page they point at, which is stored in the activity's section and refreshed by later imports.
-6. Leave **Workspace root** empty to use the vault folder.
-7. Leave **Semester** empty to use the latest discovered semester, or enter a value such as `2026-2027/winter`.
-
-For study notes inside Obsidian, keep your semester folders inside the vault.
-**Workspace root** identifies the folder that contains academic-year folders, not an individual subject folder.
-
-## Use the Obsidian plugin
-
-Open the graduation-cap ribbon button or run **FIT Tracker: Open study workspace** from the command palette.
-
-- Select a semester or add one through the semester selector.
-- Connect Moodle through the embedded VUT sign-in window, then select courses to import.
-- Use **Remember this device** to retain the Moodle session locally until it expires.
-- Use **Choose local folder** to preview and add existing material.
-- Run **FIT Tracker: Import saved Moodle page** to import an offline HTML export.
-- Open a course to browse its study graph, then select an item to rate it or mark it complete.
-
-The plugin does not store your password in subject manifests.
-**Disconnect** clears the local Moodle session.
-
-## Use the CLI
-
-Replace the example vault path with your workspace path.
-Use `winter` or `summer` in semester values.
-
-```sh
-# Create a subject and view its sections.
-fit-progress-tracker --root "/absolute/path/to/My Vault" create-subject \
-  --semester 2026-2027/winter --code IAL --title "Algorithms"
-fit-progress-tracker --root "/absolute/path/to/My Vault" list-sections \
-  --semester 2026-2027/winter --subject IAL
-
-# Import a saved Moodle course page into a subject folder.
-fit-progress-tracker --root "/absolute/path/to/My Vault" import-moodle \
-  --html "/path/to/course.html" \
-  --destination "/absolute/path/to/My Vault/2026-2027/winter/IAL-Algorithms" --code IAL
-
-# Select one live Moodle course through browser sign-in.
-fit-progress-tracker --root "/absolute/path/to/My Vault" import-moodle \
-  --live select --semester 2026-2027/winter
-
-# Add a public (non-Moodle) course site to the subject; re-run without --url to refresh.
-fit-progress-tracker import-web \
-  --url https://www.fit.vut.cz/study/course/IFJ/public/materials/ \
-  --destination "/absolute/path/to/My Vault/2026-2027/winter/IFJ-Compilers" --code IFJ --depth 1
-fit-progress-tracker import-web \
-  --destination "/absolute/path/to/My Vault/2026-2027/winter/IFJ-Compilers"
-
-# Read subjects as JSON for integrations.
-fit-progress-tracker --root "/absolute/path/to/My Vault" --json list-subjects \
-  --semester 2026-2027/winter
-```
-
-Live CLI import requires Chrome or a compatible Chromium browser.
-Use `--browser /path/to/browser` to select the executable.
-The Obsidian plugin uses its embedded sign-in window instead.
-Explicit `--destination` paths are independent of `--root`. Use an absolute path to import into your vault.
-
-`import-web` fetches public pages anonymously. It crawls same-site pages up to `--depth`, writes them as Markdown under `web/`, and downloads linked course files.
-Off-site links and files behind the FIT login (such as `/private/` lecture PDFs) stay as links.
-It adds to an existing subject manifest, or creates one when you pass `--code`.
-Refresh keeps your local note edits, ratings and completion; when the upstream page changes, the new content goes into a versioned copy.
-
-Run `fit-progress-tracker --help` for item, rating, completion, subtask, and folder-adoption commands.
-Run without a command to enter the interactive shell.
-
-## Local storage
+## Where your data lives
 
 ```text
 My Vault/
 ├── .obsidian/plugins/fit-tracker/
-├── .fpt.toml
+├── .fpt.toml                  app preferences, for example the selected semester
 └── 2026-2027/
     └── winter/
         └── IAL-Algorithms/
-            ├── IAL.toml
-            └── ... notes and course files
+            ├── IAL.toml       items, ratings, subtasks, sources, completion
+            └── ...            notes and course files
 ```
 
-Each `<CODE>.toml` is the authoritative, human-editable record of subject items, ratings, subtasks, sources, and completion.
-The workspace `.fpt.toml` holds app preferences, including the selected semester.
-Notes and downloaded files remain ordinary files in the subject folder.
+Each `<CODE>.toml` is the record of one subject. You can edit it by hand.
+Notes and downloaded files are ordinary files.
 
 ## Development
 
-```sh
-# Workspace install, typecheck and tests (TypeScript), from the repository root.
-pnpm install --frozen-lockfile
-pnpm -r typecheck
-pnpm test:ts        # builds the CLI, runs the CLI parity suite against it
+| Folder | Contents |
+| --- | --- |
+| `packages/core` | Import, storage, and study logic. The plugin and the CLI both use it. |
+| `packages/cli` | The `fit-progress-tracker` CLI. |
+| `packages/harness` | End-to-end tests that run the CLI. |
+| `obsidian-plugin` | The Obsidian plugin. |
+| `tests` | Moodle fixtures and expected Markdown output for the tests. |
 
-# Plugin dependency installation, tests, and production build (the build also builds the CLI).
+```sh
+# CLI and core: install, typecheck, build the CLI, and run all tests.
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm test
+
+# Plugin: install, test, and build (the build also builds the CLI).
 pnpm --dir obsidian-plugin install --frozen-lockfile
 pnpm --dir obsidian-plugin test
 pnpm --dir obsidian-plugin build
 
-# Watch the plugin source during development.
+# Plugin: rebuild on every change.
 pnpm --dir obsidian-plugin dev
 ```
 
-Plugin integration tests spawn the TypeScript CLI (`packages/cli/bin/fit-progress-tracker`, built by `pnpm test:ts` or the plugin build) by default. `FPT_BIN` selects another executable.
-The plugin build produces `obsidian-plugin/main.js` and `obsidian-plugin/fpt-cli.mjs` (a copy of `packages/cli/dist/cli.mjs`) and bundles view styles into `obsidian-plugin/styles.css`.
-After a plugin build, run the install script and restart Obsidian to load the new version.
+The plugin tests run the built CLI. To test against a different build, set `FPT_BIN` to its path.
+The plugin build writes `obsidian-plugin/main.js` and `obsidian-plugin/fpt-cli.mjs`, and adds the view styles to `obsidian-plugin/styles.css`.
