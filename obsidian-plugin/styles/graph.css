@@ -1,5 +1,4 @@
-/* Study graph (design screen 01). Design tokens -> Obsidian theme variables
-   (docs/design/obsidian-ui-spec.md, section "Suggested Obsidian CSS variable mapping"). */
+/* Study graph. Colours come from Obsidian theme variables only. */
 
 .fit-graph {
 	--fit-graph-surface: var(--background-primary);

@@ -1,5 +1,4 @@
-/* Start view (screens 00 and 04). Design tokens map to Obsidian variables per
-   docs/design/obsidian-ui-spec.md section (a); nothing here hardcodes a colour. */
+/* Start view. Colours come from Obsidian theme variables only. */
 
 .fit-start {
 	--fit-surface: var(--background-primary);

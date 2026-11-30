@@ -18,7 +18,7 @@ function populate(root: string, folder: string): void {
 	put(root, `${base}/.obsidian/app.json`, "{}");
 	put(root, `${base}/.fit-state.toml`, "x = 1\n");
 	put(root, `${base}/lectures/.hidden.pdf`, "hidden");
-	symlinkSync("/etc/hostname", join(root, base, "link.txt"));
+	symlinkSync(join(root, base, "labs/a/task.md"), join(root, base, "link.txt"));
 }
 
 async function failure(promise: Promise<unknown>): Promise<EngineError> {

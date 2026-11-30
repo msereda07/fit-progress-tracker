@@ -209,8 +209,7 @@
 }
 
 /* Bundled view styles */
-/* Start view (screens 00 and 04). Design tokens map to Obsidian variables per
-   docs/design/obsidian-ui-spec.md section (a); nothing here hardcodes a colour. */
+/* Start view. Colours come from Obsidian theme variables only. */
 
 .fit-start {
 	--fit-surface: var(--background-primary);
@@ -849,8 +848,7 @@
 	min-height: 480px;
 }
 
-/* Study graph (design screen 01). Design tokens -> Obsidian theme variables
-   (docs/design/obsidian-ui-spec.md, section "Suggested Obsidian CSS variable mapping"). */
+/* Study graph. Colours come from Obsidian theme variables only. */
 
 .fit-graph {
 	--fit-graph-surface: var(--background-primary);
@@ -1378,8 +1376,7 @@
 	}
 }
 
-/* Item inspector side panel (OBS-06). Design tokens map to Obsidian variables per
-   docs/design/obsidian-ui-spec.md section (a); nothing here hardcodes a colour. */
+/* Item inspector side panel. Colours come from Obsidian theme variables only. */
 
 .fit-inspector {
 	--fit-surface: var(--background-primary);

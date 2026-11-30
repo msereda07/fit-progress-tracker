@@ -1,5 +1,5 @@
 // Types for the fit-progress-tracker `--json` contract v1.
-// Source of truth: docs/plans/json-mode.md.
+// Every `--json` command prints one envelope: { ok, result } or { ok: false, error }.
 
 export const CONTRACT_VERSION = 1;
 

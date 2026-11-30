@@ -1,6 +1,5 @@
-// Port of tests/moodle_import.rs. Each Rust #[test] spawns the binary; here it is the TS CLI
-// (packages/cli/bin/fit-progress-tracker) unless FPT_BIN names another build, e.g. the Rust one.
-// Library calls of the Rust tests use the TS ports of the same functions.
+// Saved Moodle imports end to end: each test spawns the CLI (packages/cli/bin/fit-progress-tracker)
+// unless FPT_BIN names another build.
 
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
