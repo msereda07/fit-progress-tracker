@@ -1,4 +1,4 @@
-import { join } from "path";
+import { isAbsolute, join } from "path";
 import { App, FileSystemAdapter, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, normalizePath } from "obsidian";
 import { Backend } from "./backend";
 import { SubjectsView, VIEW_TYPE_SUBJECTS } from "./view";
@@ -6,6 +6,8 @@ import { register as registerInspector } from "./views/inspector";
 import { openGraph, refreshGraphs, register as registerGraph } from "./views/graph";
 import { OBSIDIAN_GRAPH_DEFAULTS, parseGraphConfig } from "./views/graph-forces";
 import type { GraphConfig } from "./views/graph-forces";
+import { toVaultPath } from "./views/graph-layout";
+import { syncVaultFolder } from "./vault-sync";
 import { MOODLE_ORIGIN, withSiteCookies } from "./session-model";
 import { SiteSignIn } from "./views/sign-in";
 import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
@@ -67,6 +69,7 @@ export default class FitTrackerPlugin extends Plugin {
 				const session = withSiteCookies(moodlePayload, await sites.cookies());
 				await this.backend().importLinks(session, semester, subject, urls, () => {}).done;
 				await this.backend().projectNotes(semester, subject);
+				await this.syncVault(semester);
 				await this.refreshViews();
 			},
 			context: async () => {
@@ -110,6 +113,7 @@ export default class FitTrackerPlugin extends Plugin {
 			},
 			onImported: async ({ semester, code }) => {
 				await this.backend().projectNotes(semester, code);
+				await this.syncVault(semester);
 				await this.refreshViews();
 			},
 			browseSubjects: () => { void this.activateView(); },
@@ -197,6 +201,15 @@ export default class FitTrackerPlugin extends Plugin {
 			await leaf.setViewState({ type: VIEW_TYPE_SUBJECTS, active: true });
 		}
 		await workspace.revealLeaf(leaf);
+	}
+
+	/** Shows what an import wrote into the semester folder in Obsidian at once (see syncVaultFolder). */
+	async syncVault(semester: string): Promise<void> {
+		const adapter = this.app.vault.adapter;
+		if (!(adapter instanceof FileSystemAdapter)) return;
+		const folder = toVaultPath(join(this.workspaceRoot(), semester), adapter.getBasePath());
+		if (isAbsolute(folder)) return; // the workspace is outside this vault
+		await syncVaultFolder(adapter, folder, this.app.vault.getAllLoadedFiles().map((file) => file.path));
 	}
 
 	async refreshViews(): Promise<void> {
