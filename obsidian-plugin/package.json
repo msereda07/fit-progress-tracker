@@ -11,9 +11,6 @@
 		"test": "vitest run"
 	},
 	"license": "MIT",
-	"pnpm": {
-		"onlyBuiltDependencies": ["esbuild"]
-	},
 	"devDependencies": {
 		"@types/d3-force": "^3.0.10",
 		"@types/node": "^22.10.0",
