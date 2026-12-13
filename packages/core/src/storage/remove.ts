@@ -74,18 +74,31 @@ function pushDeletedLink(doc: TomlDocument, url: string, title: string, parentId
 	return id;
 }
 
-/** Collects all descendant item and link IDs strictly below `rootIds` (BFS). */
-function collectDescendants(doc: TomlDocument, rootIds: readonly string[]): { itemIds: Set<string>; linkIds: Set<string> } {
+/** Collects all descendant item, link, and page-section IDs strictly below `rootIds` (BFS). */
+function collectDescendants(
+	doc: TomlDocument,
+	rootIds: readonly string[],
+): { itemIds: Set<string>; linkIds: Set<string>; sectionIds: Set<string> } {
 	const itemIds = new Set<string>();
 	const linkIds = new Set<string>();
+	const sectionIds = new Set<string>();
 	const queue = [...rootIds];
 	const visited = new Set<string>(rootIds);
 	while (queue.length > 0) {
 		const current = queue.shift()!;
+		for (const sec of entries(doc, "sections")) {
+			const id = get(sec, "id");
+			if (!id || visited.has(id)) continue;
+			if (get(sec, "parent_item") === current || (sectionIds.has(current) && get(sec, "parent") === current)) {
+				visited.add(id);
+				sectionIds.add(id);
+				queue.push(id);
+			}
+		}
 		for (const item of entries(doc, "items")) {
 			const id = get(item, "id");
 			if (!id || visited.has(id)) continue;
-			if (get(item, "parent") === current) {
+			if (get(item, "parent") === current || (sectionIds.has(current) && get(item, "section") === current)) {
 				visited.add(id);
 				itemIds.add(id);
 				queue.push(id);
@@ -101,7 +114,17 @@ function collectDescendants(doc: TomlDocument, rootIds: readonly string[]): { it
 			}
 		}
 	}
-	return { itemIds, linkIds };
+	return { itemIds, linkIds, sectionIds };
+}
+
+function removeSections(doc: TomlDocument, sectionIds: ReadonlySet<string>): void {
+	if (sectionIds.size === 0) return;
+	for (const sec of [...entries(doc, "sections")]) {
+		const id = get(sec, "id");
+		if (id && sectionIds.has(id)) {
+			doc.removeTable(doc.root, "sections", sec);
+		}
+	}
 }
 
 export interface DeleteNodeOutcome {
@@ -144,6 +167,7 @@ export function deleteNodeToLink(subjectDir: string, doc: TomlDocument, targetId
 			removedLinks.push(id);
 		}
 	}
+	removeSections(doc, desc.sectionIds);
 
 	if (targetLink !== undefined) {
 		set(doc, targetLink, "type", "link");
@@ -154,7 +178,9 @@ export function deleteNodeToLink(subjectDir: string, doc: TomlDocument, targetId
 	const item = targetItem!;
 	const url = get(item, "source_url") ?? null;
 	const title = get(item, "title") ?? url ?? targetId;
-	const parent = get(item, "parent") ?? null;
+	const itemSec = get(item, "section") ?? null;
+	const isPageSection = itemSec !== null && itemSec.startsWith("page-section-");
+	const parent = get(item, "parent") ?? (isPageSection ? itemSec : null);
 	purgeItemFilesAndArtifacts(subjectDir, doc, item);
 	doc.removeTable(doc.root, "items", item);
 	removedItems.unshift(targetId);
@@ -206,17 +232,37 @@ export function removeItemWithChildrenAsLinks(subjectDir: string, doc: TomlDocum
 				removedLinks.push(id);
 			}
 		}
+		removeSections(doc, desc.sectionIds);
 		return { removedItems, removedLinks, createdLinks };
 	}
 
 	const item = targetItem!;
 	const targetUrl = get(item, "source_url") ?? null;
 	const targetTitle = get(item, "title") ?? targetUrl ?? targetId;
-	const targetParent = get(item, "parent") ?? null;
+	const targetSec = get(item, "section") ?? null;
+	const targetParent = get(item, "parent") ?? (targetSec?.startsWith("page-section-") ? targetSec : null);
+
+	// Owned page-sections belong to this page; items/links directly inside them count as direct children.
+	const ownedSectionIds = new Set(
+		entries(doc, "sections")
+			.filter((s) => get(s, "parent_item") === targetId)
+			.map((s) => get(s, "id"))
+			.filter((id): id is string => id !== undefined),
+	);
 
 	// Partition descendants into first (direct) children vs deeper descendants (grandchildren+).
-	const firstChildItems = entries(doc, "items").filter((t) => get(t, "parent") === targetId);
-	const firstChildLinks = (doc.root.aot("links") ?? []).filter((t) => get(t, "parent") === targetId);
+	const firstChildItems = entries(doc, "items").filter((t) => {
+		const id = get(t, "id");
+		if (id === targetId) return false;
+		const p = get(t, "parent");
+		if (p === targetId) return true;
+		const s = get(t, "section");
+		return s !== undefined && ownedSectionIds.has(s) && (p === undefined || ownedSectionIds.has(p));
+	});
+	const firstChildLinks = (doc.root.aot("links") ?? []).filter((t) => {
+		const p = get(t, "parent");
+		return p === targetId || (p !== undefined && ownedSectionIds.has(p));
+	});
 	const firstChildIds = [
 		...firstChildItems.map((t) => get(t, "id")).filter((id): id is string => id !== undefined),
 		...firstChildLinks.map((t) => get(t, "id")).filter((id): id is string => id !== undefined),
@@ -239,6 +285,7 @@ export function removeItemWithChildrenAsLinks(subjectDir: string, doc: TomlDocum
 			removedLinks.push(id);
 		}
 	}
+	removeSections(doc, new Set([...ownedSectionIds, ...deeper.sectionIds]));
 
 	// 2. Replace target item itself with a `link` node (if it had a source URL).
 	purgeItemFilesAndArtifacts(subjectDir, doc, item);

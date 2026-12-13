@@ -13,7 +13,16 @@ export interface Globals {
 	args: string[];
 }
 
-const SESSION_COMMANDS = new Set(["session-check", "moodle-courses", "check-moodle", "import-moodle", "import-links", "crawl", "import-node"]);
+const SESSION_COMMANDS = new Set([
+	"session-check",
+	"moodle-courses",
+	"check-moodle",
+	"import-moodle",
+	"import-links",
+	"crawl",
+	"import-node",
+	"scan-node",
+]);
 
 export function parseGlobals(argv: readonly string[]): { globals: Globals; error?: string } {
 	const args = [...argv];
@@ -42,7 +51,7 @@ export function parseGlobals(argv: readonly string[]): { globals: Globals; error
 	if (globals.sessionStdin && !globals.json) return fail("--session-stdin requires --json");
 	if (globals.sessionStdin && !SESSION_COMMANDS.has(args[0] ?? "")) {
 		return fail(
-			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url, import-links, crawl and import-node",
+			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url, import-links, crawl, import-node and scan-node",
 		);
 	}
 	return { globals };

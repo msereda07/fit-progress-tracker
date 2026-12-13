@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { CookieJar } from "tough-cookie";
 import { afterEach, describe, expect, it } from "vitest";
 import { Engine } from "../src/engine";
-import { crawlGenericWith, importSingleNodeWith } from "../src/import/crawl";
+import { crawlGenericWith, importSingleNodeWith, scanNodeWith } from "../src/import/crawl";
 import { newLimits } from "../src/net/errors";
 import { testSession } from "../src/net/testing";
 import {
@@ -450,4 +450,149 @@ describe("multithreaded & concurrent fast crawl", () => {
 		}
 	});
 });
+
+describe("tree layout, multi-link HTML sections, and depth-1 scanNodeWith", () => {
+	const treeRoutes: Record<string, RouteReply> = {
+		"/course/": {
+			contentType: "text/html; charset=utf-8",
+			body: `<html><head><title>Course Home</title></head><body><main>
+				<h1>Course Home</h1>
+				<h2>Lectures</h2>
+				<p>Core lecture materials:</p>
+				<a href="/course/lec1.pdf">Lecture 1</a>
+				<a href="/course/week1.html">Week 1 Notes</a>
+				<h2>Single Link Section</h2>
+				<a href="/course/syllabus.pdf">Syllabus</a>
+			</main></body></html>`,
+		},
+		"/course/week1.html": {
+			contentType: "text/html; charset=utf-8",
+			body: `<html><head><title>Week 1 Notes</title></head><body><main>
+				<h1>Week 1 Notes</h1>
+				<h2>Exercises</h2>
+				<a href="/course/ex1.pdf">Exercise 1</a>
+				<a href="/course/ex2.html">Exercise 2</a>
+			</main></body></html>`,
+		},
+		"/course/ex2.html": {
+			contentType: "text/html; charset=utf-8",
+			body: `<html><head><title>Exercise 2</title></head><body><main>
+				<h1>Exercise 2</h1>
+				<h2>Starter Pack</h2>
+				<a href="/course/starter.c">Starter Code</a>
+				<a href="/course/lec1.pdf">Lecture 1 Again</a>
+			</main></body></html>`,
+		},
+		"/course/lec1.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%lec1\n" },
+		"/course/syllabus.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%syllabus\n" },
+		"/course/ex1.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%ex1\n" },
+		"/course/starter.c": { contentType: "text/plain", body: "int main(void) { return 0; }\n" },
+	};
+
+	it("writes a web-matching directory tree, creates section folders + anchor nodes only for multi-link sections, scans read-only, and cascades deletes", async () => {
+		const { origin, port } = await startRouteServer(treeRoutes);
+		const root = tempWorkspace();
+		const dest = path.join(root, "2026-2027", "winter", "TREE");
+		const s = makeSession(origin, port);
+		const st = stage();
+
+		// Crawl depth 1 so Course Home + Lectures (lec1.pdf, week1.html) + Syllabus are imported,
+		// while week1.html's children (ex1.pdf, ex2.html) remain gray links.
+		const limits = { ...newLimits(1, 5n), allowUrls: ["127.0.0.1/course"] };
+		const report = await crawlGenericWith(s, `${origin}/course/`, dest, "TREE", "Tree Course", limits, st, new RecordingSink());
+
+		const engine = new Engine({ root });
+		const snap = await engine.listItems("2026-2027/winter", "TREE");
+
+		const homeItem = snap.items.find((i) => i.source_url === `${origin}/course/`)!;
+		const lec1Item = snap.items.find((i) => i.source_url === `${origin}/course/lec1.pdf`)!;
+		const week1Item = snap.items.find((i) => i.source_url === `${origin}/course/week1.html`)!;
+		const syllabusItem = snap.items.find((i) => i.source_url === `${origin}/course/syllabus.pdf`)!;
+
+		// Root note lives at subject root; multi-link section children live under Lectures/; single-link child lives directly at root.
+		expect(homeItem.path).toBe("Course Home.md");
+		expect(lec1Item.path).toBe("Lectures/lec1.pdf");
+		expect(week1Item.path).toBe("Lectures/Week 1 Notes.md");
+		expect(syllabusItem.path).toBe("syllabus.pdf");
+		for (const item of [homeItem, lec1Item, week1Item, syllabusItem]) {
+			expect(fs.existsSync(path.join(dest, item.path!))).toBe(true);
+		}
+
+		// Multi-link headings ("Lectures" on Course Home, "Exercises" on Week 1 Notes) each create a page-section-* hub row;
+		// single-link "Single Link Section" does NOT create a page-section-* hub row or folder.
+		const pageSections = snap.sections.filter((sec) => sec.id.startsWith("page-section-"));
+		expect(pageSections.map((s) => s.title)).toEqual(["Lectures", "Exercises"]);
+		const lecturesSection = pageSections.find((s) => s.title === "Lectures")!;
+		const exercisesSection = pageSections.find((s) => s.title === "Exercises")!;
+		expect(lecturesSection.path).toBe("Lectures");
+		expect(lecturesSection.parent_item).toBe(homeItem.id);
+		expect(lecturesSection.found_in).toBe("Course Home.md");
+		expect(lecturesSection.found_anchor).toMatch(/^sec-/);
+
+		expect(exercisesSection.path).toBe("Lectures/Week 1 Notes/Exercises");
+		expect(exercisesSection.parent_item).toBe(week1Item.id);
+		expect(exercisesSection.found_in).toBe("Lectures/Week 1 Notes.md");
+		expect(exercisesSection.found_anchor).toMatch(/^sec-/);
+
+		// Children of Lectures point to the page-section hub; single-link child does not.
+		expect(lec1Item.section).toBe(lecturesSection.id);
+		expect(week1Item.section).toBe(lecturesSection.id);
+		expect(syllabusItem.section).not.toBe(lecturesSection.id);
+		expect(fs.existsSync(path.join(dest, "Single Link Section"))).toBe(false);
+		// Gray links from Week 1's "Exercises" section are grouped under exercisesSection.
+		const ex1Link = (snap.links ?? []).find((l) => l.url === `${origin}/course/ex1.pdf`);
+		const ex2Link = (snap.links ?? []).find((l) => l.url === `${origin}/course/ex2.html`);
+		expect(ex1Link?.parent).toBe(exercisesSection.id);
+		expect(ex2Link?.parent).toBe(exercisesSection.id);
+
+		// The anchor tag exists in the rendered markdown note so double-click can jump to that section.
+		const homeMd = fs.readFileSync(path.join(dest, homeItem.path!), "utf8");
+		expect(homeMd).toContain(`<a id="${lecturesSection.found_anchor!}"></a>`);
+		const week1Md = fs.readFileSync(path.join(dest, week1Item.path!), "utf8");
+		expect(week1Md).toContain(`<a id="${exercisesSection.found_anchor!}"></a>`);
+
+		// Test read-only scanNodeWith on `ex2.html` (which is currently a gray link).
+		// Snapshot manifest & disk tree before scan to prove scanNodeWith is strictly read-only.
+		const manifestPath = report.manifest;
+		const manifestBefore = fs.readFileSync(manifestPath, "utf8");
+		const treeBefore = (fs.readdirSync(dest, { recursive: true }) as string[]).sort();
+		const scanRes = await scanNodeWith(makeSession(origin, port), dest, `${origin}/course/ex2.html`, limits, stage(), new RecordingSink());
+		expect(fs.readFileSync(manifestPath, "utf8")).toBe(manifestBefore);
+		expect((fs.readdirSync(dest, { recursive: true }) as string[]).sort()).toEqual(treeBefore);
+
+		expect(scanRes.kind).toBe("page");
+		expect(scanRes.title).toBe("Exercise 2");
+		// Starter Pack has 2 links (starter.c + lec1.pdf) -> reported as a multi-link section.
+		expect(scanRes.sections).toHaveLength(1);
+		expect(scanRes.sections[0]!.title).toBe("Starter Pack");
+		expect(scanRes.sections[0]!.child_count).toBe(2);
+
+		// starter.c is unseen (is_new: true, already_imported: false);
+		// lec1.pdf is already imported (is_new: false, already_imported: true).
+		const starterChild = scanRes.children.find((c) => c.url === `${origin}/course/starter.c`);
+		const lec1Child = scanRes.children.find((c) => c.url === `${origin}/course/lec1.pdf`);
+		expect(starterChild).toMatchObject({ type: "code", is_new: true, already_imported: false });
+		expect(lec1Child).toMatchObject({ type: "doc", is_new: false, already_imported: true });
+		expect(scanRes.new_count).toBe(1);
+
+		// Now actually import `ex1.pdf` (letting parent auto-resolve from its [[links]] parent = exercisesSection)
+		// and verify it lands inside `Lectures/Week 1 Notes/Exercises/ex1.pdf` (full tree + section hierarchy).
+		await importSingleNodeWith(makeSession(origin, port), dest, `${origin}/course/ex1.pdf`, null, limits, stage(), new RecordingSink());
+		const afterEx1 = await engine.listItems("2026-2027/winter", "TREE");
+		const ex1Item = afterEx1.items.find((i) => i.source_url === `${origin}/course/ex1.pdf`)!;
+		expect(ex1Item.path).toBe("Lectures/Week 1 Notes/Exercises/ex1.pdf");
+		expect(ex1Item.section).toBe(exercisesSection.id);
+		expect(fs.existsSync(path.join(dest, ex1Item.path!))).toBe(true);
+
+		// Deleting `homeItem` cascades cleanly through page-section-* rows and all descendant files.
+		const deleted = await engine.deleteNode("2026-2027/winter", "TREE", homeItem.id!);
+		expect(deleted.link_id).not.toBeNull();
+		const afterDelete = await engine.listItems("2026-2027/winter", "TREE");
+		expect(afterDelete.items).toHaveLength(0);
+		expect(afterDelete.sections.some((sec) => sec.id.startsWith("page-section-"))).toBe(false);
+		expect(fs.existsSync(path.join(dest, "Lectures", "Week 1 Notes", "Exercises", "ex1.pdf"))).toBe(false);
+		expect(fs.existsSync(path.join(dest, "Course Home.md"))).toBe(false);
+	});
+});
+
 

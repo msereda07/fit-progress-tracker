@@ -332,9 +332,96 @@ describe("graph layout edge cases and viewport", () => {
 		// The graph point under (100, 100) stays under (100, 100).
 		expect((100 - zoomed.tx) / zoomed.scale).toBeCloseTo((100 - start.tx) / start.scale);
 		expect((100 - zoomed.ty) / zoomed.scale).toBeCloseTo((100 - start.ty) / start.scale);
-		expect(zoomAt(start, 100, 0, 0).scale).toBe(3);
-		expect(zoomAt(start, 0.001, 0, 0).scale).toBe(0.1);
+		expect(zoomAt(start, 100, 0, 0).scale).toBe(4);
+		expect(zoomAt(start, 0.001, 0, 0).scale).toBe(0.08);
 		expect(actualSizeViewport(800, 400)).toEqual({ scale: 1, tx: 400, ty: 200 });
+	});
+
+	it("renders crawled HTML page-section hubs under their owning page and resolves double-click anchor targets", () => {
+		const pageUrl = "https://course.test/index.html";
+		const data: ListItemsResult = {
+			...empty,
+			sections: [
+				{ id: "crawl-section-1", title: "Course", path: "Course", source_url: pageUrl },
+				{
+					id: "page-section-1",
+					title: "Lectures",
+					path: "Lectures",
+					source_url: pageUrl,
+					parent: "crawl-section-1",
+					parent_item: "item-root",
+					found_in: "Course Home.md",
+					found_anchor: "sec-lectures",
+				},
+			],
+			items: [
+				{
+					id: "item-root",
+					address: "item-root",
+					number: "1",
+					section: "crawl-section-1",
+					kind: "note",
+					title: "Course Home",
+					path: "Course Home.md",
+					status: "TRACKED",
+					rating: null,
+					done: false,
+					state: "not done",
+					progress: null,
+					source_url: pageUrl,
+					node_type: "web",
+					attachments: [],
+					subtasks: [],
+				},
+				{
+					id: "item-lec1",
+					address: "item-lec1",
+					number: "1",
+					section: "page-section-1",
+					kind: "file",
+					title: "Lecture 1",
+					path: "Lectures/lec1.pdf",
+					status: "TRACKED",
+					rating: 5,
+					done: false,
+					state: "not done",
+					progress: null,
+					source_url: "https://course.test/lec1.pdf",
+					node_type: "doc",
+					attachments: [],
+					subtasks: [],
+				},
+			],
+			links: [
+				{
+					id: "link-1",
+					url: "https://course.test/lec2.pdf",
+					title: "Lecture 2",
+					parent: "page-section-1",
+					type: "doc",
+					reason: "out_of_range",
+				},
+			],
+		};
+
+		const layout = buildGraphLayout(data);
+		const byId = new Map(layout.nodes.map((n) => [n.id, n]));
+		const secNode = byId.get("section:page-section-1")!;
+		const rootNode = byId.get("item:crawl-section-1:1")!;
+		const lec1Node = byId.get("item:page-section-1:1")!;
+		const lec2Link = byId.get("link:link-1")!;
+
+		expect(secNode).toBeDefined();
+		expect(secNode.kind).toBe("section");
+		expect(secNode.parent).toBe(rootNode.id);
+		expect(lec1Node.parent).toBe(secNode.id);
+		expect(lec2Link.parent).toBe(secNode.id);
+
+		// Double-click target points straight to `<a id="sec-lectures"></a>` inside `Course Home.md`.
+		const target = sectionTarget(secNode, byId, true);
+		expect(target).toEqual({ path: "Course Home.md", anchor: "sec-lectures", url: pageUrl });
+		const md = `# Course Home\n\nIntro\n\n<a id="sec-lectures"></a>\n\n## Lectures\n`;
+		expect(targetLine(md, target!)).toBe(4);
 	});
 
 	it("truncates labels and resolves note paths", () => {

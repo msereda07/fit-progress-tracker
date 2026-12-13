@@ -286,3 +286,42 @@ describe("drag propagation", () => {
 		expect([s3.x, s3.y]).toEqual([before.get(s3.id)!.x, before.get(s3.id)!.y]);
 	});
 });
+
+describe("parent-outward growth and partial-subset zoom stability", () => {
+	it("spawns newly added children right beside their parent when spawnFromParent is enabled", () => {
+		const item = visible.find((n) => n.kind === "item")!;
+		const attachment = layout.nodes.find((n) => n.parent === item.id)!;
+		const seeded = seedNodes(layout, [item, attachment], new Map([[item.id, { x: 800, y: -400 }]]), {
+			spawnFromParent: new Set([attachment.id]),
+		});
+		expect(seeded[0]).toMatchObject({ x: 800, y: -400 });
+		// Child starts within a tiny radial nudge (~4px) of its parent so it grows outward smoothly.
+		const dist = Math.hypot(seeded[1].x - 800, seeded[1].y - -400);
+		expect(dist).toBeGreaterThan(0);
+		expect(dist).toBeLessThanOrEqual(5);
+	});
+
+	it("disables origin center-pull on partial viewport subsets so zoomed-in clusters never drift to (0, 0)", () => {
+		const farNode: SimNode = {
+			id: "far",
+			node: { ...visible[0], id: "far", x: 1000, y: 800 },
+			x: 1000,
+			y: 800,
+		};
+		const { simulation: partialSim } = createSimulation([farNode], [], OBSIDIAN_GRAPH_DEFAULTS, true);
+		partialSim.tick(60);
+		expect(farNode.x).toBeCloseTo(1000);
+		expect(farNode.y).toBeCloseTo(800);
+
+		const fullNode: SimNode = {
+			id: "full",
+			node: { ...visible[0], id: "full", x: 1000, y: 800 },
+			x: 1000,
+			y: 800,
+		};
+		const { simulation: fullSim } = createSimulation([fullNode], [], OBSIDIAN_GRAPH_DEFAULTS, false);
+		fullSim.tick(60);
+		// Full-graph mode still applies Obsidian's center force normally.
+		expect(Math.hypot(fullNode.x, fullNode.y)).toBeLessThan(Math.hypot(1000, 800) - 100);
+	});
+});

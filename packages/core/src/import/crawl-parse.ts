@@ -4,15 +4,22 @@
 import { trim } from "../shared/text";
 import { decodeSegment, hrefOf, parseUrl, queryPairs } from "../shared/url";
 import { classifyUrl, type FetchType } from "../shared/whitelist";
-import { attr, innerHtml, parseDocument, select, selectFirst, text as nodeText } from "./dom";
+import { attr, classes, type DNode, innerHtml, parseDocument, selectFirst, text as nodeText } from "./dom";
 import { fileNameOfUrl, fragment } from "./markdown";
 import type { LinkMap } from "./model";
 import { cleanUrl, urlKey } from "./moodle";
+
+export interface ExtractedSection {
+	title: string;
+	anchor: string;
+}
 
 export interface ExtractedLink {
 	url: string;
 	title: string;
 	type: FetchType;
+	sectionTitle: string | null;
+	sectionAnchor: string | null;
 }
 
 export interface ParsedCrawlPage {
@@ -20,6 +27,7 @@ export interface ParsedCrawlPage {
 	base: string;
 	title: string;
 	content: string;
+	sections: ExtractedSection[];
 	links: ExtractedLink[];
 }
 
@@ -75,13 +83,69 @@ function listingName(title: string | null): string | null {
 	return last === undefined ? null : (decodeSegment(last) ?? last);
 }
 
-/** Extracts title, main HTML content, and deduplicated outgoing links (a, img, video, source, video iframes). */
+const SKIP_WALK_TAGS = new Set(["script", "style", "nav", "noscript", "template", "svg"]);
+const SUB_HEADING_TAGS = new Set(["h2", "h3", "h4", "h5", "h6"]);
+
+function normalizeText(raw: string): string {
+	return raw.replace(/\s+/g, " ").trim();
+}
+
+function makeSectionAnchor(title: string, taken: Set<string>): string {
+	const ascii = title
+		.normalize("NFKD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 48);
+	const base = `sec-${ascii || "section"}`;
+	if (!taken.has(base)) {
+		taken.add(base);
+		return base;
+	}
+	for (let n = 2; ; n++) {
+		const candidate = `${base}-${n}`;
+		if (!taken.has(candidate)) {
+			taken.add(candidate);
+			return candidate;
+		}
+	}
+}
+
+function isSectionContainer(el: DNode): boolean {
+	if (el.kind !== "element") return false;
+	if (el.name === "section") return true;
+	const cls = classes(el);
+	if (el.name === "li" && cls.includes("section")) return true;
+	if (cls.includes("course-section")) return true;
+	if (attr(el, "data-for") === "section") return true;
+	return false;
+}
+
+function findDirectSectionHeading(container: DNode): DNode | undefined {
+	const search = (node: DNode, depth: number): DNode | undefined => {
+		if (depth > 5) return undefined;
+		for (const child of node.children) {
+			if (child.kind !== "element") continue;
+			if (SKIP_WALK_TAGS.has(child.name) || isSectionContainer(child)) continue;
+			const cls = classes(child);
+			if (cls.includes("sectionname") || cls.includes("section-title")) return child;
+			if (SUB_HEADING_TAGS.has(child.name) || child.name === "h1") return child;
+			const nested = search(child, depth + 1);
+			if (nested !== undefined) return nested;
+		}
+		return undefined;
+	};
+	return search(container, 0);
+}
+
+/** Extracts title, main HTML content, detected page sections, and deduplicated outgoing links with section context. */
 export function extractPageLinks(url: string, base: string, html: string): ParsedCrawlPage {
 	const { doc } = parseDocument(html);
 	const firstText = (css: string): string | null => {
 		const el = selectFirst(doc, css);
 		if (el === undefined) return null;
-		const t = nodeText(el).trim();
+		const t = normalizeText(nodeText(el));
 		return t === "" ? null : t;
 	};
 	const heading = firstText("h1");
@@ -93,7 +157,7 @@ export function extractPageLinks(url: string, base: string, html: string): Parse
 	let contentHeading: string | null = null;
 	if (main !== undefined) {
 		const h = selectFirst(main, "h1, h2");
-		if (h !== undefined && nodeText(h).trim() !== "") contentHeading = nodeText(h).trim();
+		if (h !== undefined && normalizeText(nodeText(h)) !== "") contentHeading = normalizeText(nodeText(h));
 	}
 	const documentTitle = firstText("title");
 	const title = listingName(documentTitle ?? heading) ?? contentHeading ?? documentTitle ?? heading ?? url;
@@ -102,8 +166,25 @@ export function extractPageLinks(url: string, base: string, html: string): Parse
 	const selfKeys = new Set([urlKey(url), urlKey(base)]);
 	const seen = new Set<string>();
 	const links: ExtractedLink[] = [];
+	const sections: ExtractedSection[] = [];
+	const takenAnchors = new Set<string>();
+	const consumedHeadings = new Set<DNode>();
 
-	const add = (rawHref: string | undefined, rawTitle: string, hintedType?: FetchType): void => {
+	const registerSection = (rawTitle: string): ExtractedSection | null => {
+		const cleanTitle = normalizeText(rawTitle);
+		if (cleanTitle === "") return null;
+		const anchor = makeSectionAnchor(cleanTitle, takenAnchors);
+		const sec: ExtractedSection = { title: cleanTitle, anchor };
+		sections.push(sec);
+		return sec;
+	};
+
+	const add = (
+		rawHref: string | undefined,
+		rawTitle: string,
+		section: ExtractedSection | null,
+		hintedType?: FetchType,
+	): void => {
 		if (!rawHref) return;
 		const cleaned = cleanUrl(base, rawHref);
 		if (!cleaned) return;
@@ -115,43 +196,84 @@ export function extractPageLinks(url: string, base: string, html: string): Parse
 		const key = urlKey(href);
 		if (selfKeys.has(key) || seen.has(key)) return;
 		seen.add(key);
-		const label = rawTitle.replace(/\s+/g, " ").trim() || fileNameOfUrl(href) || href;
+		const label = normalizeText(rawTitle) || fileNameOfUrl(href) || href;
 		const type = hintedType ?? classifyUrl(parsed);
-		links.push({ url: href, title: label, type });
+		links.push({
+			url: href,
+			title: label,
+			type,
+			sectionTitle: section?.title ?? null,
+			sectionAnchor: section?.anchor ?? null,
+		});
 	};
 
-	for (const a of select(scope, "a[href]")) {
-		const href = attr(a, "href");
-		const label = nodeText(a) || attr(a, "title") || attr(a, "aria-label") || "";
-		add(href, label);
-	}
-	for (const img of select(scope, "img[src]")) {
-		const src = attr(img, "src");
-		if (!src || src.startsWith("data:")) continue;
-		const label = attr(img, "alt") || attr(img, "title") || "";
-		add(src, label, "img");
-	}
-	for (const video of select(scope, "video[src]")) {
-		add(attr(video, "src"), attr(video, "title") || "Video", "video");
-	}
-	for (const source of select(scope, "video source[src]")) {
-		add(attr(source, "src"), attr(source, "title") || "Video", "video");
-	}
-	for (const iframe of select(scope, "iframe[src]")) {
-		const src = attr(iframe, "src");
-		if (!src) continue;
-		const cleaned = cleanUrl(base, src);
-		const parsed = cleaned ? parseUrl(cleaned) : undefined;
-		if (!parsed) continue;
-		const videoUrl = normalizeIframeVideo(parsed);
-		if (videoUrl) add(videoUrl, attr(iframe, "title") || "Video", "video");
-	}
+	const walk = (node: DNode, inherited: ExtractedSection | null): ExtractedSection | null => {
+		let active = inherited;
+		for (const child of node.children) {
+			if (child.kind !== "element") continue;
+			if (SKIP_WALK_TAGS.has(child.name)) continue;
+
+			if (isSectionContainer(child)) {
+				const headingEl = findDirectSectionHeading(child);
+				let containerSection = active;
+				if (headingEl !== undefined && !consumedHeadings.has(headingEl)) {
+					consumedHeadings.add(headingEl);
+					const registered = registerSection(nodeText(headingEl));
+					if (registered !== null) containerSection = registered;
+				}
+				walk(child, containerSection);
+				continue;
+			}
+
+			if (SUB_HEADING_TAGS.has(child.name) && !consumedHeadings.has(child)) {
+				consumedHeadings.add(child);
+				const registered = registerSection(nodeText(child));
+				if (registered !== null) active = registered;
+				walk(child, active);
+				continue;
+			}
+
+			if (child.name === "a") {
+				const href = attr(child, "href");
+				const label = nodeText(child) || attr(child, "title") || attr(child, "aria-label") || "";
+				add(href, label, active);
+			} else if (child.name === "img") {
+				const src = attr(child, "src");
+				if (src && !src.startsWith("data:")) {
+					const label = attr(child, "alt") || attr(child, "title") || "";
+					add(src, label, active, "img");
+				}
+			} else if (child.name === "video") {
+				add(attr(child, "src"), attr(child, "title") || "Video", active, "video");
+			} else if (child.name === "source" && node.name === "video") {
+				add(attr(child, "src"), attr(child, "title") || "Video", active, "video");
+			} else if (child.name === "iframe") {
+				const src = attr(child, "src");
+				if (src) {
+					const cleaned = cleanUrl(base, src);
+					const parsed = cleaned ? parseUrl(cleaned) : undefined;
+					const videoUrl = parsed ? normalizeIframeVideo(parsed) : null;
+					if (videoUrl) add(videoUrl, attr(child, "title") || "Video", active, "video");
+				}
+			}
+
+			const updated = walk(child, active);
+			// Propagate heading-driven section switches out of plain layout wrappers (div/article/main).
+			if (updated !== active && !isSectionContainer(child) && child.name !== "li") {
+				active = updated;
+			}
+		}
+		return active;
+	};
+
+	walk(scope, null);
 
 	return {
 		url,
 		base,
 		title,
 		content: main === undefined ? "" : innerHtml(main),
+		sections,
 		links,
 	};
 }
@@ -162,12 +284,62 @@ export interface RenderCrawlInput {
 	finalUrl: string;
 	content: string;
 	notePath: string;
+	sections?: readonly ExtractedSection[];
+}
+
+function stripMarkdownHeadingText(raw: string): string {
+	return normalizeText(
+		raw
+			.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+			.replace(/[*_`~]/g, "")
+			.replace(/\\([[\]()*_`~#])/g, "$1"),
+	).toLowerCase();
+}
+
+function injectSectionAnchors(markdown: string, sections: readonly ExtractedSection[] | undefined): string {
+	if (!sections || sections.length === 0) return markdown;
+	const pending = sections.map((sec) => ({
+		anchor: sec.anchor,
+		needle: normalizeText(sec.title).toLowerCase(),
+		placed: false,
+	}));
+	const lines = markdown.split("\n");
+	const out: string[] = [];
+	for (const line of lines) {
+		const headingMatch = /^#{1,6}\s+(.+)$/.exec(line);
+		if (headingMatch?.[1]) {
+			const clean = stripMarkdownHeadingText(headingMatch[1]);
+			const hit = pending.find((entry) => !entry.placed && entry.needle !== "" && (clean === entry.needle || clean.includes(entry.needle)));
+			if (hit) {
+				hit.placed = true;
+				out.push(`<a id="${hit.anchor}"></a>`, "");
+			}
+		}
+		out.push(line);
+	}
+	// Fallback pass: if a section title appeared as bold/plain text rather than `#` heading, anchor its first line.
+	const unplaced = pending.filter((entry) => !entry.placed && entry.needle !== "");
+	if (unplaced.length > 0) {
+		const secondPass: string[] = [];
+		for (const line of out) {
+			const clean = stripMarkdownHeadingText(line);
+			const hit = unplaced.find((entry) => !entry.placed && clean !== "" && (clean === entry.needle || clean.startsWith(entry.needle)));
+			if (hit) {
+				hit.placed = true;
+				secondPass.push(`<a id="${hit.anchor}"></a>`, "");
+			}
+			secondPass.push(line);
+		}
+		return secondPass.join("\n");
+	}
+	return out.join("\n");
 }
 
 export function renderCrawlMarkdown(page: RenderCrawlInput, links: LinkMap): Buffer {
 	const title = page.title.replaceAll("[", "\\[").replaceAll("]", "\\]");
-	const body = fragment(page.content, page.finalUrl, page.notePath, links);
-	return Buffer.from(`# [${title}](${page.url})\n\n${trim(body)}\n`, "utf8");
+	const rawBody = fragment(page.content, page.finalUrl, page.notePath, links);
+	const body = injectSectionAnchors(trim(rawBody), page.sections);
+	return Buffer.from(`# [${title}](${page.url})\n\n${body}\n`, "utf8");
 }
 
 export function renderCrawlPair(

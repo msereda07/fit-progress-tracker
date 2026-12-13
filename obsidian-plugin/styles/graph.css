@@ -24,96 +24,58 @@
 	color: var(--fit-graph-ink);
 }
 
-/* Header: title + subject on the left, "All work" filter on the right. */
+/* Compact single-row header: subject/folder on the left, Subject + filter dropdowns on the right. */
 .fit-graph-header {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--size-4-4);
+	gap: var(--size-4-3);
 	flex-wrap: wrap;
-	padding: var(--size-4-6) var(--size-4-8) var(--size-4-5);
+	padding: var(--size-4-2) var(--size-4-4);
 }
 
 .fit-graph-selectors {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: var(--size-4-3);
+	gap: var(--size-4-2);
 	max-width: 100%;
 }
 
 .fit-graph-subject {
 	display: flex;
 	align-items: center;
-	gap: var(--size-4-2);
-	font-size: var(--font-ui-small);
-	color: var(--fit-graph-muted);
 	min-width: 0;
 }
 
 .fit-graph-subject .dropdown {
-	max-width: 100%;
+	max-width: 240px;
 	min-width: 0;
+	font-size: var(--font-ui-small);
 }
 
 .fit-graph-heading {
 	display: flex;
-	flex-direction: column;
-	gap: var(--size-4-1);
+	align-items: center;
 	min-width: 0;
-}
-
-.fit-graph-title {
-	margin: 0;
-	font-size: var(--h1-size);
-	font-weight: var(--font-semibold);
-	line-height: var(--line-height-tight);
+	flex: 1 1 160px;
 }
 
 .fit-graph-subtitle {
-	font-size: var(--font-ui-small);
-	color: var(--fit-graph-muted);
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+	color: var(--fit-graph-ink);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .fit-graph-filter .dropdown {
-	min-width: 100px;
+	min-width: 96px;
 	font-size: var(--font-ui-small);
 	border: 1px solid var(--fit-graph-line);
 	border-radius: var(--radius-s);
 	background: var(--fit-graph-surface);
-	color: var(--fit-graph-primary);
-}
-
-/* Encoding chips + attachments switch. */
-.fit-graph-controls {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--size-4-4);
-	padding: 0 var(--size-4-8);
-	min-height: 44px;
-	font-size: var(--font-ui-smaller);
-}
-
-.fit-graph-chips,
-.fit-graph-attachments {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-4);
-}
-
-.fit-graph-attachments {
-	gap: var(--size-4-2);
-}
-
-.fit-graph-chip {
-	color: var(--fit-graph-muted);
-}
-
-.fit-graph-chip.is-active {
 	color: var(--fit-graph-primary);
 }
 
@@ -224,6 +186,11 @@
 	transition: opacity 120ms ease;
 }
 
+.fit-graph-edge.is-preview {
+	stroke-dasharray: 4 3;
+	opacity: 0.7;
+}
+
 .fit-graph-arrow {
 	fill: var(--fit-graph-edge);
 }
@@ -248,7 +215,36 @@
 	transition: opacity 120ms ease;
 }
 
-.fit-graph-node.is-item {
+.fit-graph-node-inner {
+	transform-origin: 0px 0px;
+}
+
+.fit-graph-node.is-spawning .fit-graph-node-inner {
+	animation: fit-graph-grow 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fit-graph-grow {
+	from {
+		transform: scale(0.15);
+		opacity: 0;
+	}
+	to {
+		transform: scale(1);
+		opacity: 1;
+	}
+}
+
+@keyframes fit-graph-pulse {
+	0%, 100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.45;
+	}
+}
+
+.fit-graph-node.is-item,
+.fit-graph-node.is-section {
 	cursor: pointer;
 }
 
@@ -307,7 +303,7 @@
 	stroke: var(--fit-graph-line-strong);
 }
 
-/* Out-of-range / unfetched / deleted link nodes: gray, dashed; click to select, click again to import. */
+/* Out-of-range / unfetched / deleted link nodes: gray, dashed; click to scan depth-1, click again to import. */
 .fit-graph-node.is-external,
 .fit-graph-node.is-gray {
 	cursor: pointer;
@@ -324,9 +320,35 @@
 	fill: var(--fit-graph-muted);
 }
 
+.fit-graph-node.is-importing,
+.fit-graph-node.is-scanning {
+	cursor: progress;
+}
+
 .fit-graph-node.is-importing {
 	opacity: 0.55;
-	cursor: progress;
+}
+
+.fit-graph-node.is-scanning .fit-graph-node-inner {
+	animation: fit-graph-pulse 900ms ease-in-out infinite;
+}
+
+/* Newly discovered / newly imported file marker */
+.fit-graph-new-dot {
+	fill: var(--color-cyan, var(--fit-graph-done));
+	stroke: var(--fit-graph-surface);
+	stroke-width: 1.5px;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+	opacity: 0;
+}
+
+.fit-graph-node.is-new .fit-graph-new-dot {
+	opacity: 1;
+}
+
+.fit-graph-node.is-new.is-gray .fit-graph-body {
+	stroke: var(--color-cyan, var(--fit-graph-done));
 }
 
 /* Inline Obsidian-style (Lucide) icons inside nodes */
@@ -405,11 +427,13 @@
 
 .fit-graph-node.is-selected .fit-graph-ring,
 .fit-graph-node.is-item:focus-visible .fit-graph-ring,
+.fit-graph-node.is-section:focus-visible .fit-graph-ring,
 .fit-graph-node.is-external:focus-visible .fit-graph-ring {
 	opacity: 1;
 }
 
 .fit-graph-node.is-item:hover .fit-graph-ring,
+.fit-graph-node.is-section:hover .fit-graph-ring,
 .fit-graph-node.is-external:hover .fit-graph-ring {
 	opacity: 0.6;
 }
@@ -465,26 +489,58 @@
 	dominant-baseline: central;
 }
 
-/* Legend + hint + zoom */
-.fit-graph-legend {
+/* Compact single-row footer: type filters + live status on left, zoom on right */
+.fit-graph-footer {
 	display: flex;
-	flex-direction: column;
-	gap: var(--size-4-4);
-	padding: var(--size-4-4) var(--size-4-8);
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-3);
+	flex-wrap: wrap;
+	padding: var(--size-4-2) var(--size-4-4);
 	font-size: var(--font-ui-smaller);
 	color: var(--fit-graph-muted);
 }
 
-.fit-graph-legend-row {
+.fit-graph-footer-left {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--size-4-5);
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+	min-width: 0;
 }
 
-.fit-graph-legend-row.is-footer {
-	justify-content: space-between;
-	gap: var(--size-4-4);
+.fit-graph-types {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--size-4-1);
+}
+
+.fit-graph-status {
+	display: flex;
+	align-items: center;
+}
+
+.fit-graph-status-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	padding: 2px var(--size-4-2);
+	border-radius: var(--radius-s);
+	font-size: var(--font-ui-smaller);
+	border: 1px solid var(--fit-graph-line);
+	background: var(--fit-graph-chrome);
+	color: var(--fit-graph-ink);
+}
+
+.fit-graph-status-pill.is-new {
+	border-color: var(--color-cyan, var(--fit-graph-done));
+	color: var(--color-cyan, var(--fit-graph-done));
+	cursor: pointer;
+}
+
+.fit-graph-status-clear {
+	opacity: 0.7;
 }
 
 .fit-graph-key {
@@ -522,6 +578,10 @@
 	border: 1.5px dashed var(--fit-graph-muted);
 }
 
+.fit-graph-swatch.is-new {
+	background: var(--color-cyan, var(--fit-graph-done));
+}
+
 .fit-graph-swatch.is-section {
 	border: 1px solid var(--fit-graph-line-strong);
 	border-radius: 2px;
@@ -549,21 +609,24 @@
 	background: var(--fit-graph-selected);
 }
 
-/* Graph settings: floating panel like Obsidian's graph controls. */
-.fit-graph-settings-button {
+/* Floating canvas toolbar & popovers (settings + collapsible legend/help) */
+.fit-graph-toolbar {
 	position: absolute;
 	top: var(--size-4-3);
 	right: var(--size-4-3);
 	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
 }
 
-.fit-graph-settings {
+.fit-graph-popover {
 	position: absolute;
-	top: calc(var(--size-4-3) + 36px);
+	top: calc(var(--size-4-3) + 34px);
 	right: var(--size-4-3);
 	z-index: 2;
-	width: 260px;
-	max-height: calc(100% - 60px);
+	width: 264px;
+	max-height: calc(100% - 56px);
 	overflow-y: auto;
 	padding: var(--size-4-2) var(--size-4-3);
 	background: var(--fit-graph-surface);
@@ -571,6 +634,25 @@
 	border-radius: var(--radius-m);
 	box-shadow: var(--shadow-s);
 	font-size: var(--font-ui-small);
+}
+
+.fit-graph-help-legend {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--size-4-2);
+	padding: var(--size-4-2) 0;
+	font-size: var(--font-ui-smaller);
+	color: var(--fit-graph-muted);
+}
+
+.fit-graph-help-tips {
+	margin: var(--size-4-1) 0 var(--size-4-2);
+	padding-left: var(--size-4-4);
+	font-size: var(--font-ui-smaller);
+	color: var(--fit-graph-muted);
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
 }
 
 .fit-graph-settings-heading {
@@ -600,5 +682,9 @@
 	.fit-graph-edge,
 	.fit-graph-label {
 		transition: none;
+	}
+	.fit-graph-node.is-spawning .fit-graph-node-inner,
+	.fit-graph-node.is-scanning .fit-graph-node-inner {
+		animation: none;
 	}
 }

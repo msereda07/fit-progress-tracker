@@ -101,6 +101,15 @@ export default class FitTrackerPlugin extends Plugin {
 			await this.refreshViews();
 		};
 
+		const scanNode = async (
+			{ semester, subject }: { semester: string; subject: string },
+			url: string,
+		) => {
+			const moodlePayload = moodle.state === "connected" ? await moodle.payload().catch(() => null) : null;
+			const session = withSiteCookies(moodlePayload, await sites.cookies());
+			return this.backend().scanNode(session, semester, subject, url);
+		};
+
 		const inspector = registerInspector(this, {
 			backend: () => this.backend(),
 			openGraph: (semester, subject) => openGraph(this, { semester, subject }),
@@ -110,6 +119,7 @@ export default class FitTrackerPlugin extends Plugin {
 
 		registerGraph(this, {
 			backend: () => this.backend(),
+			scanNode,
 			importNode,
 			deleteNode: async ({ semester, subject }, itemId) => {
 				await this.backend().deleteNode(semester, subject, itemId);

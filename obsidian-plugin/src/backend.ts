@@ -34,6 +34,7 @@ import type {
 	RateResult,
 	RegisterResult,
 	RemoveItemResult,
+	ScanNodeResult,
 	Warning,
 } from "./contract";
 import { CONTRACT_VERSION } from "./contract";
@@ -533,6 +534,17 @@ export class Backend {
 		if (parentId !== null && parentId.trim() !== "") args.push("--parent", parentId.trim());
 		return this.lockedEvents(this.subjectKey(semester, code), "import-node", () =>
 			this.runEvents<ImportResult>("import-node", args, onEvent, session ? { session } : {}));
+	}
+
+	/** Read-only depth-1 preview scan of a clicked node URL (marks newly discovered children). */
+	async scanNode(
+		session: SessionPayload | null,
+		semester: string,
+		code: string,
+		url: string,
+	): Promise<ScanNodeResult> {
+		const args = ["--semester", semester, "--subject", code, "--url", url, ...this.crawlLimitArgs(false)];
+		return (await this.runEvents<ScanNodeResult>("scan-node", args, () => {}, session ? { session } : {}).done).result;
 	}
 
 	private limitArgs(): string[] {

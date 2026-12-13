@@ -128,6 +128,10 @@ export interface GraphNode {
 	url?: string;
 	/** Why a gray link node was not imported ("depth", "url_whitelist", "type_whitelist", "deleted", "removed", "external"). */
 	reason?: string;
+	/** True when newly discovered by a depth-1 preview scan or freshly imported in this session. */
+	isNew?: boolean;
+	/** True for transient preview nodes added by a first-click depth-1 scan before import. */
+	preview?: boolean;
 }
 
 export interface SectionLinks {
@@ -150,13 +154,14 @@ export interface NoteTarget {
 
 /**
  * What a section node opens. Click: a Moodle section its hub; a resolved page's section the note where the page was
- * found (at its link), else its parent section's hub, else the page. Double click: the page, or the hub.
+ * found (at its link), else its parent section's hub, else the page. A crawled HTML page-section (`hub === null`,
+ * `page === null`, `foundIn !== null`) points directly to its `<a id="sec-..."></a>` anchor in the original page note.
  */
 export function sectionTarget(node: GraphNode, nodes: ReadonlyMap<string, GraphNode>, double: boolean): NoteTarget | null {
 	const links = node.links;
 	if (node.kind !== "section" || links === undefined) return null;
 	const at = (path: string | null, anchor: string | null = null): NoteTarget | null => (path === null ? null : { path, anchor, url: links.url });
-	if (links.page === null) return at(links.hub);
+	if (links.page === null) return at(links.hub) ?? at(links.foundIn, links.foundAnchor);
 	if (double) return at(links.page);
 	const parentHub = node.parent === null ? null : (nodes.get(node.parent)?.links?.hub ?? null);
 	return at(links.foundIn, links.foundAnchor) ?? at(parentHub) ?? at(links.page);
@@ -271,9 +276,18 @@ function itemSpacing(item: Item): number {
 	return Math.max(ITEM_SPACING_MIN, 2 * nodeRadius(effectiveRating(item)) + ITEM_SPACING_PAD);
 }
 
-/** True when this subject uses a generic crawl hierarchy rather than multi-section buckets. */
+function isPageSection(section: Section): boolean {
+	return section.id.startsWith("page-section-") || section.parent_item != null;
+}
+
+/** True when this subject uses a generic crawl hierarchy (with optional page-section hubs) rather than multi-section buckets. */
 function isCrawlHierarchy(data: ListItemsResult): boolean {
-	if (data.sections.length === 1 && data.sections[0].id.startsWith("crawl-")) return true;
+	if (
+		data.sections.some((s) => s.id.startsWith("crawl-")) &&
+		data.sections.every((s) => s.id.startsWith("crawl-") || isPageSection(s))
+	) {
+		return true;
+	}
 	if (data.sections.length <= 1 && data.items.some((item) => item.parent != null)) return true;
 	if (data.sections.length === 1 && data.items.length === 0 && (data.links?.length ?? 0) > 0) return true;
 	return false;
@@ -312,111 +326,178 @@ function itemKey(item: Item): string {
 	return item.id ?? `${item.section}:${item.number}`;
 }
 
+type CrawlTreeEntry =
+	| { kind: "item"; key: string; nodeId: string; item: Item }
+	| { kind: "section"; key: string; nodeId: string; section: Section };
+
+function entrySpacing(entry: CrawlTreeEntry): number {
+	return entry.kind === "item"
+		? itemSpacing(entry.item)
+		: Math.max(ITEM_SPACING_MIN, 2 * SECTION_RADIUS + ITEM_SPACING_PAD);
+}
+
 function buildCrawlItemTree(nodes: GraphNode[], edges: GraphEdge[], data: ListItemsResult, courseId: string): Map<string, string> {
 	const manifestIdToNodeId = new Map<string, string>();
-	const itemByManifestId = new Map<string, Item>();
+	const itemKeyToEntry = new Map<string, CrawlTreeEntry>();
+	const pageSectionById = new Map<string, Section>();
+	const entryByKey = new Map<string, CrawlTreeEntry>();
+	const allEntries: CrawlTreeEntry[] = [];
+
 	for (const item of data.items) {
-		const key = itemKey(item);
+		const idKey = itemKey(item);
 		const nodeId = `item:${item.section}:${item.number}`;
-		manifestIdToNodeId.set(key, nodeId);
-		itemByManifestId.set(key, item);
+		manifestIdToNodeId.set(idKey, nodeId);
+		const entry: CrawlTreeEntry = { kind: "item", key: `i:${idKey}`, nodeId, item };
+		itemKeyToEntry.set(idKey, entry);
+		entryByKey.set(entry.key, entry);
+		allEntries.push(entry);
+	}
+	for (const section of data.sections) {
+		if (!isPageSection(section)) continue;
+		pageSectionById.set(section.id, section);
+		const entry: CrawlTreeEntry = { kind: "section", key: `s:${section.id}`, nodeId: `section:${section.id}`, section };
+		entryByKey.set(entry.key, entry);
+		allEntries.push(entry);
 	}
 
-	const childrenOf = new Map<string, Item[]>();
-	const roots: Item[] = [];
-	const hasAncestor = (start: string, target: string): boolean => {
-		let cursor: string | null | undefined = start;
+	const rawParentKey = (entry: CrawlTreeEntry): string | null => {
+		if (entry.kind === "section") {
+			const pItem = entry.section.parent_item ?? null;
+			if (pItem && itemKeyToEntry.has(pItem)) return `i:${pItem}`;
+			const pSec = entry.section.parent ?? null;
+			if (pSec && pageSectionById.has(pSec)) return `s:${pSec}`;
+			return null;
+		}
+		const pItem = entry.item.parent ?? null;
+		if (pItem && itemKeyToEntry.has(pItem)) return `i:${pItem}`;
+		if (pageSectionById.has(entry.item.section)) return `s:${entry.item.section}`;
+		return null;
+	};
+
+	const hasAncestor = (startKey: string, targetKey: string): boolean => {
+		let cursor: string | null = startKey;
 		const seen = new Set<string>();
 		while (cursor && !seen.has(cursor)) {
-			if (cursor === target) return true;
+			if (cursor === targetKey) return true;
 			seen.add(cursor);
-			cursor = itemByManifestId.get(cursor)?.parent ?? null;
+			const e = entryByKey.get(cursor);
+			cursor = e ? rawParentKey(e) : null;
 		}
 		return false;
 	};
 
-	for (const item of data.items) {
-		const key = itemKey(item);
-		const parentKey = item.parent ?? null;
-		if (parentKey && itemByManifestId.has(parentKey) && parentKey !== key && !hasAncestor(parentKey, key)) {
+	const childrenOf = new Map<string, CrawlTreeEntry[]>();
+	const roots: CrawlTreeEntry[] = [];
+	for (const entry of allEntries) {
+		const parentKey = rawParentKey(entry);
+		if (parentKey && entryByKey.has(parentKey) && parentKey !== entry.key && !hasAncestor(parentKey, entry.key)) {
 			const list = childrenOf.get(parentKey) ?? [];
-			list.push(item);
+			list.push(entry);
 			childrenOf.set(parentKey, list);
 		} else {
-			roots.push(item);
+			roots.push(entry);
 		}
 	}
 
 	const leafWeight = new Map<string, number>();
-	const computeWeight = (item: Item): number => {
-		const key = itemKey(item);
-		const children = childrenOf.get(key) ?? [];
+	const computeWeight = (entry: CrawlTreeEntry): number => {
+		const children = childrenOf.get(entry.key) ?? [];
 		const w = children.length === 0 ? 1 : children.reduce((sum, c) => sum + computeWeight(c), 0);
-		leafWeight.set(key, w);
+		leafWeight.set(entry.key, w);
 		return w;
 	};
 	for (const root of roots) computeWeight(root);
 
-	const depthItems = new Map<number, Item[]>();
-	const collectDepth = (item: Item, depth: number): void => {
-		const list = depthItems.get(depth) ?? [];
-		list.push(item);
-		depthItems.set(depth, list);
-		for (const child of childrenOf.get(itemKey(item)) ?? []) collectDepth(child, depth + 1);
+	const depthEntries = new Map<number, CrawlTreeEntry[]>();
+	const collectDepth = (entry: CrawlTreeEntry, depth: number): void => {
+		const list = depthEntries.get(depth) ?? [];
+		list.push(entry);
+		depthEntries.set(depth, list);
+		for (const child of childrenOf.get(entry.key) ?? []) collectDepth(child, depth + 1);
 	};
 	for (const root of roots) collectDepth(root, 1);
 
 	const ringRadius = new Map<number, number>();
 	let prevRing = 0;
-	const maxDepth = Math.max(0, ...depthItems.keys());
+	const maxDepth = Math.max(0, ...depthEntries.keys());
 	for (let d = 1; d <= maxDepth; d++) {
-		const list = depthItems.get(d) ?? [];
-		const spacing = list.length > 0 ? Math.max(...list.map(itemSpacing)) : ITEM_SPACING_MIN;
+		const list = depthEntries.get(d) ?? [];
+		const spacing = list.length > 0 ? Math.max(...list.map(entrySpacing)) : ITEM_SPACING_MIN;
 		const minRing = Math.max(prevRing + ITEM_RING_GAP, (list.length * spacing) / (2 * Math.PI));
 		ringRadius.set(d, minRing);
 		prevRing = minRing;
 	}
 
-	const place = (list: Item[], parentNodeId: string, depth: number, startAngle: number, wedge: number): void => {
+	const place = (list: CrawlTreeEntry[], parentNodeId: string, depth: number, startAngle: number, wedge: number): void => {
 		if (list.length === 0) return;
-		const total = list.reduce((sum, item) => sum + (leafWeight.get(itemKey(item)) ?? 1), 0);
+		const total = list.reduce((sum, entry) => sum + (leafWeight.get(entry.key) ?? 1), 0);
 		const ring = ringRadius.get(depth) ?? depth * ITEM_RING_GAP;
 		let cursor = startAngle;
-		for (const item of list) {
-			const key = itemKey(item);
-			const w = leafWeight.get(key) ?? 1;
+		for (const entry of list) {
+			const w = leafWeight.get(entry.key) ?? 1;
 			const slice = (wedge * w) / total;
 			const angle = cursor + slice / 2;
-			const rating = effectiveRating(item);
-			const r = nodeRadius(rating);
-			const nodeId = manifestIdToNodeId.get(key) as string;
 			const x = ring * Math.cos(angle);
 			const y = ring * Math.sin(angle);
-			nodes.push({
-				id: nodeId,
-				kind: "item",
-				label: truncateLabel(item.title),
-				title: item.title,
-				x: round(x),
-				y: round(y),
-				r,
-				tone: itemTone(item.state, rating !== null),
-				dashed: rating === null,
-				rating,
-				state: item.state,
-				section: item.section,
-				address: item.address ?? item.id,
-				itemId: item.id,
-				parentItemId: item.parent ?? null,
-				number: item.number,
-				path: item.path,
-				parent: parentNodeId,
-				type: nodeType(item.path, item.source_url, item.node_type),
-				url: item.source_url ?? undefined,
-			});
-			edges.push({ id: `${parentNodeId}>${nodeId}`, from: parentNodeId, to: nodeId });
-			addAttachments(nodes, edges, item, nodeId, x, y, r, angle);
-			place(childrenOf.get(key) ?? [], nodeId, depth + 1, cursor, slice);
+			if (entry.kind === "section") {
+				const section = entry.section;
+				nodes.push({
+					id: entry.nodeId,
+					kind: "section",
+					label: truncateLabel(section.title),
+					title: section.title,
+					x: round(x),
+					y: round(y),
+					r: SECTION_RADIUS,
+					tone: "section",
+					dashed: false,
+					rating: null,
+					state: null,
+					section: section.id,
+					address: null,
+					number: null,
+					path: section.path ?? null,
+					parent: parentNodeId,
+					links: {
+						hub: section.hub_path ?? null,
+						foundIn: section.found_in ?? null,
+						foundAnchor: section.found_anchor ?? null,
+						page: null,
+						url: section.source_url ?? null,
+					},
+				});
+				edges.push({ id: `${parentNodeId}>${entry.nodeId}`, from: parentNodeId, to: entry.nodeId });
+				place(childrenOf.get(entry.key) ?? [], entry.nodeId, depth + 1, cursor, slice);
+			} else {
+				const item = entry.item;
+				const rating = effectiveRating(item);
+				const r = nodeRadius(rating);
+				nodes.push({
+					id: entry.nodeId,
+					kind: "item",
+					label: truncateLabel(item.title),
+					title: item.title,
+					x: round(x),
+					y: round(y),
+					r,
+					tone: itemTone(item.state, rating !== null),
+					dashed: rating === null,
+					rating,
+					state: item.state,
+					section: item.section,
+					address: item.address ?? item.id,
+					itemId: item.id,
+					parentItemId: item.parent ?? null,
+					number: item.number,
+					path: item.path,
+					parent: parentNodeId,
+					type: nodeType(item.path, item.source_url, item.node_type),
+					url: item.source_url ?? undefined,
+				});
+				edges.push({ id: `${parentNodeId}>${entry.nodeId}`, from: parentNodeId, to: entry.nodeId });
+				addAttachments(nodes, edges, item, entry.nodeId, x, y, r, angle);
+				place(childrenOf.get(entry.key) ?? [], entry.nodeId, depth + 1, cursor, slice);
+			}
 			cursor += slice;
 		}
 	};
@@ -561,10 +642,10 @@ export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLink
 function linkTooltip(link: GraphLink): string {
 	const status =
 		link.reason === "deleted"
-			? "deleted link (click again to import)"
+			? "deleted link (click to scan, click again to import)"
 			: link.reason === "removed"
-				? "removed link (click again to import)"
-				: "out of crawl range (click again to import)";
+				? "removed link (click to scan, click again to import)"
+				: "out of crawl range (click to scan, click again to import)";
 	return `${link.title} - ${status}: ${link.url}`;
 }
 
@@ -777,8 +858,8 @@ export interface Viewport {
 	ty: number;
 }
 
-export const MIN_SCALE = 0.1;
-export const MAX_SCALE = 3;
+export const MIN_SCALE = 0.08;
+export const MAX_SCALE = 4;
 export const ZOOM_STEP = 1.25;
 const FIT_PADDING = 32;
 

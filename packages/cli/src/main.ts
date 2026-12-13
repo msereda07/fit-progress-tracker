@@ -5,7 +5,7 @@
 import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import { errorCode } from "@fpt/core/src/errors";
-import { runCrawl, runImportNode, sessionFromPayload } from "@fpt/core/src/import/crawl";
+import { runCrawl, runImportNode, runScanNode, sessionFromPayload } from "@fpt/core/src/import/crawl";
 import { runExplicit, runSelection } from "@fpt/core/src/import/live";
 import { endpointId } from "@fpt/core/src/import/moodle";
 import { countEvent, type ImportReport, type ImportSink, importSaved } from "@fpt/core/src/import/saved";
@@ -235,6 +235,17 @@ export async function execute(root: string, command: string, options: Options, o
 			const session = out.sessionStdin ? sessionFromPayload(await out.sessionPayload(command), url) : null;
 			const report = await runImportNode(session, url, parentId, nodePath.dirname(path), limits, out);
 			return reportImport(out, report, "crawl");
+		}
+		case "scan-node": {
+			allowed(options, ["--semester", "--subject", "--url", "--max-file-mib", "--allow-urls", "--allow-types"]);
+			const path = selected(root, options);
+			const url = need(options, "--url");
+			const limits = liveLimits(options);
+			const session = out.sessionStdin ? sessionFromPayload(await out.sessionPayload(command), url) : null;
+			const result = await runScanNode(session, url, nodePath.dirname(path), limits, out);
+			out.line(`Scanned ${result.title} (${result.children.length} links, ${result.children.filter((c) => c.is_new).length} new)`);
+			out.result = result;
+			return;
 		}
 		case "links": {
 			allowed(options, ["--semester", "--subject"]);

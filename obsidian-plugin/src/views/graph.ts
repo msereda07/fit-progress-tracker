@@ -7,14 +7,13 @@ import {
 	Plugin,
 	Setting,
 	TFile,
-	ToggleComponent,
 	ViewStateResult,
 	WorkspaceLeaf,
 	setIcon,
 } from "obsidian";
 import type { App } from "obsidian";
 import { Backend, BackendError } from "../backend";
-import type { ListItemsResult, NoteLinks } from "../contract";
+import type { ListItemsResult, NoteLinks, ScanNodeResult } from "../contract";
 import {
 	DISPLAY_SLIDERS,
 	FORCE_SLIDERS,
@@ -34,6 +33,7 @@ import {
 import type { GraphConfig, GraphSimulation, GraphSliderKey, Point, SimLink, SimNode } from "./graph-forces";
 import { type FolderTarget, nodesForFolder } from "./graph-folder";
 import {
+	EXTERNAL_RADIUS,
 	GraphEdge,
 	GraphFilter,
 	GraphLayout,
@@ -41,10 +41,13 @@ import {
 	NODE_TYPE_INFO,
 	NODE_TYPE_SVG,
 	type NodeType,
+	SECTION_RADIUS,
 	nodeShape,
+	nodeType,
 	type NoteTarget,
 	sectionTarget,
 	targetLine,
+	truncateLabel,
 	Viewport,
 	ZOOM_STEP,
 	actualSizeViewport,
@@ -73,14 +76,19 @@ const DRAG_THRESHOLD = 4;
 const DRAG_ALPHA_TARGET = 0.3;
 const REHEAT_ALPHA = 0.3;
 const SETTLE_ALPHA = 0.1;
-const PAN_SETTLE_ALPHA = 0.06;
-const WHEEL_ZOOM_SPEED = 0.0015;
+const GROWTH_ALPHA = 0.28;
+const WHEEL_ZOOM_SPEED = 0.0014;
+const WHEEL_DELTA_CLAMP = 120;
 const SAVE_DELAY_MS = 400;
 const VIEWPORT_DOM_MARGIN_PX = 80;
 const VIEWPORT_SIM_MARGIN_PX = 120;
 const SIM_REBIND_DELAY_MS = 120;
 const ZOOM_ANIM_MS = 220;
+const SPAWN_ANIM_MS = 420;
 const SECTION_ZOOM_PADDING = 48;
+const PREVIEW_SECTION_MIN_LINKS = 2;
+const PREVIEW_DISTANCE = 68;
+const PREVIEW_FAN = 0.44;
 const LARGE_GRAPH_WARMUP_THRESHOLD = 180;
 const LARGE_GRAPH_WARMUP_TICKS = 30;
 
@@ -116,6 +124,8 @@ export interface GraphDeps {
 	graphConfig?: GraphConfigStore;
 	/** Legacy fallback: imports unfetched links of the subject. */
 	importLinks?(context: GraphContext, urls: string[]): Promise<void>;
+	/** Read-only depth-1 preview scan of a clicked node URL, returning discovered sections/children with `is_new` flags. */
+	scanNode?(context: GraphContext, url: string): Promise<ScanNodeResult>;
 	/** Imports a gray/out-of-range node on second click (or context menu) and updates its children. */
 	importNode?(context: GraphContext, target: { url: string; parentId: string | null; linkId: string | null }): Promise<void>;
 	/** Deletes an imported node in the graph, leaving a gray `link` node and removing its children. */
@@ -137,8 +147,9 @@ const LEGEND: ReadonlyArray<{ cls: string; text: string }> = [
 	{ cls: "is-working", text: "Working" },
 	{ cls: "is-done", text: "Done" },
 	{ cls: "is-unrated", text: "Unrated" },
-	{ cls: "is-gray", text: "Out of range / Link" },
-	{ cls: "is-section", text: "Section hub" },
+	{ cls: "is-gray", text: "Unfetched / Link" },
+	{ cls: "is-new", text: "New file" },
+	{ cls: "is-section", text: "Section" },
 ];
 
 function svgEl<K extends keyof SVGElementTagNameMap>(
@@ -163,12 +174,19 @@ export class GraphView extends ItemView {
 	private data: ListItemsResult | null = null;
 	/** Unfetched links of the subject's notes, drawn as fallback gray nodes. */
 	private noteLinks: NoteLinks[] = [];
+	private baseLayout: GraphLayout | null = null;
 	private layout: GraphLayout | null = null;
 	private active: GraphContext | null = null;
 	private filter: GraphFilter = "all";
 	private config: GraphConfig = { ...OBSIDIAN_GRAPH_DEFAULTS };
 	private selectedId: string | null = null;
 	private importingIds = new Set<string>();
+	private scanningIds = new Set<string>();
+	private scannedUrls = new Map<string, { anchorNodeId: string; result: ScanNodeResult }>();
+	private newNodeIds = new Set<string>();
+	private spawningIds = new Set<string>();
+	private knownManifestNodeIds = new Set<string>();
+	private spawnClearTimer: number | null = null;
 	private viewport: Viewport = { scale: 1, tx: 0, ty: 0 };
 	private fitPending = true;
 	private focusedFolder: string | null = null;
@@ -205,10 +223,11 @@ export class GraphView extends ItemView {
 
 	private subtitleEl!: HTMLElement;
 	private typesEl!: HTMLElement;
+	private statusEl!: HTMLElement;
 	private subjectDropdown!: DropdownComponent;
-	private attachmentsToggle!: ToggleComponent;
 	private canvasEl!: HTMLElement;
 	private settingsEl: HTMLElement | null = null;
+	private helpEl: HTMLElement | null = null;
 	private svgEl: SVGSVGElement | null = null;
 	private worldEl: SVGGElement | null = null;
 	private edgesLayerEl: SVGGElement | null = null;
@@ -259,6 +278,7 @@ export class GraphView extends ItemView {
 	async onClose(): Promise<void> {
 		this.cancelZoomAnimation();
 		this.cancelSimRebind();
+		this.clearSpawnTimer();
 		this.stopSimulation();
 		if (this.saveTimer !== null) {
 			window.clearTimeout(this.saveTimer);
@@ -270,6 +290,37 @@ export class GraphView extends ItemView {
 		this.contentEl.empty();
 	}
 
+	private clearScanState(): void {
+		this.scannedUrls.clear();
+		this.scanningIds.clear();
+		this.newNodeIds.clear();
+		this.spawningIds.clear();
+		this.knownManifestNodeIds.clear();
+		this.clearSpawnTimer();
+	}
+
+	private clearSpawnTimer(): void {
+		if (this.spawnClearTimer !== null) {
+			window.clearTimeout(this.spawnClearTimer);
+			this.spawnClearTimer = null;
+		}
+	}
+
+	private markSpawning(ids: Iterable<string>): void {
+		let added = false;
+		for (const id of ids) {
+			this.spawningIds.add(id);
+			added = true;
+		}
+		if (!added) return;
+		this.clearSpawnTimer();
+		this.spawnClearTimer = window.setTimeout(() => {
+			this.spawnClearTimer = null;
+			this.spawningIds.clear();
+			for (const el of this.nodeEls.values()) el.removeClass("is-spawning");
+		}, SPAWN_ANIM_MS);
+	}
+
 	/** Show a specific subject; the next load fits the graph (or zooms to `context.folder`) into the canvas. */
 	async setSubject(context: GraphContext): Promise<void> {
 		this.cancelZoomAnimation();
@@ -279,6 +330,7 @@ export class GraphView extends ItemView {
 		this.fitPending = !context.folder;
 		this.selectedId = null;
 		this.positions.clear();
+		this.clearScanState();
 		await this.refresh();
 		this.app.workspace.requestSaveLayout();
 	}
@@ -299,11 +351,14 @@ export class GraphView extends ItemView {
 			this.subjectRef = null;
 			this.active = null;
 			this.data = null;
+			this.baseLayout = null;
 			this.layout = null;
 			this.focusedFolder = null;
 			this.pendingZoomFolder = null;
+			this.clearScanState();
 			this.subtitleEl.setText(target.folderPath || "Vault");
 			this.typesEl.empty();
+			this.renderStatus();
 			const label = target.folderPath ? `"${target.folderPath}"` : "the vault root";
 			this.showMessage(`No tracked subject in ${label}. Select a subject folder in the left menu.`);
 			return;
@@ -314,11 +369,14 @@ export class GraphView extends ItemView {
 			this.subjectRef = null;
 			this.active = null;
 			this.data = null;
+			this.baseLayout = null;
 			this.layout = null;
 			this.focusedFolder = null;
 			this.pendingZoomFolder = null;
+			this.clearScanState();
 			this.subtitleEl.setText(target.folderPath || "Vault");
 			this.typesEl.empty();
+			this.renderStatus();
 			this.clearCanvas();
 			const picker = this.overlayEl.createDiv({ cls: "fit-graph-folder-picker" });
 			const label = target.folderPath ? `"${target.folderPath}"` : "this folder";
@@ -382,8 +440,150 @@ export class GraphView extends ItemView {
 
 	private updateSubtitle(): void {
 		if (!this.data) return;
-		const base = `${this.data.subject.code} / ${this.data.subject.title}`;
+		const base = `${this.data.subject.code} · ${this.data.subject.title}`;
 		this.subtitleEl.setText(this.focusedFolder ? `${base} — ${this.focusedFolder}` : base);
+	}
+
+	/** Merge transient depth-1 scan previews on top of the manifest layout without duplicating existing nodes. */
+	private buildEffectiveLayout(base: GraphLayout): GraphLayout {
+		if (this.scannedUrls.size === 0) return base;
+		const nodes: GraphNode[] = [...base.nodes];
+		const edges: GraphEdge[] = [...base.edges];
+		const byId = new Map<string, GraphNode>(nodes.map((n) => [n.id, n]));
+		const existingUrls = new Set<string>();
+		for (const n of nodes) {
+			if (n.url) existingUrls.add(n.url);
+		}
+		const edgeIds = new Set<string>(edges.map((e) => e.id));
+
+		for (const [scannedUrl, { anchorNodeId, result }] of this.scannedUrls) {
+			const anchor = byId.get(anchorNodeId) ?? nodes.find((n) => n.url === scannedUrl);
+			if (!anchor) continue;
+			const anchorPos = this.positions.get(anchor.id) ?? { x: anchor.x, y: anchor.y };
+			const outward = anchorPos.x === 0 && anchorPos.y === 0 ? -Math.PI / 2 : Math.atan2(anchorPos.y, anchorPos.x);
+
+			// Filter to children not already present in the graph.
+			const freshChildren = result.children.filter((c) => !existingUrls.has(c.url));
+			if (freshChildren.length === 0) continue;
+
+			// Count links per HTML section to preview multi-link section hubs (>= 2 links).
+			const sectionCounts = new Map<string, number>();
+			for (const child of freshChildren) {
+				if (child.section_anchor) {
+					sectionCounts.set(child.section_anchor, (sectionCounts.get(child.section_anchor) ?? 0) + 1);
+				}
+			}
+
+			const previewSections = new Map<string, GraphNode>();
+			const sectionEntries = [...sectionCounts.entries()].filter(([, count]) => count >= PREVIEW_SECTION_MIN_LINKS);
+			const directChildren = freshChildren.filter(
+				(c) => !c.section_anchor || (sectionCounts.get(c.section_anchor) ?? 0) < PREVIEW_SECTION_MIN_LINKS,
+			);
+			const topCount = sectionEntries.length + directChildren.length;
+			let topSlot = 0;
+
+			for (const [secAnchor] of sectionEntries) {
+				const secTitle =
+					result.sections.find((s) => s.anchor === secAnchor)?.title ??
+					freshChildren.find((c) => c.section_anchor === secAnchor)?.section_title ??
+					secAnchor;
+				const secNodeId = `preview-sec:${anchor.id}:${secAnchor}`;
+				const angle = outward + (topSlot - (topCount - 1) / 2) * PREVIEW_FAN;
+				topSlot++;
+				const dist = anchor.r + PREVIEW_DISTANCE;
+				const secNode: GraphNode = {
+					id: secNodeId,
+					kind: "section",
+					label: truncateLabel(secTitle),
+					title: `${secTitle} (section preview — click parent again to import)`,
+					x: anchorPos.x + dist * Math.cos(angle),
+					y: anchorPos.y + dist * Math.sin(angle),
+					r: SECTION_RADIUS * 0.85,
+					tone: "section",
+					dashed: true,
+					gray: true,
+					preview: true,
+					isNew: true,
+					rating: null,
+					state: null,
+					section: anchor.section,
+					address: null,
+					number: null,
+					path: null,
+					parent: anchor.id,
+				};
+				if (!byId.has(secNodeId)) {
+					nodes.push(secNode);
+					byId.set(secNodeId, secNode);
+					const eid = `${anchor.id}>${secNodeId}`;
+					if (!edgeIds.has(eid)) {
+						edgeIds.add(eid);
+						edges.push({ id: eid, from: anchor.id, to: secNodeId });
+					}
+				}
+				previewSections.set(secAnchor, byId.get(secNodeId)!);
+			}
+
+			const groupedByOwner = new Map<string, typeof freshChildren>();
+			for (const child of freshChildren) {
+				const secNode = child.section_anchor ? previewSections.get(child.section_anchor) : undefined;
+				const ownerId = secNode ? secNode.id : anchor.id;
+				const list = groupedByOwner.get(ownerId) ?? [];
+				list.push(child);
+				groupedByOwner.set(ownerId, list);
+			}
+
+			for (const [ownerId, children] of groupedByOwner) {
+				const owner = byId.get(ownerId) ?? anchor;
+				const ownerPos = this.positions.get(owner.id) ?? { x: owner.x, y: owner.y };
+				const ownerOutward = ownerPos.x === 0 && ownerPos.y === 0 ? outward : Math.atan2(ownerPos.y, ownerPos.x);
+				children.forEach((child, idx) => {
+					if (existingUrls.has(child.url)) return;
+					existingUrls.add(child.url);
+					const slot = ownerId === anchor.id ? topSlot++ : idx;
+					const total = ownerId === anchor.id ? topCount : children.length;
+					const angle = ownerOutward + (slot - (total - 1) / 2) * PREVIEW_FAN;
+					const dist = owner.r + PREVIEW_DISTANCE;
+					const childId = `preview:${owner.id}:${child.url}`;
+					const childNode: GraphNode = {
+						id: childId,
+						kind: "external",
+						label: truncateLabel(child.title),
+						title: `${child.title} — ${child.is_new ? "new file" : "discovered"} (click to scan, click again to import): ${child.url}`,
+						x: ownerPos.x + dist * Math.cos(angle),
+						y: ownerPos.y + dist * Math.sin(angle),
+						r: EXTERNAL_RADIUS,
+						tone: "gray",
+						dashed: true,
+						gray: true,
+						preview: true,
+						isNew: child.is_new,
+						rating: null,
+						state: null,
+						section: owner.section,
+						address: null,
+						itemId: null,
+						linkId: null,
+						parentItemId: anchor.itemId ?? anchor.linkId ?? anchor.parentItemId ?? null,
+						number: null,
+						path: null,
+						parent: owner.id,
+						type: nodeType(null, child.url, child.type),
+						url: child.url,
+						reason: "depth",
+					};
+					nodes.push(childNode);
+					byId.set(childId, childNode);
+					const eid = `${owner.id}>${childId}`;
+					if (!edgeIds.has(eid)) {
+						edgeIds.add(eid);
+						edges.push({ id: eid, from: owner.id, to: childId });
+					}
+				});
+			}
+		}
+
+		return { nodes, edges, bounds: boundsOf(nodes) };
 	}
 
 	/** Re-read the TOML-backed snapshot and redraw, keeping zoom, filter, selection and node positions. */
@@ -412,10 +612,13 @@ export class GraphView extends ItemView {
 					.catch(() => null),
 			]);
 			if (token !== this.loading) return;
-			if (!this.active || this.active.semester !== context.semester || this.active.subject !== context.subject) {
+			const subjectChanged =
+				!this.active || this.active.semester !== context.semester || this.active.subject !== context.subject;
+			if (subjectChanged) {
 				this.fitPending = this.pendingZoomFolder === null;
 				this.selectedId = null;
 				this.positions.clear();
+				this.clearScanState();
 				this.deps.onSubjectChange?.();
 			}
 			this.active = { semester: context.semester, subject: context.subject };
@@ -426,11 +629,27 @@ export class GraphView extends ItemView {
 			this.subjectDropdown.setValue(context.subject).setDisabled(subjects.length === 0);
 			this.data = data;
 			this.noteLinks = links?.notes ?? [];
-			this.layout = buildGraphLayout(data, this.noteLinks);
+			this.baseLayout = buildGraphLayout(data, this.noteLinks);
+
+			// Detect newly added manifest nodes on the same subject so they grow smoothly from their parent and get marked new.
+			const newlyAdded: string[] = [];
+			if (!subjectChanged && this.knownManifestNodeIds.size > 0) {
+				for (const node of this.baseLayout.nodes) {
+					if (!this.knownManifestNodeIds.has(node.id)) {
+						newlyAdded.push(node.id);
+						if (node.kind === "item" || node.kind === "external") this.newNodeIds.add(node.id);
+					}
+				}
+			}
+			this.knownManifestNodeIds = new Set(this.baseLayout.nodes.map((n) => n.id));
+			this.layout = this.buildEffectiveLayout(this.baseLayout);
+			if (newlyAdded.length > 0) this.markSpawning(newlyAdded);
+
 			this.renderTypeLegend();
+			this.renderStatus();
 			if (this.selectedId && !this.layout.nodes.some((n) => n.id === this.selectedId)) this.selectedId = null;
 			this.updateSubtitle();
-			this.renderGraph(SETTLE_ALPHA);
+			this.renderGraph(newlyAdded.length > 0 ? GROWTH_ALPHA : SETTLE_ALPHA, newlyAdded.length > 0 ? new Set(newlyAdded) : undefined);
 		} catch (error) {
 			if (token !== this.loading) return;
 			this.showError(error);
@@ -445,11 +664,9 @@ export class GraphView extends ItemView {
 
 		const header = root.createDiv({ cls: "fit-graph-header" });
 		const heading = header.createDiv({ cls: "fit-graph-heading" });
-		heading.createEl("h2", { text: "Your study map", cls: "fit-graph-title" });
-		this.subtitleEl = heading.createDiv({ cls: "fit-graph-subtitle" });
+		this.subtitleEl = heading.createDiv({ cls: "fit-graph-subtitle", text: "Study map" });
 		const selectors = header.createDiv({ cls: "fit-graph-selectors" });
-		const subjectHost = selectors.createEl("label", { cls: "fit-graph-subject" });
-		subjectHost.createSpan({ text: "Subject" });
+		const subjectHost = selectors.createDiv({ cls: "fit-graph-subject" });
 		this.subjectDropdown = new DropdownComponent(subjectHost).setDisabled(true).onChange((subject) => {
 			if (this.active) return this.setSubject({ semester: this.active.semester, subject });
 		});
@@ -463,38 +680,26 @@ export class GraphView extends ItemView {
 				this.updateClasses();
 			});
 
-		const controls = root.createDiv({ cls: "fit-graph-controls" });
-		const chips = controls.createDiv({ cls: "fit-graph-chips" });
-		chips.createSpan({ text: "Size: Rating 1–10", cls: "fit-graph-chip is-active" });
-		chips.createSpan({ text: "Colour: Completion", cls: "fit-graph-chip" });
-		const attachments = controls.createDiv({ cls: "fit-graph-attachments" });
-		attachments.createSpan({ text: "Attachments", cls: "fit-graph-chip" });
-		this.attachmentsToggle = new ToggleComponent(attachments).setValue(this.config.showAttachments).onChange((value) => {
-			if (value !== this.config.showAttachments) this.updateConfig({ showAttachments: value });
-		});
-
 		this.canvasEl = root.createDiv({ cls: "fit-graph-canvas" });
 		this.overlayEl = this.canvasEl.createDiv({ cls: "fit-graph-overlay" });
-		const settingsButton = this.canvasEl.createEl("button", {
-			cls: "fit-graph-settings-button clickable-icon",
+		const toolbar = this.canvasEl.createDiv({ cls: "fit-graph-toolbar" });
+		const helpButton = toolbar.createEl("button", {
+			cls: "fit-graph-tool-button clickable-icon",
+			attr: { "aria-label": "Legend & controls" },
+		});
+		setIcon(helpButton, "help-circle");
+		helpButton.addEventListener("click", () => this.toggleHelp());
+		const settingsButton = toolbar.createEl("button", {
+			cls: "fit-graph-tool-button clickable-icon",
 			attr: { "aria-label": "Graph settings" },
 		});
 		setIcon(settingsButton, "settings");
 		settingsButton.addEventListener("click", () => this.toggleSettings());
 
-		const legend = root.createDiv({ cls: "fit-graph-legend" });
-		const keys = legend.createDiv({ cls: "fit-graph-legend-row" });
-		for (const entry of LEGEND) {
-			const key = keys.createDiv({ cls: "fit-graph-key" });
-			key.createSpan({ cls: `fit-graph-swatch ${entry.cls}` });
-			key.createSpan({ text: entry.text });
-		}
-		this.typesEl = legend.createDiv({ cls: "fit-graph-legend-row fit-graph-types" });
-		const footer = legend.createDiv({ cls: "fit-graph-legend-row is-footer" });
-		footer.createSpan({
-			text: "Click a node to inspect it, double-click to open its note, press Delete or right-click to turn it into a link. Gray nodes are out of crawl range: click once to select, click again to import with children.",
-			cls: "fit-graph-hint",
-		});
+		const footer = root.createDiv({ cls: "fit-graph-footer" });
+		const footerLeft = footer.createDiv({ cls: "fit-graph-footer-left" });
+		this.typesEl = footerLeft.createDiv({ cls: "fit-graph-types" });
+		this.statusEl = footerLeft.createDiv({ cls: "fit-graph-status" });
 		const zoom = footer.createDiv({ cls: "fit-graph-zoom" });
 		this.zoomButton(zoom, "−", "Zoom out", () => this.zoomBy(1 / ZOOM_STEP));
 		this.zoomLabelEl = this.zoomButton(zoom, "100%", "Actual size", () => {
@@ -523,10 +728,64 @@ export class GraphView extends ItemView {
 		this.resizeObserver.observe(this.canvasEl);
 	}
 
+	private renderStatus(): void {
+		if (!this.statusEl) return;
+		this.statusEl.empty();
+		if (this.scanningIds.size > 0) {
+			this.statusEl.createSpan({ text: "Scanning links…", cls: "fit-graph-status-pill is-scanning" });
+			return;
+		}
+		const newCount = this.newNodeIds.size;
+		if (newCount > 0) {
+			const pill = this.statusEl.createEl("button", {
+				cls: "fit-graph-status-pill is-new",
+				attr: { type: "button", title: "Click to clear new-file markers" },
+			});
+			pill.createSpan({ text: `${newCount} new` });
+			pill.createSpan({ text: "×", cls: "fit-graph-status-clear" });
+			pill.addEventListener("click", () => {
+				this.newNodeIds.clear();
+				this.updateClasses();
+				this.renderStatus();
+			});
+		}
+	}
+
 	private zoomButton(parent: HTMLElement, text: string, label: string, onClick: () => void): HTMLElement {
 		const button = parent.createEl("button", { text, cls: "fit-graph-zoom-button", attr: { "aria-label": label } });
 		button.addEventListener("click", onClick);
 		return button;
+	}
+
+	private closePopovers(): void {
+		this.settingsEl?.remove();
+		this.settingsEl = null;
+		this.helpEl?.remove();
+		this.helpEl = null;
+	}
+
+	private toggleHelp(): void {
+		if (this.helpEl) {
+			this.helpEl.remove();
+			this.helpEl = null;
+			return;
+		}
+		this.closePopovers();
+		const panel = this.canvasEl.createDiv({ cls: "fit-graph-popover fit-graph-help" });
+		this.helpEl = panel;
+		panel.createDiv({ text: "Legend", cls: "fit-graph-settings-heading" });
+		const grid = panel.createDiv({ cls: "fit-graph-help-legend" });
+		for (const entry of LEGEND) {
+			const key = grid.createDiv({ cls: "fit-graph-key" });
+			key.createSpan({ cls: `fit-graph-swatch ${entry.cls}` });
+			key.createSpan({ text: entry.text });
+		}
+		panel.createDiv({ text: "Controls", cls: "fit-graph-settings-heading" });
+		const tips = panel.createEl("ul", { cls: "fit-graph-help-tips" });
+		tips.createEl("li", { text: "Click a gray node to scan depth-1 children (marks new files); click again to import." });
+		tips.createEl("li", { text: "Double-click a note or section hub to jump straight to that file or section." });
+		tips.createEl("li", { text: "Drag any node to move its connected cluster smoothly." });
+		tips.createEl("li", { text: "Press Delete or right-click a node to convert it back to a link." });
 	}
 
 	private toggleSettings(): void {
@@ -535,7 +794,8 @@ export class GraphView extends ItemView {
 			this.settingsEl = null;
 			return;
 		}
-		this.settingsEl = this.canvasEl.createDiv({ cls: "fit-graph-settings" });
+		this.closePopovers();
+		this.settingsEl = this.canvasEl.createDiv({ cls: "fit-graph-popover fit-graph-settings" });
 		this.renderSettings();
 	}
 
@@ -544,6 +804,9 @@ export class GraphView extends ItemView {
 		if (!panel) return;
 		panel.empty();
 		panel.createDiv({ text: "Display", cls: "fit-graph-settings-heading" });
+		new Setting(panel).setName("Attachments").addToggle((toggle) =>
+			toggle.setValue(this.config.showAttachments).onChange((value) => this.updateConfig({ showAttachments: value })),
+		);
 		new Setting(panel).setName("Arrows").addToggle((toggle) =>
 			toggle.setValue(this.config.showArrow).onChange((value) => this.updateConfig({ showArrow: value })),
 		);
@@ -591,7 +854,6 @@ export class GraphView extends ItemView {
 			new Notice(`Could not reset graph settings: ${error instanceof Error ? error.message : String(error)}`);
 			return;
 		}
-		this.attachmentsToggle.setValue(this.config.showAttachments);
 		this.applyConfig(before);
 		this.renderSettings();
 	}
@@ -671,7 +933,10 @@ export class GraphView extends ItemView {
 		else window.open(node.url);
 	}
 
-	/** First click selects a gray node; second click on the already-selected gray node imports it and updates its children. */
+	/**
+	 * First click on a gray node selects it and kicks off a read-only depth-1 preview scan (marking new files).
+	 * Second click on the already-selected gray node imports it and updates its children.
+	 */
 	private handleGrayClick(node: GraphNode): void {
 		const context = this.active;
 		if (!context || !node.url) return;
@@ -692,6 +957,83 @@ export class GraphView extends ItemView {
 			parentId: node.parentItemId ?? null,
 			reason: node.reason,
 		});
+		if (this.deps.scanNode && !this.scannedUrls.has(node.url) && !this.scanningIds.has(node.id)) {
+			void this.scanNodePreview(node);
+		}
+	}
+
+	/** Read-only depth-1 scan of `node.url`: merges newly discovered children & sections with smooth parent-outward growth. */
+	private async scanNodePreview(node: GraphNode): Promise<void> {
+		const context = this.active;
+		const url = node.url;
+		if (!context || !url || !this.deps.scanNode || this.scanningIds.has(node.id)) return;
+		const loadToken = this.loading;
+		this.scanningIds.add(node.id);
+		this.updateClasses();
+		this.renderStatus();
+		try {
+			const result = await this.deps.scanNode(context, url);
+			if (loadToken !== this.loading || !this.baseLayout) return;
+			this.scannedUrls.set(url, { anchorNodeId: node.id, result });
+			const prevIds = new Set(this.simNodes.map((s) => s.id));
+			this.layout = this.buildEffectiveLayout(this.baseLayout);
+			const addedNodes = this.layout.nodes.filter((n) => !prevIds.has(n.id));
+			const addedIds = new Set(addedNodes.map((n) => n.id));
+			for (const n of addedNodes) {
+				if (n.isNew) this.newNodeIds.add(n.id);
+			}
+			this.renderTypeLegend();
+			if (addedIds.size > 0) {
+				this.markSpawning(addedIds);
+				this.mergeLayoutLive(addedIds);
+			}
+			const newCount = result.children.filter((c) => c.is_new).length;
+			if (newCount > 0) {
+				new Notice(`${node.label}: found ${newCount} new ${newCount === 1 ? "file" : "files"} (click again to import)`);
+			}
+		} catch (error) {
+			new Notice(`Scan failed: ${error instanceof Error ? error.message : String(error)}`);
+		} finally {
+			this.scanningIds.delete(node.id);
+			this.updateClasses();
+			this.renderStatus();
+		}
+	}
+
+	/** Incrementally merges newly added preview nodes into the live simulation without redrawing existing SVG elements. */
+	private mergeLayoutLive(spawnIds: ReadonlySet<string>): void {
+		const layout = this.layout;
+		if (!layout || !this.simulation || !this.svgEl) {
+			this.renderGraph(GROWTH_ALPHA, spawnIds);
+			return;
+		}
+		const visible = this.visibleNodes();
+		const seeded = seedNodes(layout, visible, this.positions, { spawnFromParent: spawnIds });
+		const byId = new Map<string, SimNode>();
+		const nextSimNodes: SimNode[] = [];
+		for (const candidate of seeded) {
+			const existing = this.simNodeById.get(candidate.id);
+			if (existing) {
+				existing.node = candidate.node;
+				nextSimNodes.push(existing);
+				byId.set(existing.id, existing);
+			} else {
+				nextSimNodes.push(candidate);
+				byId.set(candidate.id, candidate);
+				this.positions.set(candidate.id, candidate);
+			}
+		}
+		const allEdges = layout.edges.filter((e) => byId.has(e.from) && byId.has(e.to));
+		const allLinks: SimLink[] = allEdges.map((e) => ({ id: e.id, from: e.from, to: e.to, source: e.from, target: e.to }));
+
+		this.simNodes = nextSimNodes;
+		this.simNodeById = byId;
+		this.allEdges = allEdges;
+		this.edgeById = new Map(allEdges.map((e) => [e.id, e]));
+		this.neighbours = neighbourMap(allLinks);
+
+		this.syncViewportCulling();
+		this.rebuildActiveSimulation(GROWTH_ALPHA, true);
 	}
 
 	private async importGrayNode(node: GraphNode): Promise<void> {
@@ -710,6 +1052,7 @@ export class GraphView extends ItemView {
 		try {
 			const loadBefore = this.loading;
 			await importer();
+			this.scannedUrls.delete(url);
 			if (this.loading === loadBefore) await this.refresh();
 		} catch (error) {
 			new Notice(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -753,6 +1096,14 @@ export class GraphView extends ItemView {
 		if (node.path) {
 			menu.addItem((item) => item.setTitle("Open study note").setIcon("file-text").onClick(() => void this.openNote(node)));
 		}
+		if (node.url && this.deps.scanNode) {
+			menu.addItem((item) =>
+				item
+					.setTitle("Scan links (depth 1)")
+					.setIcon("radar")
+					.onClick(() => void this.scanNodePreview(node)),
+			);
+		}
 		if (node.url) {
 			menu.addItem((item) => item.setTitle("Open source URL").setIcon("external-link").onClick(() => this.openExternal(node)));
 		}
@@ -767,12 +1118,35 @@ export class GraphView extends ItemView {
 		menu.showAtMouseEvent(event);
 	}
 
+	private sectionMenu(event: MouseEvent, node: GraphNode): void {
+		if (!this.layout) return;
+		const target = sectionTarget(node, new Map(this.layout.nodes.map((n) => [n.id, n])), true);
+		if (target === null) return;
+		event.preventDefault();
+		const menu = new Menu();
+		menu.addItem((item) =>
+			item
+				.setTitle("Jump to section in note")
+				.setIcon("corner-down-right")
+				.onClick(() => void this.openSection(node, true)),
+		);
+		menu.showAtMouseEvent(event);
+	}
+
 	private externalMenu(event: MouseEvent, node: GraphNode): void {
 		const url = node.url;
 		if (url === undefined) return;
 		event.preventDefault();
 		const menu = new Menu();
 		const context = this.active;
+		if (context && this.deps.scanNode) {
+			menu.addItem((item) =>
+				item
+					.setTitle("Scan links (depth 1)")
+					.setIcon("radar")
+					.onClick(() => void this.scanNodePreview(node)),
+			);
+		}
 		if (context && (this.deps.importNode || this.deps.importLinks)) {
 			menu.addItem((item) =>
 				item
@@ -809,7 +1183,7 @@ export class GraphView extends ItemView {
 		else {
 			this.cancelZoomAnimation();
 			this.setViewport(target, { deferSimRebind: true });
-			this.rebuildActiveSimulation(PAN_SETTLE_ALPHA, false);
+			this.rebuildActiveSimulation(0, false);
 		}
 	}
 
@@ -833,7 +1207,7 @@ export class GraphView extends ItemView {
 		else {
 			this.cancelZoomAnimation();
 			this.setViewport(target, { deferSimRebind: true });
-			this.rebuildActiveSimulation(SETTLE_ALPHA, false);
+			this.rebuildActiveSimulation(0, false);
 		}
 	}
 
@@ -864,7 +1238,7 @@ export class GraphView extends ItemView {
 				this.zoomAnimFrame = requestAnimationFrame(step);
 			} else {
 				this.zoomAnimFrame = null;
-				this.rebuildActiveSimulation(SETTLE_ALPHA, false);
+				this.rebuildActiveSimulation(0, false);
 			}
 		};
 		this.zoomAnimFrame = requestAnimationFrame(step);
@@ -906,12 +1280,13 @@ export class GraphView extends ItemView {
 		}
 	}
 
+	/** Rebind the viewport-culled active subset after pan/zoom WITHOUT reheating physics (camera stays rock-solid). */
 	private scheduleSimRebind(): void {
 		if (!this.simulation) return;
 		this.cancelSimRebind();
 		this.simRebindTimer = window.setTimeout(() => {
 			this.simRebindTimer = null;
-			this.rebuildActiveSimulation(PAN_SETTLE_ALPHA, false);
+			this.rebuildActiveSimulation(0, false);
 		}, SIM_REBIND_DELAY_MS);
 	}
 
@@ -940,7 +1315,8 @@ export class GraphView extends ItemView {
 		if (!changed) return;
 
 		this.activeSimNodeIds = subset.onScreenIds;
-		rebindSimulation(this.simulation, subset.nodes, subset.links, this.config);
+		const isPartialSubset = subset.onScreenIds.size < this.simNodes.length;
+		rebindSimulation(this.simulation, subset.nodes, subset.links, this.config, isPartialSubset);
 		if (subset.nodes.length === 0) {
 			this.simulation.stop();
 		} else if (reheatAlpha !== undefined && reheatAlpha > this.simulation.alphaMin()) {
@@ -968,6 +1344,7 @@ export class GraphView extends ItemView {
 			const shouldMount =
 				sim.id === this.drag?.id ||
 				sim.id === this.hoverId ||
+				this.spawningIds.has(sim.id) ||
 				isNodeInRect(sim, sim.node.r, sim.node.kind, rect, size);
 			const existing = this.nodeEls.get(sim.id);
 			if (shouldMount && !existing) {
@@ -976,6 +1353,9 @@ export class GraphView extends ItemView {
 				el.toggleClass("is-dim", !matchesFilter(sim.node, this.filter));
 				el.toggleClass("is-selected", sim.id === this.selectedId);
 				el.toggleClass("is-importing", this.importingIds.has(sim.id));
+				el.toggleClass("is-scanning", this.scanningIds.has(sim.id));
+				el.toggleClass("is-new", this.newNodeIds.has(sim.id) || Boolean(sim.node.isNew));
+				el.toggleClass("is-spawning", this.spawningIds.has(sim.id));
 				if (this.hoverId !== null) {
 					el.toggleClass("is-highlight", sim.id === this.hoverId || (lit?.has(sim.id) ?? false));
 				}
@@ -992,7 +1372,8 @@ export class GraphView extends ItemView {
 			const shouldMount = from !== undefined && to !== undefined && isEdgeInRect(from, to, rect);
 			const existing = this.edgeEls.get(edge.id);
 			if (shouldMount && !existing) {
-				const line = svgEl(edgesLayer, "line", {}, "fit-graph-edge");
+				const isPreview = Boolean(to.node.preview);
+				const line = svgEl(edgesLayer, "line", {}, isPreview ? "fit-graph-edge is-preview" : "fit-graph-edge");
 				if (this.config.showArrow) line.setAttribute("marker-end", `url(#${this.arrowId})`);
 				if (this.hoverId !== null) {
 					line.toggleClass("is-highlight", edge.from === this.hoverId || edge.to === this.hoverId);
@@ -1067,12 +1448,24 @@ export class GraphView extends ItemView {
 	 * Rebuild the SVG and the viewport-culled simulation. Only nodes and edges inside the
 	 * visible viewport are mounted in the DOM or calculated by d3-force.
 	 */
-	private renderGraph(reheat: number): void {
+	private renderGraph(reheat: number, spawnIds?: ReadonlySet<string>): void {
 		const layout = this.layout;
 		if (!layout) return;
+
+		// Carry over live positions by URL so a gray link promoted to an imported item stays right in place.
+		const posByUrl = new Map<string, Point>();
+		for (const sim of this.simNodes) {
+			if (sim.node.url) posByUrl.set(sim.node.url, { x: sim.x, y: sim.y });
+		}
+		for (const node of layout.nodes) {
+			if (!this.positions.has(node.id) && node.url && posByUrl.has(node.url)) {
+				this.positions.set(node.id, posByUrl.get(node.url)!);
+			}
+		}
+
 		this.clearCanvas();
 
-		const nodes = seedNodes(layout, this.visibleNodes(), this.positions);
+		const nodes = seedNodes(layout, this.visibleNodes(), this.positions, spawnIds ? { spawnFromParent: spawnIds } : undefined);
 		const known = nodes.filter((n) => this.positions.has(n.id)).length;
 		const byId = new Map<string, SimNode>(nodes.map((n) => [n.id, n]));
 		const allEdges = layout.edges.filter((e) => byId.has(e.from) && byId.has(e.to));
@@ -1137,7 +1530,8 @@ export class GraphView extends ItemView {
 				)
 			: { nodes: [] as SimNode[], links: [] as SimLink[], onScreenIds: new Set<string>() };
 
-		const { simulation } = createSimulation(initialSubset.nodes, initialSubset.links, this.config);
+		const isPartialSubset = initialSubset.onScreenIds.size < nodes.length;
+		const { simulation } = createSimulation(initialSubset.nodes, initialSubset.links, this.config, isPartialSubset);
 		this.simulation = simulation;
 		this.activeSimNodeIds = initialSubset.onScreenIds;
 
@@ -1160,7 +1554,7 @@ export class GraphView extends ItemView {
 		// Apply viewport transform and mount only the on-screen SVG nodes/edges.
 		this.setViewport(this.viewport, { deferSimRebind: true });
 
-		const alpha = known === 0 ? simulation.alpha() : known < nodes.length ? Math.max(reheat, REHEAT_ALPHA) : reheat;
+		const alpha = known === 0 ? simulation.alpha() : known < nodes.length ? Math.max(reheat, GROWTH_ALPHA) : reheat;
 		if (initialSubset.nodes.length > 0 && alpha > simulation.alphaMin()) {
 			simulation.alpha(alpha).restart();
 		}
@@ -1191,6 +1585,8 @@ export class GraphView extends ItemView {
 			el.toggleClass("is-dim", !matchesFilter(sim.node, this.filter));
 			el.toggleClass("is-selected", id === this.selectedId);
 			el.toggleClass("is-importing", this.importingIds.has(id));
+			el.toggleClass("is-scanning", this.scanningIds.has(id));
+			el.toggleClass("is-new", this.newNodeIds.has(id) || Boolean(sim.node.isNew));
 		}
 	}
 
@@ -1237,14 +1633,18 @@ export class GraphView extends ItemView {
 		const classes = ["fit-graph-node", `is-${node.kind}`, `is-${node.tone}`];
 		if (node.dashed) classes.push("is-dashed");
 		if (node.gray) classes.push("is-gray");
+		if (node.preview) classes.push("is-preview");
+		if (node.isNew || this.newNodeIds.has(node.id)) classes.push("is-new");
 		const group = svgEl(parent, "g", {}, classes.join(" "));
 		svgEl(group, "title").textContent = this.nodeTooltip(node);
+		// Inner wrapper isolates CSS growth/scale animation from outer SVG `translate(x y)`.
+		const inner = svgEl(group, "g", {}, "fit-graph-node-inner");
 
 		if (node.kind === "item") {
 			group.setAttribute("tabindex", "0");
 			group.setAttribute("role", "button");
 			group.setAttribute("aria-label", this.nodeTooltip(node));
-			svgEl(group, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
+			svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
 			group.addEventListener("click", () => {
 				if (!this.suppressClick) this.select(node);
 			});
@@ -1264,7 +1664,7 @@ export class GraphView extends ItemView {
 			group.setAttribute("tabindex", "0");
 			group.setAttribute("role", "button");
 			group.setAttribute("aria-label", node.title);
-			svgEl(group, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
+			svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
 			group.addEventListener("click", () => {
 				if (!this.suppressClick) this.handleGrayClick(node);
 			});
@@ -1277,17 +1677,26 @@ export class GraphView extends ItemView {
 			});
 		}
 		if (node.kind === "section" && node.links !== undefined) {
+			const isPageSectionNode = node.links.hub === null && node.links.page === null && node.links.foundIn !== null;
 			group.setAttribute("tabindex", "0");
 			group.setAttribute("role", "button");
 			group.setAttribute("aria-label", this.nodeTooltip(node));
+			svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
 			group.addEventListener("click", () => {
-				if (!this.suppressClick) void this.openSection(node, false);
+				if (this.suppressClick) return;
+				if (isPageSectionNode) {
+					this.selectedId = node.id;
+					this.updateClasses();
+				} else {
+					void this.openSection(node, false);
+				}
 			});
 			group.addEventListener("dblclick", () => void this.openSection(node, true));
+			group.addEventListener("contextmenu", (event) => this.sectionMenu(event, node));
 			group.addEventListener("keydown", (event) => {
 				if (event.key === "Enter" || event.key === " ") {
 					event.preventDefault();
-					void this.openSection(node, false);
+					void this.openSection(node, isPageSectionNode);
 				}
 			});
 		}
@@ -1303,33 +1712,37 @@ export class GraphView extends ItemView {
 		const shape = node.type === undefined ? null : nodeShape(node.type);
 		if (node.type !== undefined) group.addClass(`is-type-${node.type}`);
 		if (node.kind === "section") {
-			svgEl(group, "rect", { x: -r, y: -r, width: r * 2, height: r * 2, rx: SECTION_CORNER }, "fit-graph-body");
+			svgEl(inner, "rect", { x: -r, y: -r, width: r * 2, height: r * 2, rx: SECTION_CORNER }, "fit-graph-body");
 		} else if (shape === "square") {
 			const side = r * 0.9;
-			svgEl(group, "rect", { x: -side, y: -side, width: side * 2, height: side * 2, rx: r * 0.25 }, "fit-graph-body");
+			svgEl(inner, "rect", { x: -side, y: -side, width: side * 2, height: side * 2, rx: r * 0.25 }, "fit-graph-body");
 		} else if (shape === "diamond") {
-			svgEl(group, "polygon", { points: `0,${-r} ${r},0 0,${r} ${-r},0` }, "fit-graph-body");
+			svgEl(inner, "polygon", { points: `0,${-r} ${r},0 0,${r} ${-r},0` }, "fit-graph-body");
 		} else {
-			svgEl(group, "circle", { r }, "fit-graph-body");
+			svgEl(inner, "circle", { r }, "fit-graph-body");
 		}
 
 		if (node.kind === "course") {
-			svgEl(group, "text", { y: 0 }, "fit-graph-hub-text").textContent = node.label;
+			svgEl(inner, "text", { y: 0 }, "fit-graph-hub-text").textContent = node.label;
 		} else if ((node.kind === "item" || node.kind === "external") && node.type !== undefined) {
-			this.renderTypeIcon(group, node.type, r);
+			this.renderTypeIcon(inner, node.type, r);
 		}
 		if (node.kind === "item") {
 			const statusText = node.state === "done" ? "✓" : node.rating !== null ? String(node.rating) : "";
 			if (statusText !== "") {
 				const bx = r * 0.72;
 				const by = -r * 0.72;
-				const pill = svgEl(group, "g", { transform: `translate(${coord(bx)} ${coord(by)})` }, "fit-graph-status-pill");
+				const pill = svgEl(inner, "g", { transform: `translate(${coord(bx)} ${coord(by)})` }, "fit-graph-status-pill");
 				svgEl(pill, "circle", { r: 7 }, "fit-graph-status-bg");
 				svgEl(pill, "text", { y: 0 }, "fit-graph-status-text").textContent = statusText;
 			}
 		}
+		// Subtle new-file indicator dot (shown when `.is-new` is active on the node).
+		if (node.kind === "item" || node.kind === "external") {
+			svgEl(inner, "circle", { cx: coord(-r * 0.72), cy: coord(-r * 0.72), r: 4 }, "fit-graph-new-dot");
+		}
 		if (node.kind === "section" || node.kind === "item" || node.kind === "external") {
-			svgEl(group, "text", { y: r + LABEL_OFFSET }, "fit-graph-label").textContent = node.label;
+			svgEl(inner, "text", { y: r + LABEL_OFFSET }, "fit-graph-label").textContent = node.label;
 		}
 		return group;
 	}
@@ -1398,6 +1811,9 @@ export class GraphView extends ItemView {
 	}
 
 	private nodeTooltip(node: GraphNode): string {
+		if (node.kind === "section" && node.links?.hub === null && node.links.page === null && node.links.foundIn !== null) {
+			return `${node.title} — double-click to jump to section in ${node.links.foundIn}`;
+		}
 		if (node.kind !== "item") return node.title;
 		const rating = node.rating === null ? "unrated" : `rating ${node.rating}`;
 		return `${node.title} - ${rating}, ${node.state ?? "not done"}`;
@@ -1424,7 +1840,7 @@ export class GraphView extends ItemView {
 		await openVaultNote(this.app, absolute);
 	}
 
-	/** Click: a section's hub, or where a resolved page was found; double click: the page itself. */
+	/** Click: a section's hub, or where a resolved page was found; double click: the page or page-section anchor. */
 	private async openSection(node: GraphNode, double: boolean): Promise<void> {
 		if (!this.data || !this.layout) return;
 		const target = sectionTarget(node, new Map(this.layout.nodes.map((n) => [n.id, n])), double);
@@ -1444,6 +1860,7 @@ export class GraphView extends ItemView {
 		let drag: { x: number; y: number; tx: number; ty: number } | null = null;
 		svg.addEventListener("pointerdown", (event) => {
 			this.cancelZoomAnimation();
+			this.closePopovers();
 			drag = { x: event.clientX, y: event.clientY, tx: this.viewport.tx, ty: this.viewport.ty };
 			svg.setPointerCapture(event.pointerId);
 			svg.addClass("is-panning");
@@ -1471,7 +1888,9 @@ export class GraphView extends ItemView {
 				this.cancelZoomAnimation();
 				const rect = svg.getBoundingClientRect();
 				this.fitPending = false;
-				const factor = Math.exp(-event.deltaY * WHEEL_ZOOM_SPEED);
+				const unit = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? 240 : 1;
+				const clamped = Math.max(-WHEEL_DELTA_CLAMP, Math.min(WHEEL_DELTA_CLAMP, event.deltaY * unit));
+				const factor = Math.exp(-clamped * WHEEL_ZOOM_SPEED);
 				this.setViewport(zoomAt(this.viewport, factor, event.clientX - rect.left, event.clientY - rect.top));
 			},
 			{ passive: false },

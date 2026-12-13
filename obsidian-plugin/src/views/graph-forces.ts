@@ -108,15 +108,63 @@ export interface ActiveSimSubset {
 	onScreenIds: Set<string>;
 }
 
+export const SPAWN_OFFSET = 4;
+
+export interface SeedOptions {
+	/**
+	 * When true or containing a new node's id, spawn that node at its parent's current position
+	 * (with a tiny radial nudge) so it smoothly grows outward under force simulation + CSS animation.
+	 */
+	spawnFromParent?: boolean | ReadonlySet<string>;
+}
+
 /**
- * Simulation nodes for `visible`. Known nodes keep their last position; a new node is
- * placed at its layout offset from its parent's current position, else at its layout spot.
+ * Simulation nodes for `visible`. Known nodes keep their last position; a new node is placed
+ * either right at its parent's current position (when `spawnFromParent` applies) or at its layout
+ * offset from its parent's current position, else at its layout spot.
  */
-export function seedNodes(layout: GraphLayout, visible: readonly GraphNode[], positions: ReadonlyMap<string, Point>): SimNode[] {
+export function seedNodes(
+	layout: GraphLayout,
+	visible: readonly GraphNode[],
+	positions: ReadonlyMap<string, Point>,
+	options?: SeedOptions,
+): SimNode[] {
 	const layoutById = new Map(layout.nodes.map((n) => [n.id, n]));
-	return visible.map((node) => {
+	const spawnOpt = options?.spawnFromParent;
+	const shouldSpawnFromParent = (id: string): boolean =>
+		spawnOpt === true || (spawnOpt !== undefined && spawnOpt !== false && spawnOpt.has(id));
+
+	const findKnownAncestor = (node: GraphNode): { ancestor: GraphNode; at: Point } | null => {
+		let curId = node.parent;
+		const seen = new Set<string>([node.id]);
+		while (curId && !seen.has(curId)) {
+			seen.add(curId);
+			const at = positions.get(curId);
+			const ancestor = layoutById.get(curId);
+			if (at && ancestor) return { ancestor, at };
+			curId = ancestor?.parent ?? null;
+		}
+		return null;
+	};
+
+	return visible.map((node, index) => {
 		const known = positions.get(node.id);
 		if (known) return { id: node.id, node, x: known.x, y: known.y };
+		if (shouldSpawnFromParent(node.id)) {
+			const hit = findKnownAncestor(node);
+			if (hit) {
+				const dx = node.x - hit.ancestor.x;
+				const dy = node.y - hit.ancestor.y;
+				const dist = Math.hypot(dx, dy);
+				const angle = dist > 1e-3 ? Math.atan2(dy, dx) : (index * 2.399963229728653); // golden angle fallback
+				return {
+					id: node.id,
+					node,
+					x: hit.at.x + Math.cos(angle) * SPAWN_OFFSET,
+					y: hit.at.y + Math.sin(angle) * SPAWN_OFFSET,
+				};
+			}
+		}
 		const parent = node.parent ? layoutById.get(node.parent) : undefined;
 		const parentAt = node.parent ? positions.get(node.parent) : undefined;
 		if (parent && parentAt) return { id: node.id, node, x: parentAt.x + node.x - parent.x, y: parentAt.y + node.y - parent.y };
@@ -129,13 +177,14 @@ export function createSimulation(
 	nodes: SimNode[],
 	edges: readonly GraphEdge[],
 	config: GraphConfig,
+	isPartialSubset = false,
 ): { simulation: GraphSimulation; links: SimLink[] } {
 	const ids = new Set(nodes.map((n) => n.id));
 	const links: SimLink[] = edges
 		.filter((e) => ids.has(e.from) && ids.has(e.to))
 		.map((e) => ({ id: e.id, from: e.from, to: e.to, source: e.from, target: e.to }));
 	const simulation = forceSimulation<SimNode, SimLink>(nodes).stop();
-	configureForces(simulation, links, config);
+	configureForces(simulation, links, config, isPartialSubset);
 	return { simulation, links };
 }
 
@@ -209,13 +258,24 @@ export function rebindSimulation(
 	activeNodes: SimNode[],
 	activeLinks: SimLink[],
 	config: GraphConfig,
+	isPartialSubset = false,
 ): void {
 	simulation.nodes(activeNodes);
-	configureForces(simulation, activeLinks, config);
+	configureForces(simulation, activeLinks, config, isPartialSubset);
 }
 
-/** (Re)apply the Forces and node size of `config`; call restart() afterwards to animate. */
-export function configureForces(simulation: GraphSimulation, links: SimLink[], config: GraphConfig): void {
+/**
+ * (Re)apply the Forces and node size of `config`; call restart() afterwards to animate.
+ * When `isPartialSubset` is true (zoomed into a region while off-screen nodes are frozen),
+ * global origin-pull (`forceX(0)` / `forceY(0)`) is disabled so zoomed clusters do not drift
+ * toward `(0, 0)` against their pinned off-screen anchors.
+ */
+export function configureForces(
+	simulation: GraphSimulation,
+	links: SimLink[],
+	config: GraphConfig,
+	isPartialSubset = false,
+): void {
 	const degree = new Map<string, number>();
 	for (const link of links) {
 		degree.set(link.from, (degree.get(link.from) ?? 0) + 1);
@@ -224,6 +284,7 @@ export function configureForces(simulation: GraphSimulation, links: SimLink[], c
 	// d3's default link strength (1 / smaller degree) scaled by Obsidian's link force.
 	const linkStrength = (link: SimLink) =>
 		config.linkStrength / Math.max(1, Math.min(degree.get(link.from) ?? 1, degree.get(link.to) ?? 1));
+	const centerPull = isPartialSubset ? 0 : config.centerStrength * CENTER_SCALE;
 	simulation
 		.force(
 			"link",
@@ -233,8 +294,8 @@ export function configureForces(simulation: GraphSimulation, links: SimLink[], c
 				.strength(linkStrength),
 		)
 		.force("charge", forceManyBody<SimNode>().strength(-config.repelStrength * REPEL_SCALE))
-		.force("x", forceX<SimNode>(0).strength(config.centerStrength * CENTER_SCALE))
-		.force("y", forceY<SimNode>(0).strength(config.centerStrength * CENTER_SCALE))
+		.force("x", forceX<SimNode>(0).strength(centerPull))
+		.force("y", forceY<SimNode>(0).strength(centerPull))
 		.force("collide", forceCollide<SimNode>((n) => n.node.r * config.nodeSizeMultiplier + COLLIDE_PADDING));
 }
 

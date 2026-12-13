@@ -53,6 +53,8 @@ export function sectionsJson(doc: TomlDocument): Section[] {
 		if (hub !== undefined) out.hub_path = hub;
 		const parent = s.str("parent");
 		if (parent !== undefined) out.parent = parent;
+		const parentItem = s.str("parent_item");
+		if (parentItem !== undefined) out.parent_item = parentItem;
 		const found = s.str("found_in");
 		if (found !== undefined) out.found_in = found;
 		const anchor = s.str("found_anchor");

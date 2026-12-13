@@ -30,11 +30,12 @@ describe("global flags", () => {
 		expect(parseGlobals(["--events", "list-items"]).error).toBe("--events requires --json");
 		expect(parseGlobals(["--session-stdin", "list-items"]).error).toBe("--session-stdin requires --json");
 		expect(parseGlobals(["--json", "--session-stdin", "rate"]).error).toBe(
-			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url, import-links, crawl and import-node",
+			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url, import-links, crawl, import-node and scan-node",
 		);
 		expect(parseGlobals(["--json", "--session-stdin", "import-links"]).error).toBeUndefined();
 		expect(parseGlobals(["--json", "--session-stdin", "crawl"]).error).toBeUndefined();
 		expect(parseGlobals(["--json", "--session-stdin", "import-node"]).error).toBeUndefined();
+		expect(parseGlobals(["--json", "--session-stdin", "scan-node"]).error).toBeUndefined();
 	});
 
 	it("rejects interactive commands in JSON mode", () => {

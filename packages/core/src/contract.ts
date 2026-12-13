@@ -120,9 +120,40 @@ export interface Section {
 	hub_path?: string;
 	/** A resolved page's section (2.3): the section it was found in. Absent for other sections. */
 	parent?: string;
+	/** For page sections generated under a crawled web page item: the owning manifest item ID. */
+	parent_item?: string;
 	/** Subject-relative note that links the page, and the `<a id>` anchor of the block linking it. */
 	found_in?: string;
 	found_anchor?: string;
+}
+
+export interface ScanNodeSection {
+	title: string;
+	anchor: string;
+	child_count: number;
+}
+
+export interface ScanNodeChild {
+	url: string;
+	title: string;
+	type: GraphContentType;
+	section_title: string | null;
+	section_anchor: string | null;
+	/** True when this URL is not yet imported as an item and not yet tracked in `[[links]]`. */
+	is_new: boolean;
+	/** True when this URL is already imported as a manifest item. */
+	already_imported: boolean;
+}
+
+export interface ScanNodeResult {
+	url: string;
+	final_url: string;
+	kind: "page" | "file";
+	title: string;
+	type: GraphContentType;
+	sections: ScanNodeSection[];
+	children: ScanNodeChild[];
+	new_count: number;
 }
 
 export interface SubjectRef {

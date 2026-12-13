@@ -122,11 +122,12 @@ export function nodesForFolder(layout: GraphLayout, data: ListItemsResult, relat
 		if (pathInFolder(section.path, rel)) matchedSectionIds.add(section.id);
 	}
 
+	const pageNote = `${rel}.md`;
 	const matchedIds = new Set<string>();
 	for (const node of layout.nodes) {
 		if (node.section !== null && matchedSectionIds.has(node.section)) {
 			matchedIds.add(node.id);
-		} else if (pathInFolder(node.path, rel)) {
+		} else if (pathInFolder(node.path, rel) || (node.path !== null && normalizeFolderPath(node.path) === pageNote)) {
 			matchedIds.add(node.id);
 		} else if (
 			node.kind === "section" &&

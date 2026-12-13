@@ -100,6 +100,7 @@ export class CrawlWorkerPool {
 			finalUrl: page.finalUrl,
 			content: page.content,
 			notePath: page.notePath,
+			sections: page.sections,
 			links: [...links.entries()],
 		});
 		if (!response.ok) throw new Error(response.error);

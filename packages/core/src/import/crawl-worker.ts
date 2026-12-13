@@ -2,7 +2,7 @@
 // Invoked from `packages/cli/src/cli.ts` when spawned with `{ workerData: { __fptCrawlWorker: true } }`.
 
 import { parentPort } from "node:worker_threads";
-import { extractPageLinks, type ParsedCrawlPage, renderCrawlPair } from "./crawl-parse";
+import { type ExtractedSection, extractPageLinks, type ParsedCrawlPage, renderCrawlPair } from "./crawl-parse";
 
 export type WorkerRequest =
 	| { id: number; task: "extractPageLinks"; url: string; base: string; html: string }
@@ -14,6 +14,7 @@ export type WorkerRequest =
 			finalUrl: string;
 			content: string;
 			notePath: string;
+			sections?: readonly ExtractedSection[];
 			links: [string, string][];
 	  };
 
@@ -48,6 +49,7 @@ export function runCrawlWorker(): void {
 						finalUrl: msg.finalUrl,
 						content: msg.content,
 						notePath: msg.notePath,
+						sections: msg.sections,
 					},
 					linkMap,
 				);

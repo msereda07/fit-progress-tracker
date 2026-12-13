@@ -202,4 +202,76 @@ describe("nodesForFolder", () => {
 		expect(labs.some((n) => n.itemId === "lec-1")).toBe(false);
 		expect(labs.some((n) => n.itemId === "root")).toBe(false);
 	});
+
+	it("matches both a page's child folder files and its sibling <Folder>.md note in tree layout", () => {
+		const data = {
+			subject: { code: "IAL", title: "Algorithms", folder: "/vault/IAL", manifest: "/vault/IAL/IAL.toml" },
+			sections: [{ id: "crawl-section-1", title: "Algorithms", path: "Algorithms", source_url: "https://course.test/" }],
+			items: [
+				{
+					id: "root",
+					section: "crawl-section-1",
+					number: "1",
+					title: "Course Home",
+					rating: null,
+					state: "not done",
+					path: "Course Home.md",
+					address: "root",
+					source_url: "https://course.test/",
+					parent: null,
+					attachments: [],
+					subtasks: [],
+					progress: null,
+					kind: "note",
+					status: "TRACKED",
+					done: false,
+				},
+				{
+					id: "week1",
+					section: "crawl-section-1",
+					number: "2",
+					title: "Week 1",
+					rating: null,
+					state: "not done",
+					path: "Week 1.md",
+					address: "week1",
+					source_url: "https://course.test/week1",
+					parent: "root",
+					attachments: [],
+					subtasks: [],
+					progress: null,
+					kind: "note",
+					status: "TRACKED",
+					done: false,
+				},
+				{
+					id: "slides",
+					section: "crawl-section-1",
+					number: "3",
+					title: "Slides",
+					rating: null,
+					state: "not done",
+					path: "Week 1/slides.pdf",
+					address: "slides",
+					source_url: "https://course.test/week1/slides.pdf",
+					parent: "week1",
+					attachments: [],
+					subtasks: [],
+					progress: null,
+					kind: "file",
+					status: "TRACKED",
+					done: false,
+				},
+			],
+			links: [],
+			untracked: [],
+			progress,
+		} as unknown as ListItemsResult;
+
+		const layout = buildGraphLayout(data);
+		const matched = nodesForFolder(layout, data, "Week 1");
+		expect(matched.some((n) => n.itemId === "week1")).toBe(true);
+		expect(matched.some((n) => n.itemId === "slides")).toBe(true);
+		expect(matched.some((n) => n.itemId === "root")).toBe(false);
+	});
 });
