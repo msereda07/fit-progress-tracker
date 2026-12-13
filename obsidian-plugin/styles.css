@@ -848,6 +848,18 @@
 	min-height: 480px;
 }
 
+.fit-start-fields-row {
+	display: grid;
+	grid-template-columns: 1fr 2fr;
+	gap: var(--size-4-3);
+}
+
+@container (max-width: 520px) {
+	.fit-start-fields-row {
+		grid-template-columns: 1fr;
+	}
+}
+
 /* Study graph. Colours come from Obsidian theme variables only. */
 
 .fit-graph {
@@ -1117,24 +1129,65 @@
 	stroke: var(--fit-graph-line-strong);
 }
 
-/* Unfetched web links: hollow, dashed, open in the browser */
-.fit-graph-node.is-external {
+/* Out-of-range / unfetched / deleted link nodes: gray, dashed; click to select, click again to import. */
+.fit-graph-node.is-external,
+.fit-graph-node.is-gray {
 	cursor: pointer;
 }
 
-.fit-graph-node.is-external .fit-graph-body {
-	fill: var(--fit-graph-surface);
-	stroke: var(--fit-graph-line-strong);
+.fit-graph-node.is-external .fit-graph-body,
+.fit-graph-node.is-gray .fit-graph-body {
+	fill: var(--fit-graph-chrome);
+	stroke: var(--fit-graph-muted);
 	stroke-dasharray: 3 2;
 }
 
-.fit-graph-type-badge {
-	fill: var(--text-muted);
-	font-size: 8px;
+.fit-graph-node.is-gray .fit-graph-label {
+	fill: var(--fit-graph-muted);
+}
+
+.fit-graph-node.is-importing {
+	opacity: 0.55;
+	cursor: progress;
+}
+
+/* Inline Obsidian-style (Lucide) icons inside nodes */
+.fit-graph-icon {
+	color: var(--fit-graph-on-primary);
+	pointer-events: none;
+}
+
+.fit-graph-node.is-unrated .fit-graph-icon {
+	color: var(--fit-graph-attention);
+}
+
+.fit-graph-node.is-gray .fit-graph-icon,
+.fit-graph-node.is-external .fit-graph-icon {
+	color: var(--fit-graph-muted);
+}
+
+/* Rating / completion corner pill on rated or done items */
+.fit-graph-status-pill {
+	pointer-events: none;
+}
+
+.fit-graph-status-bg {
+	fill: var(--fit-graph-surface);
+	stroke: var(--fit-graph-line-strong);
+	stroke-width: 1.25px;
+	vector-effect: non-scaling-stroke;
+}
+
+.fit-graph-node.is-done .fit-graph-status-bg {
+	stroke: var(--fit-graph-done);
+}
+
+.fit-graph-status-text {
+	fill: var(--fit-graph-ink);
+	font-size: 9px;
 	font-weight: var(--font-semibold);
 	text-anchor: middle;
 	dominant-baseline: central;
-	pointer-events: none;
 }
 
 .fit-graph-type-chip {
@@ -1151,27 +1204,16 @@
 	text-decoration: line-through;
 }
 
-.fit-graph-type-shape {
+.fit-graph-type-icon {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-width: 1.6em;
-	height: 1.4em;
-	font-size: 0.75em;
-	border: 1px solid var(--fit-graph-line-strong);
+	color: var(--fit-graph-muted);
 }
 
-.fit-graph-type-chip.is-circle .fit-graph-type-shape {
-	border-radius: 999px;
-}
-
-.fit-graph-type-chip.is-square .fit-graph-type-shape {
-	border-radius: 3px;
-}
-
-.fit-graph-type-chip.is-diamond .fit-graph-type-shape {
-	border-style: dashed;
-	border-radius: 0;
+.fit-graph-type-icon .svg-icon {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
 }
 
 /* Selection ring + keyboard focus */
@@ -1184,11 +1226,13 @@
 }
 
 .fit-graph-node.is-selected .fit-graph-ring,
-.fit-graph-node.is-item:focus-visible .fit-graph-ring {
+.fit-graph-node.is-item:focus-visible .fit-graph-ring,
+.fit-graph-node.is-external:focus-visible .fit-graph-ring {
 	opacity: 1;
 }
 
-.fit-graph-node.is-item:hover .fit-graph-ring {
+.fit-graph-node.is-item:hover .fit-graph-ring,
+.fit-graph-node.is-external:hover .fit-graph-ring {
 	opacity: 0.6;
 }
 
@@ -1293,6 +1337,11 @@
 
 .fit-graph-swatch.is-unrated {
 	border: 1.5px dashed var(--fit-graph-attention);
+}
+
+.fit-graph-swatch.is-gray {
+	background: var(--fit-graph-chrome);
+	border: 1.5px dashed var(--fit-graph-muted);
 }
 
 .fit-graph-swatch.is-section {
@@ -1728,8 +1777,35 @@
 	background: transparent;
 }
 
+.fit-inspector-type-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-1);
+	flex: none;
+}
+
+.fit-inspector-type-icon {
+	display: inline-flex;
+}
+
+.fit-inspector-type-icon .svg-icon {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}
+
+.fit-inspector-url {
+	overflow-wrap: anywhere;
+	font-family: var(--font-monospace);
+}
+
+.fit-inspector-actions-block {
+	gap: var(--size-4-3);
+}
+
 .fit-inspector-actions {
+	display: flex;
 	flex-direction: row;
+	flex-wrap: wrap;
 	gap: var(--size-4-5);
 }
 
@@ -1739,6 +1815,16 @@
 
 .fit-inspector-actions .fit-inspector-link.is-muted {
 	color: var(--fit-muted);
+}
+
+.fit-inspector-remove {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--size-4-2);
+	width: 100%;
+	height: var(--input-height);
+	border-radius: var(--fit-radius-control);
 }
 
 .fit-inspector-add {

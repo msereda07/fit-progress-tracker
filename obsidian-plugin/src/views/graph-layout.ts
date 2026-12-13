@@ -1,127 +1,96 @@
 // Pure layout + viewport maths for the study graph. Must not import "obsidian".
 // Input is the `list-items` snapshot (TOML-authoritative); output is a fixed,
-// deterministic, source-order radial tree: course hub -> section hubs -> items -> attachments.
+// deterministic, source-order radial tree: course hub -> (sections ->) items -> children / links / attachments.
 
-import type { CompletionState, Int, Item, ListItemsResult, NoteLinks, Section } from "../contract";
+import { classifyPath, normalizeContentType } from "../../../packages/core/src/shared/whitelist";
+import type { CompletionState, GraphLink, Int, Item, ListItemsResult, NoteLinks, Section } from "../contract";
 import { toNumber } from "../num";
 
 export type GraphNodeKind = "course" | "section" | "item" | "attachment" | "external";
-export type GraphTone = "course" | "section" | "done" | "working" | "todo" | "unrated" | "attachment" | "external";
+export type GraphTone = "course" | "section" | "done" | "working" | "todo" | "unrated" | "attachment" | "gray";
 
-/** What a work item, attachment or unfetched link is; drawn as its own node shape and badge. */
-export type NodeType =
-	| "page"
-	| "pdf"
-	| "web"
-	| "external"
-	| "doc"
-	| "ppt"
-	| "video"
-	| "notebook"
-	| "archive"
-	| "code"
-	| "sheet"
-	| "image"
-	| "audio"
-	| "assignment"
-	| "folder"
-	| "file";
+/** The 6 content types rendered on the graph with Obsidian-style (Lucide) icons. */
+export type NodeType = "doc" | "web" | "img" | "code" | "video" | "link";
 
-export const NODE_TYPES: readonly NodeType[] = [
-	"page", "pdf", "web", "external", "doc", "ppt", "video", "notebook", "archive", "code", "sheet", "image", "audio", "assignment", "folder", "file",
-];
+export const NODE_TYPES: readonly NodeType[] = ["doc", "web", "img", "code", "video", "link"];
 
-export const NODE_TYPE_INFO: Readonly<Record<NodeType, { label: string; badge: string }>> = {
-	page: { label: "Page", badge: "" },
-	pdf: { label: "PDF", badge: "PDF" },
-	web: { label: "Web page", badge: "WEB" },
-	external: { label: "Not fetched", badge: "↗" },
-	doc: { label: "Document", badge: "DOC" },
-	ppt: { label: "Slides", badge: "PPT" },
-	video: { label: "Video", badge: "▶" },
-	notebook: { label: "Notebook", badge: "NB" },
-	archive: { label: "Archive", badge: "ZIP" },
-	code: { label: "Code", badge: "</>" },
-	sheet: { label: "Spreadsheet", badge: "XLS" },
-	image: { label: "Image", badge: "IMG" },
-	audio: { label: "Audio", badge: "♪" },
-	assignment: { label: "Assignment", badge: "✎" },
-	folder: { label: "Folder", badge: "DIR" },
-	file: { label: "Other file", badge: "FILE" },
+export interface NodeTypeInfo {
+	label: string;
+	/** Obsidian / Lucide icon name (passed to `setIcon`). */
+	icon: string;
+}
+
+export const NODE_TYPE_INFO: Readonly<Record<NodeType, NodeTypeInfo>> = {
+	doc: { label: "Document", icon: "file-text" },
+	web: { label: "Web page", icon: "globe" },
+	img: { label: "Image", icon: "image" },
+	code: { label: "Code", icon: "code" },
+	video: { label: "Video", icon: "video" },
+	link: { label: "Link", icon: "link" },
+};
+
+export interface SvgPrimitive {
+	tag: "path" | "circle" | "rect" | "polyline" | "line";
+	attrs: Record<string, string | number>;
+}
+
+/** Exact Lucide 24x24 icon primitives for inline SVG rendering inside graph nodes. */
+export const NODE_TYPE_SVG: Readonly<Record<NodeType, readonly SvgPrimitive[]>> = {
+	doc: [
+		{ tag: "path", attrs: { d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" } },
+		{ tag: "path", attrs: { d: "M14 2v4a2 2 0 0 0 2 2h4" } },
+		{ tag: "path", attrs: { d: "M10 9H8" } },
+		{ tag: "path", attrs: { d: "M16 13H8" } },
+		{ tag: "path", attrs: { d: "M16 17H8" } },
+	],
+	web: [
+		{ tag: "circle", attrs: { cx: 12, cy: 12, r: 10 } },
+		{ tag: "path", attrs: { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" } },
+		{ tag: "path", attrs: { d: "M2 12h20" } },
+	],
+	img: [
+		{ tag: "rect", attrs: { width: 18, height: 18, x: 3, y: 3, rx: 2, ry: 2 } },
+		{ tag: "circle", attrs: { cx: 9, cy: 9, r: 2 } },
+		{ tag: "path", attrs: { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" } },
+	],
+	code: [
+		{ tag: "polyline", attrs: { points: "16 18 22 12 16 6" } },
+		{ tag: "polyline", attrs: { points: "8 6 2 12 8 18" } },
+	],
+	video: [
+		{ tag: "path", attrs: { d: "m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" } },
+		{ tag: "rect", attrs: { x: 2, y: 6, width: 14, height: 12, rx: 2 } },
+	],
+	link: [
+		{ tag: "path", attrs: { d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" } },
+		{ tag: "path", attrs: { d: "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" } },
+	],
 };
 
 export type NodeShape = "circle" | "square" | "diamond";
 
-/** Notes are circles, downloaded files rounded squares, web pages and unfetched links diamonds. */
+/** Web pages are circles, downloaded file types rounded squares, links diamonds. */
 export function nodeShape(type: NodeType): NodeShape {
-	if (type === "page" || type === "assignment" || type === "folder") return "circle";
-	if (type === "web" || type === "external") return "diamond";
+	if (type === "web") return "circle";
+	if (type === "link") return "diamond";
 	return "square";
 }
 
-const EXTENSIONS: ReadonlyArray<[NodeType, readonly string[]]> = [
-	["pdf", ["pdf"]],
-	["doc", ["doc", "docx", "odt", "rtf", "txt", "tex"]],
-	["ppt", ["ppt", "pptx", "odp", "key"]],
-	["video", ["mp4", "webm", "mkv", "mov", "avi"]],
-	["notebook", ["ipynb"]],
-	["archive", ["zip", "tar", "gz", "tgz", "7z", "rar", "bz2", "xz"]],
-	["code", ["c", "h", "cc", "cpp", "hpp", "py", "js", "ts", "java", "m", "vhd", "vhdl", "v", "rs", "go", "hs", "sh", "asm", "s"]],
-	["sheet", ["xls", "xlsx", "ods", "csv"]],
-	["image", ["png", "jpg", "jpeg", "gif", "svg", "webp", "bmp"]],
-	["audio", ["wav", "mp3", "ogg", "flac", "m4a", "l16"]],
-];
-
-function extensionOf(path: string): string {
-	const name = path.slice(path.lastIndexOf("/") + 1);
-	const dot = name.lastIndexOf(".");
-	return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
-}
-
-function typeOfExtension(ext: string): NodeType | null {
-	return EXTENSIONS.find(([, list]) => list.includes(ext))?.[0] ?? null;
-}
-
-/** Type a URL suggests; null for a Moodle page (course, section, mod/page). */
-function urlType(input: string | null): NodeType | null {
-	if (input === null) return null;
-	let url: URL;
-	try {
-		url = new URL(input);
-	} catch {
-		return null;
+/** Classify a work item, attachment, or link into one of the 6 content types. */
+export function nodeType(path: string | null, url: string | null, explicit?: string | null): NodeType {
+	if (explicit !== undefined && explicit !== null) {
+		const normalized = normalizeContentType(explicit);
+		if (normalized !== undefined) return normalized;
 	}
-	const host = url.hostname.toLowerCase();
-	if (host === "moodle.vut.cz") {
-		const mod = /^\/mod\/([a-z0-9_]+)\/view\.php$/.exec(url.pathname)?.[1];
-		if (mod === "assign") return "assignment";
-		if (mod === "folder") return "folder";
-		if (mod === "url") return "web";
-		return null;
-	}
-	if (/(^|\.)(youtube\.com|youtu\.be|vimeo\.com)$/.test(host)) return "video";
-	if (host === "colab.research.google.com") return "notebook";
-	return typeOfExtension(extensionOf(url.pathname)) ?? "web";
+	return classifyPath(path, url);
 }
 
-/** A work item's or attachment's type: a downloaded file by its extension, a note or fileless item by its source URL. */
-export function nodeType(path: string | null, url: string | null): NodeType {
-	if (path !== null) {
-		const ext = extensionOf(path);
-		const byExt = typeOfExtension(ext);
-		if (byExt !== null) return byExt;
-		if (ext !== "md") return "file";
-	}
-	const byUrl = urlType(url);
-	if (byUrl === "assignment" || byUrl === "folder" || byUrl === "video" || byUrl === "notebook" || byUrl === "web") return byUrl;
-	return path === null && byUrl !== null ? byUrl : "page";
-}
 export type GraphFilter = "all" | "todo" | "working" | "done" | "unrated";
 
 export interface GraphNode {
 	id: string;
 	kind: GraphNodeKind;
-	/** Text drawn next to the node (truncated for items). */
+	/** Text drawn next to the node (truncated for items/links). */
 	label: string;
 	/** Untruncated text for tooltips. */
 	title: string;
@@ -129,8 +98,10 @@ export interface GraphNode {
 	y: number;
 	r: number;
 	tone: GraphTone;
-	/** Unrated items: dashed outline. */
+	/** Unrated items and gray/unfetched links: dashed outline. */
 	dashed: boolean;
+	/** True for items out of crawl range / unfetched / deleted links (rendered gray; second-click imports). */
+	gray?: boolean;
 	/** Effective rating 1..10, null when unrated. A hand-edited manifest can hold any integer, kept exact. */
 	rating: Int | null;
 	state: CompletionState | null;
@@ -138,6 +109,12 @@ export interface GraphNode {
 	section: string | null;
 	/** `--item` selector for item nodes. */
 	address: string | null;
+	/** Manifest item id (`item.id`), used for deleteNode / removeItem. */
+	itemId?: string | null;
+	/** Manifest link id (`[[links]]`), used for selection / removal / import. */
+	linkId?: string | null;
+	/** Manifest parent item or link id (for `import-node --parent`). */
+	parentItemId?: string | null;
 	/** Numeric path within the section (item nodes). */
 	number: string | null;
 	/** Subject-relative note path (item nodes) or attachment path. */
@@ -145,10 +122,12 @@ export interface GraphNode {
 	parent: string | null;
 	/** Section nodes: the notes a click opens (see `sectionTarget`). */
 	links?: SectionLinks;
-	/** Item, attachment and external nodes. */
+	/** Item, attachment and external/gray nodes. */
 	type?: NodeType;
-	/** External nodes: the unfetched link. */
+	/** External/gray nodes and crawled items: the source URL. */
 	url?: string;
+	/** Why a gray link node was not imported ("depth", "url_whitelist", "type_whitelist", "deleted", "removed", "external"). */
+	reason?: string;
 }
 
 export interface SectionLinks {
@@ -217,6 +196,7 @@ export const COURSE_RADIUS = 32;
 export const SECTION_RADIUS = 21;
 export const ATTACHMENT_RADIUS = 5;
 export const UNRATED_RADIUS = 12;
+export const EXTERNAL_RADIUS = 12;
 export const MIN_RATING = 1;
 export const MAX_RATING = 10;
 
@@ -227,6 +207,8 @@ const ITEM_SPACING_MIN = 64;
 const ITEM_SPACING_PAD = 28;
 const ATTACHMENT_DISTANCE = 26;
 const ATTACHMENT_FAN = 0.6;
+const EXTERNAL_DISTANCE = 62;
+const EXTERNAL_FAN = 0.42;
 const LABEL_MAX = 18;
 const LABEL_HALF_WIDTH = 64;
 const LABEL_HEIGHT = 26;
@@ -289,6 +271,160 @@ function itemSpacing(item: Item): number {
 	return Math.max(ITEM_SPACING_MIN, 2 * nodeRadius(effectiveRating(item)) + ITEM_SPACING_PAD);
 }
 
+/** True when this subject uses a generic crawl hierarchy rather than multi-section buckets. */
+function isCrawlHierarchy(data: ListItemsResult): boolean {
+	if (data.sections.length === 1 && data.sections[0].id.startsWith("crawl-")) return true;
+	if (data.sections.length <= 1 && data.items.some((item) => item.parent != null)) return true;
+	if (data.sections.length === 1 && data.items.length === 0 && (data.links?.length ?? 0) > 0) return true;
+	return false;
+}
+
+function addAttachments(nodes: GraphNode[], edges: GraphEdge[], item: Item, itemNodeId: string, x: number, y: number, r: number, angle: number): void {
+	const attachments = item.attachments;
+	attachments.forEach((attachment, k) => {
+		const attachmentAngle = angle + (k - (attachments.length - 1) / 2) * ATTACHMENT_FAN;
+		const distance = r + ATTACHMENT_DISTANCE;
+		const attachmentId = `attachment:${itemNodeId}:${attachment.id ?? `#${k}`}`;
+		nodes.push({
+			id: attachmentId,
+			kind: "attachment",
+			label: "",
+			title: attachment.path ?? attachment.source_url ?? attachment.id ?? "",
+			x: round(x + distance * Math.cos(attachmentAngle)),
+			y: round(y + distance * Math.sin(attachmentAngle)),
+			r: ATTACHMENT_RADIUS,
+			tone: "attachment",
+			dashed: false,
+			rating: null,
+			state: null,
+			section: item.section,
+			address: null,
+			number: null,
+			path: attachment.path,
+			parent: itemNodeId,
+			type: nodeType(attachment.path, attachment.source_url),
+		});
+		edges.push({ id: `${itemNodeId}>${attachmentId}`, from: itemNodeId, to: attachmentId });
+	});
+}
+
+function itemKey(item: Item): string {
+	return item.id ?? `${item.section}:${item.number}`;
+}
+
+function buildCrawlItemTree(nodes: GraphNode[], edges: GraphEdge[], data: ListItemsResult, courseId: string): Map<string, string> {
+	const manifestIdToNodeId = new Map<string, string>();
+	const itemByManifestId = new Map<string, Item>();
+	for (const item of data.items) {
+		const key = itemKey(item);
+		const nodeId = `item:${item.section}:${item.number}`;
+		manifestIdToNodeId.set(key, nodeId);
+		itemByManifestId.set(key, item);
+	}
+
+	const childrenOf = new Map<string, Item[]>();
+	const roots: Item[] = [];
+	const hasAncestor = (start: string, target: string): boolean => {
+		let cursor: string | null | undefined = start;
+		const seen = new Set<string>();
+		while (cursor && !seen.has(cursor)) {
+			if (cursor === target) return true;
+			seen.add(cursor);
+			cursor = itemByManifestId.get(cursor)?.parent ?? null;
+		}
+		return false;
+	};
+
+	for (const item of data.items) {
+		const key = itemKey(item);
+		const parentKey = item.parent ?? null;
+		if (parentKey && itemByManifestId.has(parentKey) && parentKey !== key && !hasAncestor(parentKey, key)) {
+			const list = childrenOf.get(parentKey) ?? [];
+			list.push(item);
+			childrenOf.set(parentKey, list);
+		} else {
+			roots.push(item);
+		}
+	}
+
+	const leafWeight = new Map<string, number>();
+	const computeWeight = (item: Item): number => {
+		const key = itemKey(item);
+		const children = childrenOf.get(key) ?? [];
+		const w = children.length === 0 ? 1 : children.reduce((sum, c) => sum + computeWeight(c), 0);
+		leafWeight.set(key, w);
+		return w;
+	};
+	for (const root of roots) computeWeight(root);
+
+	const depthItems = new Map<number, Item[]>();
+	const collectDepth = (item: Item, depth: number): void => {
+		const list = depthItems.get(depth) ?? [];
+		list.push(item);
+		depthItems.set(depth, list);
+		for (const child of childrenOf.get(itemKey(item)) ?? []) collectDepth(child, depth + 1);
+	};
+	for (const root of roots) collectDepth(root, 1);
+
+	const ringRadius = new Map<number, number>();
+	let prevRing = 0;
+	const maxDepth = Math.max(0, ...depthItems.keys());
+	for (let d = 1; d <= maxDepth; d++) {
+		const list = depthItems.get(d) ?? [];
+		const spacing = list.length > 0 ? Math.max(...list.map(itemSpacing)) : ITEM_SPACING_MIN;
+		const minRing = Math.max(prevRing + ITEM_RING_GAP, (list.length * spacing) / (2 * Math.PI));
+		ringRadius.set(d, minRing);
+		prevRing = minRing;
+	}
+
+	const place = (list: Item[], parentNodeId: string, depth: number, startAngle: number, wedge: number): void => {
+		if (list.length === 0) return;
+		const total = list.reduce((sum, item) => sum + (leafWeight.get(itemKey(item)) ?? 1), 0);
+		const ring = ringRadius.get(depth) ?? depth * ITEM_RING_GAP;
+		let cursor = startAngle;
+		for (const item of list) {
+			const key = itemKey(item);
+			const w = leafWeight.get(key) ?? 1;
+			const slice = (wedge * w) / total;
+			const angle = cursor + slice / 2;
+			const rating = effectiveRating(item);
+			const r = nodeRadius(rating);
+			const nodeId = manifestIdToNodeId.get(key) as string;
+			const x = ring * Math.cos(angle);
+			const y = ring * Math.sin(angle);
+			nodes.push({
+				id: nodeId,
+				kind: "item",
+				label: truncateLabel(item.title),
+				title: item.title,
+				x: round(x),
+				y: round(y),
+				r,
+				tone: itemTone(item.state, rating !== null),
+				dashed: rating === null,
+				rating,
+				state: item.state,
+				section: item.section,
+				address: item.address ?? item.id,
+				itemId: item.id,
+				parentItemId: item.parent ?? null,
+				number: item.number,
+				path: item.path,
+				parent: parentNodeId,
+				type: nodeType(item.path, item.source_url, item.node_type),
+				url: item.source_url ?? undefined,
+			});
+			edges.push({ id: `${parentNodeId}>${nodeId}`, from: parentNodeId, to: nodeId });
+			addAttachments(nodes, edges, item, nodeId, x, y, r, angle);
+			place(childrenOf.get(key) ?? [], nodeId, depth + 1, cursor, slice);
+			cursor += slice;
+		}
+	};
+
+	place(roots, courseId, 1, -Math.PI / 2, 2 * Math.PI);
+	return manifestIdToNodeId;
+}
+
 /** Deterministic: the same snapshot always yields identical nodes, edges and bounds. */
 export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLinks[] = []): GraphLayout {
 	const nodes: GraphNode[] = [];
@@ -314,133 +450,229 @@ export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLink
 		parent: null,
 	});
 
-	const groups = groupSections(data);
-	if (groups.length > 0) {
-		const weights = groups.map((g) => Math.max(1, g.items.length));
-		const totalWeight = weights.reduce((a, b) => a + b, 0);
-		const wedges = weights.map((w) => (2 * Math.PI * w) / totalWeight);
+	let manifestIdToNodeId = new Map<string, string>();
+	if (isCrawlHierarchy(data)) {
+		manifestIdToNodeId = buildCrawlItemTree(nodes, edges, data, courseId);
+	} else {
+		const groups = groupSections(data);
+		if (groups.length > 0) {
+			const weights = groups.map((g) => Math.max(1, g.items.length));
+			const totalWeight = weights.reduce((a, b) => a + b, 0);
+			const wedges = weights.map((w) => (2 * Math.PI * w) / totalWeight);
 
-		const sectionRing = Math.max(SECTION_RING_MIN, (groups.length * SECTION_SPACING) / (2 * Math.PI));
-		let itemRing = sectionRing + ITEM_RING_GAP;
-		groups.forEach((group, index) => {
-			if (group.items.length === 0) return;
-			const spacing = Math.max(...group.items.map(itemSpacing));
-			itemRing = Math.max(itemRing, (group.items.length * spacing) / wedges[index]);
-		});
-
-		let start = -Math.PI / 2;
-		const groupIds = new Set(groups.map((g) => g.id));
-		groups.forEach((group, index) => {
-			const wedge = wedges[index];
-			const centre = start + wedge / 2;
-			const sectionId = `section:${group.id}`;
-			const section = group.section;
-			// A resolved page's section hangs off the section it was found in.
-			const parentId = section?.parent !== undefined && section.parent !== group.id && groupIds.has(section.parent) ? `section:${section.parent}` : courseId;
-			const page =
-				section?.parent === undefined
-					? null
-					: (group.items.find((i) => i.source_url !== null && i.source_url === section.source_url && (i.path ?? "").endsWith(".md"))?.path ?? null);
-			nodes.push({
-				id: sectionId,
-				kind: "section",
-				label: group.title,
-				title: group.title,
-				x: round(sectionRing * Math.cos(centre)),
-				y: round(sectionRing * Math.sin(centre)),
-				r: SECTION_RADIUS,
-				tone: "section",
-				dashed: false,
-				rating: null,
-				state: null,
-				section: group.id,
-				address: null,
-				number: null,
-				path: null,
-				parent: parentId,
-				links: {
-					hub: section?.hub_path ?? null,
-					foundIn: section?.found_in ?? null,
-					foundAnchor: section?.found_anchor ?? null,
-					page,
-					url: section?.parent === undefined ? null : (section.source_url ?? null),
-				},
+			const sectionRing = Math.max(SECTION_RING_MIN, (groups.length * SECTION_SPACING) / (2 * Math.PI));
+			let itemRing = sectionRing + ITEM_RING_GAP;
+			groups.forEach((group, index) => {
+				if (group.items.length === 0) return;
+				const spacing = Math.max(...group.items.map(itemSpacing));
+				itemRing = Math.max(itemRing, (group.items.length * spacing) / wedges[index]);
 			});
-			edges.push({ id: `${parentId}>${sectionId}`, from: parentId, to: sectionId });
 
-			const count = group.items.length;
-			group.items.forEach((item, itemIndex) => {
-				const angle = start + ((itemIndex + 0.5) / count) * wedge;
-				const rating = effectiveRating(item);
-				const r = nodeRadius(rating);
-				const itemNodeId = `item:${group.id}:${item.number}`;
-				const x = itemRing * Math.cos(angle);
-				const y = itemRing * Math.sin(angle);
+			let start = -Math.PI / 2;
+			const groupIds = new Set(groups.map((g) => g.id));
+			for (const group of groups) {
+				for (const item of group.items) {
+					if (item.id !== null) manifestIdToNodeId.set(item.id, `item:${group.id}:${item.number}`);
+				}
+			}
+
+			groups.forEach((group, index) => {
+				const wedge = wedges[index];
+				const centre = start + wedge / 2;
+				const sectionId = `section:${group.id}`;
+				const section = group.section;
+				// A resolved page's section hangs off the section it was found in.
+				const parentId = section?.parent !== undefined && section.parent !== group.id && groupIds.has(section.parent) ? `section:${section.parent}` : courseId;
+				const page =
+					section?.parent === undefined
+						? null
+						: (group.items.find((i) => i.source_url !== null && i.source_url === section.source_url && (i.path ?? "").endsWith(".md"))?.path ?? null);
 				nodes.push({
-					id: itemNodeId,
-					kind: "item",
-					label: truncateLabel(item.title),
-					title: item.title,
-					x: round(x),
-					y: round(y),
-					r,
-					tone: itemTone(item.state, rating !== null),
-					dashed: rating === null,
-					rating,
-					state: item.state,
+					id: sectionId,
+					kind: "section",
+					label: group.title,
+					title: group.title,
+					x: round(sectionRing * Math.cos(centre)),
+					y: round(sectionRing * Math.sin(centre)),
+					r: SECTION_RADIUS,
+					tone: "section",
+					dashed: false,
+					rating: null,
+					state: null,
 					section: group.id,
-					address: item.address ?? item.id,
-					number: item.number,
-					path: item.path,
-					parent: sectionId,
-					type: nodeType(item.path, item.source_url),
+					address: null,
+					number: null,
+					path: null,
+					parent: parentId,
+					links: {
+						hub: section?.hub_path ?? null,
+						foundIn: section?.found_in ?? null,
+						foundAnchor: section?.found_anchor ?? null,
+						page,
+						url: section?.parent === undefined ? null : (section.source_url ?? null),
+					},
 				});
-				edges.push({ id: `${sectionId}>${itemNodeId}`, from: sectionId, to: itemNodeId });
+				edges.push({ id: `${parentId}>${sectionId}`, from: parentId, to: sectionId });
 
-				const attachments = item.attachments;
-				attachments.forEach((attachment, k) => {
-					const attachmentAngle = angle + (k - (attachments.length - 1) / 2) * ATTACHMENT_FAN;
-					const distance = r + ATTACHMENT_DISTANCE;
-					const attachmentId = `attachment:${itemNodeId}:${attachment.id ?? `#${k}`}`;
+				const count = group.items.length;
+				group.items.forEach((item, itemIndex) => {
+					const angle = start + ((itemIndex + 0.5) / count) * wedge;
+					const rating = effectiveRating(item);
+					const r = nodeRadius(rating);
+					const itemNodeId = `item:${group.id}:${item.number}`;
+					const x = itemRing * Math.cos(angle);
+					const y = itemRing * Math.sin(angle);
+					const itemParentNode = item.parent ? (manifestIdToNodeId.get(item.parent) ?? sectionId) : sectionId;
 					nodes.push({
-						id: attachmentId,
-						kind: "attachment",
-						label: "",
-						title: attachment.path ?? attachment.source_url ?? attachment.id ?? "",
-						x: round(x + distance * Math.cos(attachmentAngle)),
-						y: round(y + distance * Math.sin(attachmentAngle)),
-						r: ATTACHMENT_RADIUS,
-						tone: "attachment",
-						dashed: false,
-						rating: null,
-						state: null,
+						id: itemNodeId,
+						kind: "item",
+						label: truncateLabel(item.title),
+						title: item.title,
+						x: round(x),
+						y: round(y),
+						r,
+						tone: itemTone(item.state, rating !== null),
+						dashed: rating === null,
+						rating,
+						state: item.state,
 						section: group.id,
-						address: null,
-						number: null,
-						path: attachment.path,
-						parent: itemNodeId,
-						type: nodeType(attachment.path, attachment.source_url),
+						address: item.address ?? item.id,
+						itemId: item.id,
+						parentItemId: item.parent ?? null,
+						number: item.number,
+						path: item.path,
+						parent: itemParentNode,
+						type: nodeType(item.path, item.source_url, item.node_type),
+						url: item.source_url ?? undefined,
 					});
-					edges.push({ id: `${itemNodeId}>${attachmentId}`, from: itemNodeId, to: attachmentId });
+					edges.push({ id: `${itemParentNode}>${itemNodeId}`, from: itemParentNode, to: itemNodeId });
+					addAttachments(nodes, edges, item, itemNodeId, x, y, r, angle);
 				});
+				start += wedge;
 			});
-			start += wedge;
-		});
+		}
 	}
 
-	addExternals(nodes, edges, data, links, courseId);
+	const recordedUrls = addManifestLinks(nodes, edges, data, manifestIdToNodeId, courseId);
+	addExternals(nodes, edges, data, links, courseId, recordedUrls);
 	return { nodes, edges, bounds: boundsOf(nodes) };
 }
 
-const EXTERNAL_RADIUS = 9;
-const EXTERNAL_DISTANCE = 56;
-const EXTERNAL_FAN = 0.35;
+function linkTooltip(link: GraphLink): string {
+	const status =
+		link.reason === "deleted"
+			? "deleted link (click again to import)"
+			: link.reason === "removed"
+				? "removed link (click again to import)"
+				: "out of crawl range (click again to import)";
+	return `${link.title} - ${status}: ${link.url}`;
+}
+
+/** Place every manifest `[[links]]` entry as a gray node attached to its parent (item, link, section, or course). */
+function addManifestLinks(
+	nodes: GraphNode[],
+	edges: GraphEdge[],
+	data: ListItemsResult,
+	manifestIdToNodeId: ReadonlyMap<string, string>,
+	courseId: string,
+): Set<string> {
+	const recordedUrls = new Set<string>();
+	const manifestLinks = data.links ?? [];
+	if (manifestLinks.length === 0) return recordedUrls;
+
+	const byId = new Map(nodes.map((n) => [n.id, n]));
+	const linkNodeIds = new Map<string, string>();
+	for (const link of manifestLinks) {
+		linkNodeIds.set(link.id, `link:${link.id}`);
+		recordedUrls.add(link.url);
+	}
+
+	const sectionNodeIds = new Set(nodes.filter((n) => n.kind === "section").map((n) => n.section as string));
+	const resolveOwner = (link: GraphLink): string => {
+		if (link.parent) {
+			const itemNode = manifestIdToNodeId.get(link.parent);
+			if (itemNode && byId.has(itemNode)) return itemNode;
+			const linkNode = linkNodeIds.get(link.parent);
+			if (linkNode && byId.has(linkNode)) return linkNode;
+			if (sectionNodeIds.has(link.parent) && byId.has(`section:${link.parent}`)) return `section:${link.parent}`;
+		}
+		return courseId;
+	};
+
+	const pending = new Set(manifestLinks);
+	// Place links whose parent is already placed first (handles chains where a removed item's children hang off its link).
+	while (pending.size > 0) {
+		const ready: GraphLink[] = [];
+		for (const link of pending) {
+			const parentLinkNode = link.parent ? linkNodeIds.get(link.parent) : undefined;
+			if (parentLinkNode === undefined || byId.has(parentLinkNode)) ready.push(link);
+		}
+		const batch = ready.length > 0 ? ready : [...pending];
+		const grouped = new Map<string, GraphLink[]>();
+		for (const link of batch) {
+			pending.delete(link);
+			const owner = resolveOwner(link);
+			const list = grouped.get(owner) ?? [];
+			list.push(link);
+			grouped.set(owner, list);
+		}
+		for (const [owner, list] of grouped) {
+			const at = byId.get(owner) ?? byId.get(courseId)!;
+			const outward = at.x === 0 && at.y === 0 ? null : Math.atan2(at.y, at.x);
+			list.forEach((link, k) => {
+				const angle = outward === null ? -Math.PI / 2 + (2 * Math.PI * k) / list.length : outward + (k - (list.length - 1) / 2) * EXTERNAL_FAN;
+				const distance = at.r + EXTERNAL_DISTANCE;
+				const id = linkNodeIds.get(link.id) as string;
+				const node: GraphNode = {
+					id,
+					kind: "external",
+					label: truncateLabel(link.title),
+					title: linkTooltip(link),
+					x: round(at.x + distance * Math.cos(angle)),
+					y: round(at.y + distance * Math.sin(angle)),
+					r: EXTERNAL_RADIUS,
+					tone: "gray",
+					dashed: true,
+					gray: true,
+					rating: null,
+					state: null,
+					section: at.section,
+					address: null,
+					itemId: null,
+					linkId: link.id,
+					parentItemId: link.parent ?? null,
+					number: null,
+					path: null,
+					parent: owner,
+					type: nodeType(null, link.url, link.type),
+					url: link.url,
+					reason: link.reason,
+				};
+				nodes.push(node);
+				byId.set(id, node);
+				edges.push({ id: `${owner}>${id}`, from: owner, to: id });
+			});
+		}
+	}
+	return recordedUrls;
+}
 
 /**
- * One dashed node per unfetched web link (`links`), next to the item whose note links it, else the section whose hub
- * links it, else the course. A link several notes share is one node with an edge from each.
+ * Fallback: one gray dashed node per unfetched web link from `links` not already in `[[links]]` or imported items.
  */
-function addExternals(nodes: GraphNode[], edges: GraphEdge[], data: ListItemsResult, links: readonly NoteLinks[], courseId: string): void {
+function addExternals(
+	nodes: GraphNode[],
+	edges: GraphEdge[],
+	data: ListItemsResult,
+	links: readonly NoteLinks[],
+	courseId: string,
+	recordedUrls: ReadonlySet<string>,
+): void {
+	if (links.length === 0) return;
+	const importedUrls = new Set<string>();
+	for (const item of data.items) {
+		if (item.source_url) importedUrls.add(item.source_url);
+	}
 	const owners = new Map<string, string>();
 	for (const node of nodes) if (node.kind === "item" && node.path !== null && !owners.has(node.path)) owners.set(node.path, node.id);
 	for (const section of data.sections) {
@@ -449,11 +681,12 @@ function addExternals(nodes: GraphNode[], edges: GraphEdge[], data: ListItemsRes
 	const byId = new Map(nodes.map((n) => [n.id, n]));
 	const planned = new Map<string, { owner: string; url: string; label: string }[]>();
 	const seen = new Map<string, string>();
-	const edgeIds = new Set<string>();
+	const edgeIds = new Set(edges.map((e) => e.id));
 	for (const note of links) {
 		const owner = owners.get(note.path) ?? courseId;
 		for (const link of note.links) {
 			if (link.origin !== "web") continue;
+			if (recordedUrls.has(link.url) || importedUrls.has(link.url)) continue;
 			const id = `external:${link.url}`;
 			if (!seen.has(id)) {
 				seen.set(id, owner);
@@ -474,26 +707,30 @@ function addExternals(nodes: GraphNode[], edges: GraphEdge[], data: ListItemsRes
 		list.forEach((link, k) => {
 			const angle = outward === null ? (2 * Math.PI * k) / list.length : outward + (k - (list.length - 1) / 2) * EXTERNAL_FAN;
 			const distance = at.r + EXTERNAL_DISTANCE;
-			const type = nodeType(null, link.url);
 			nodes.push({
 				id: `external:${link.url}`,
 				kind: "external",
 				label: truncateLabel(link.label),
-				title: `${link.label} - not fetched: ${link.url}`,
+				title: `${link.label} - not fetched (click again to import): ${link.url}`,
 				x: round(at.x + distance * Math.cos(angle)),
 				y: round(at.y + distance * Math.sin(angle)),
 				r: EXTERNAL_RADIUS,
-				tone: "external",
+				tone: "gray",
 				dashed: true,
+				gray: true,
 				rating: null,
 				state: null,
 				section: at.section,
 				address: null,
+				itemId: null,
+				linkId: null,
+				parentItemId: at.itemId ?? null,
 				number: null,
 				path: null,
 				parent: owner,
-				type: type === "page" || type === "web" ? "external" : type,
+				type: nodeType(null, link.url),
 				url: link.url,
+				reason: "external",
 			});
 		});
 	}
@@ -507,7 +744,7 @@ export function boundsOf(nodes: readonly GraphNode[]): GraphBounds {
 	let maxX = -Infinity;
 	let maxY = -Infinity;
 	for (const node of nodes) {
-		const labelled = node.kind === "section" || node.kind === "item";
+		const labelled = node.kind === "section" || node.kind === "item" || node.kind === "external";
 		const halfWidth = labelled ? Math.max(node.r, LABEL_HALF_WIDTH) : node.r;
 		minX = Math.min(minX, node.x - halfWidth);
 		maxX = Math.max(maxX, node.x + halfWidth);
@@ -517,7 +754,7 @@ export function boundsOf(nodes: readonly GraphNode[]): GraphBounds {
 	return { minX, minY, maxX, maxY };
 }
 
-/** Item nodes outside the filter are dimmed by the view; hubs and attachments always match. */
+/** Item nodes outside the filter are dimmed by the view; hubs, gray links and attachments always match. */
 export function matchesFilter(node: GraphNode, filter: GraphFilter): boolean {
 	if (node.kind !== "item" || filter === "all") return true;
 	switch (filter) {

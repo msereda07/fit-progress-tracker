@@ -5,19 +5,21 @@
 import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import { errorCode } from "@fpt/core/src/errors";
+import { runCrawl, runImportNode, sessionFromPayload } from "@fpt/core/src/import/crawl";
 import { runExplicit, runSelection } from "@fpt/core/src/import/live";
 import { endpointId } from "@fpt/core/src/import/moodle";
 import { countEvent, type ImportReport, type ImportSink, importSaved } from "@fpt/core/src/import/saved";
 import { checkCourse, importCourse, listCourses, sessionCheck } from "@fpt/core/src/import/session";
 import { importLinks, run as webRun, unresolvedLinks } from "@fpt/core/src/import/web";
 import { splitWhitespace } from "@fpt/core/src/shared/text";
-import { itemJson, moodleSourceId, sectionsJson, subjectJson } from "@fpt/core/src/json";
+import { itemJson, linksJson, moodleSourceId, sectionsJson, subjectJson } from "@fpt/core/src/json";
 import { adopt } from "@fpt/core/src/storage/adopt";
 import { relativeFile, statuses } from "@fpt/core/src/storage/discovery";
 import { addItem, addSection, addSubtask, rateTarget, setDoneTarget, toggleTarget } from "@fpt/core/src/storage/edit";
 import { entries, field, newSubject, publishNew, rating } from "@fpt/core/src/storage/manifest";
 import { createNote, discardNote } from "@fpt/core/src/storage/notes";
 import { project } from "@fpt/core/src/storage/projection";
+import { deleteNodeToLink, removeItemWithChildrenAsLinks } from "@fpt/core/src/storage/remove";
 import { toJson } from "@fpt/core/src/serialize";
 import { completionState as completion, refreshProgress } from "@fpt/core/src/storage/progress";
 import {
@@ -152,7 +154,7 @@ async function shell(root: string): Promise<void> {
 	}
 }
 
-const NO_SEMESTER_FALLBACK = new Set(["list-semesters", "import-moodle", "import-web", "session-check", "check-moodle"]);
+const NO_SEMESTER_FALLBACK = new Set(["list-semesters", "import-moodle", "import-web", "crawl", "session-check", "check-moodle"]);
 
 export async function dispatch(root: string, args: readonly string[], active: string | null, out: Out): Promise<void> {
 	const command = args[0] ?? "--help";
@@ -214,6 +216,25 @@ export async function execute(root: string, command: string, options: Options, o
 				out,
 			);
 			return reportImport(out, report, "web");
+		}
+		case "crawl": {
+			allowed(options, ["--url", "--destination", "--code", "--title", "--depth", "--max-file-mib", "--allow-urls", "--allow-types"]);
+			const limits = liveLimits(options);
+			const destination = need(options, "--destination");
+			const url = options.get("--url") ?? null;
+			const session = out.sessionStdin ? sessionFromPayload(await out.sessionPayload(command), url) : null;
+			const report = await runCrawl(session, url, destination, options.get("--code") ?? null, options.get("--title") ?? null, limits, out);
+			return reportImport(out, report, "crawl");
+		}
+		case "import-node": {
+			allowed(options, ["--semester", "--subject", "--url", "--parent", "--max-file-mib", "--allow-urls", "--allow-types"]);
+			const path = selected(root, options);
+			const url = need(options, "--url");
+			const parentId = options.get("--parent") ?? null;
+			const limits = liveLimits(options);
+			const session = out.sessionStdin ? sessionFromPayload(await out.sessionPayload(command), url) : null;
+			const report = await runImportNode(session, url, parentId, nodePath.dirname(path), limits, out);
+			return reportImport(out, report, "crawl");
 		}
 		case "links": {
 			allowed(options, ["--semester", "--subject"]);
@@ -341,6 +362,8 @@ export async function execute(root: string, command: string, options: Options, o
 		case "list-sections":
 		case "rate":
 		case "done":
+		case "delete-node":
+		case "remove-item":
 			return studyCommand(root, command, options, out);
 		case "adopt":
 			return adoptCommand(root, options, out);
@@ -475,6 +498,8 @@ const STUDY_OPTIONS: Readonly<Record<string, readonly string[]>> = {
 	done: ["--semester", "--subject", "--section", "--item", "--set"],
 	"list-items": ["--semester", "--subject"],
 	"list-sections": ["--semester", "--subject"],
+	"delete-node": ["--semester", "--subject", "--id"],
+	"remove-item": ["--semester", "--subject", "--id"],
 };
 
 function studyCommand(root: string, command: string, options: Options, out: Out): void {
@@ -574,6 +599,7 @@ function studyCommand(root: string, command: string, options: Options, out: Out)
 				subject: subjectJson(path, doc),
 				sections: sectionsJson(doc),
 				items,
+				links: linksJson(doc),
 				untracked: found.untracked,
 				progress: stats.toJSON(),
 			};
@@ -601,6 +627,32 @@ function studyCommand(root: string, command: string, options: Options, out: Out)
 			out.line(`${item} done=${done}`);
 			out.line(`${subject} ${stats}`);
 			out.result = { item, done, progress: stats.toJSON(), manifest: absolute(path) };
+			return;
+		}
+		case "delete-node": {
+			const targetId = need(options, "--id");
+			const outcome = deleteNodeToLink(nodePath.dirname(path), doc, targetId);
+			saveProgress(path, doc, bytes);
+			out.line(`${targetId} -> ${outcome.linkId ?? "removed"}`);
+			out.result = {
+				link_id: outcome.linkId,
+				removed_items: outcome.removedItems,
+				removed_links: outcome.removedLinks,
+				manifest: absolute(path),
+			};
+			return;
+		}
+		case "remove-item": {
+			const targetId = need(options, "--id");
+			const outcome = removeItemWithChildrenAsLinks(nodePath.dirname(path), doc, targetId);
+			saveProgress(path, doc, bytes);
+			out.line(`removed ${targetId}`);
+			out.result = {
+				removed_items: outcome.removedItems,
+				removed_links: outcome.removedLinks,
+				created_links: outcome.createdLinks,
+				manifest: absolute(path),
+			};
 			return;
 		}
 		default:

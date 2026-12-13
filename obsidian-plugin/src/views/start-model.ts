@@ -82,7 +82,7 @@ export function failureLabel(code?: string | null, message?: string | null): str
 
 // ---- activity: events -> progress and outcome rows ----
 
-export type ActivitySource = "local-folder" | "saved-import" | "moodle-import" | "links-import";
+export type ActivitySource = "local-folder" | "saved-import" | "moodle-import" | "links-import" | "crawl";
 export type ActivityStatus = "running" | "cancelling" | "done" | "failed" | "cancelled";
 export type RowState = "done" | "failed" | "muted";
 
@@ -224,10 +224,12 @@ export function phaseText(activity: Activity): string {
 			return "Waiting for sign-in";
 		case "course":
 			return "Reading course";
+		case "crawl":
+			return "Crawling pages and files";
 		case "pages":
-			return "Reading course pages";
+			return activity.source === "crawl" ? "Crawling pages" : "Reading course pages";
 		case "files":
-			return "Downloading course files";
+			return activity.source === "crawl" ? "Downloading files" : "Downloading course files";
 		case "publish":
 			return activity.source === "saved-import" ? "Importing saved page" : "Publishing notes and files";
 		case "cleanup":
@@ -495,6 +497,51 @@ export function savedImportDestination(
 		return { ok: false, message: "Enter a folder name without slashes." };
 	}
 	return { ok: true, destination: join(workspaceRoot, ...semester.split("/"), name) };
+}
+
+/** Derive a fallback uppercase subject code from a URL when the user leaves the code blank. */
+export function defaultCrawlCode(inputUrl: string): string {
+	try {
+		const url = new URL(inputUrl);
+		const parts = url.pathname.split("/").filter(Boolean);
+		for (let i = parts.length - 1; i >= 0; i--) {
+			const cleaned = parts[i].replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+			if (cleaned.length >= 2 && cleaned.length <= 12 && !["INDEX", "VIEW", "COURSE", "PUBLIC", "LOCAL", "CUSTOMFRONTPAGE"].includes(cleaned)) {
+				return cleaned;
+			}
+		}
+		const hostPart = url.hostname.split(".").find((s) => s !== "www" && s.length >= 2) ?? "WEB";
+		const cleanedHost = hostPart.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 10);
+		return cleanedHost || "WEB";
+	} catch {
+		return "WEB";
+	}
+}
+
+/** Validate and compute the destination folder for a generic crawl import. */
+export function crawlDestination(
+	workspaceRoot: string,
+	semester: string,
+	rawCode: string,
+	rawTitle: string,
+	url: string,
+): { ok: true; code: string; title: string | null; destination: string } | { ok: false; message: string } {
+	if (!workspaceRoot) return { ok: false, message: "No workspace root configured." };
+	if (!isSemester(semester)) return { ok: false, message: "Choose or add a semester first." };
+	const code = (rawCode.trim() || defaultCrawlCode(url)).toUpperCase();
+	if (!/^[A-Z0-9]+$/.test(code)) {
+		return { ok: false, message: "Subject code must use capital letters and digits (e.g. IAL or MOODLE)." };
+	}
+	const title = rawTitle.trim() || null;
+	const slug = title
+		? title
+				.normalize("NFKD")
+				.replace(/[\u0300-\u036f]/g, "")
+				.replace(/[^a-zA-Z0-9]+/g, "-")
+				.replace(/^-+|-+$/g, "")
+		: "";
+	const folder = slug ? `${code}-${slug}` : code;
+	return { ok: true, code, title, destination: join(workspaceRoot, ...semester.split("/"), folder) };
 }
 
 // ---- errors ----

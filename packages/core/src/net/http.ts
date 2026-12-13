@@ -10,6 +10,7 @@ import { loginHtml, rejectedHtml, resourceDownloadUrl, ResourceViewerError, urlW
 import { validatePublicAddresses } from "./ip";
 import type { OwnedStage } from "./stage";
 import { isSignInUrl } from "../shared/sign-in";
+import { classifyUrl, type FetchType, typeAllowed } from "../shared/whitelist";
 import { cleanUrl, endpointId, hasFragment } from "./urls";
 import { asciiLower, lossyUtf8, now, rustTrim, strictUtf8 } from "./util";
 import { verifyFile } from "./verify";
@@ -251,6 +252,29 @@ class Fetched {
 
 	get attachment(): boolean {
 		return asciiLower(headerText(this.headers["content-disposition"])).startsWith("attachment");
+	}
+
+	/** Filename declared in Content-Disposition (`filename*=` or `filename=`), sanitized to a basename. */
+	get filename(): string | null {
+		const raw = headerText(this.headers["content-disposition"]);
+		if (raw === "") return null;
+		const star = /;\s*filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;]+)/i.exec(raw)?.[1];
+		let value: string | undefined;
+		if (star !== undefined) {
+			try {
+				value = decodeURIComponent(star.trim().replace(/^"(.*)"$/, "$1"));
+			} catch {
+				value = undefined;
+			}
+		}
+		if (value === undefined) {
+			const quoted = /;\s*filename\s*=\s*"([^"]+)"/i.exec(raw)?.[1];
+			const bare = /;\s*filename\s*=\s*([^;\s]+)/i.exec(raw)?.[1];
+			value = quoted ?? bare;
+		}
+		if (!value) return null;
+		const base = value.replaceAll("\\", "/").split("/").pop()?.trim() ?? "";
+		return base === "" || base === "." || base === ".." ? null : base;
 	}
 
 	get contentLength(): number | undefined {
@@ -717,4 +741,99 @@ export class MoodleSession {
 			await response.close();
 		}
 	}
+
+	/**
+	 * Fetches any URL generically in a single request: HTML pages decode to text (`kind: "web"`), binary/document
+	 * resources stream into `stage` (`kind: "file"`), and responses whose resolved type is disallowed by
+	 * `limits.allowTypes` (when `checkType` is true) abort before downloading the body (`kind: "skipped"`).
+	 */
+	async fetchResource(
+		inputUrl: URL,
+		stage: OwnedStage,
+		limits: Limits,
+		options: { checkType?: boolean } = {},
+	): Promise<FetchedResource> {
+		const start = new URL(inputUrl.href);
+		start.hash = "";
+		const op = startOperation(this.deadlines.total);
+		const maxBytes = Number(limits.maxFileBytes);
+		const checkType = options.checkType ?? false;
+		const response = await this.fetch(start, true, false, op);
+		try {
+			if (response.status === 401 || response.status === 403) {
+				throw new LiveError(this.isMoodle(response.url) ? "session" : "file", "denied");
+			}
+			if (!response.ok) throw new LiveError("file", "http-status");
+			const mime = response.mime;
+			const filename = response.filename;
+			const isHtmlPage = HTML_MIMES.includes(mime) && !response.attachment;
+			if (isHtmlPage) {
+				if (checkType && !typeAllowed(limits.allowTypes, "web")) {
+					return { kind: "skipped", url: start.href, finalUrl: response.url.href, type: "web", mime, reason: "type-filtered" };
+				}
+				const bytes = await response.collect(PAGE_BYTES, new LiveError("page", "page-limit"));
+				const html = decodePublicPage(bytes, response.charset);
+				if (this.isMoodle(response.url) && loginHtml(html)) {
+					throw new LiveError("session", "login-or-error-page");
+				}
+				return { kind: "web", url: start.href, finalUrl: response.url.href, html, mime };
+			}
+			const detectedType = classifyUrl(response.url, mime, filename ?? undefined);
+			if (checkType && !typeAllowed(limits.allowTypes, detectedType)) {
+				return { kind: "skipped", url: start.href, finalUrl: response.url.href, type: detectedType, mime, reason: "type-filtered" };
+			}
+			const declared = response.contentLength;
+			if (declared !== undefined && declared > maxBytes) throw new LiveError("file", "size-limit");
+			const partial = stage.allocate();
+			let received = 0;
+			try {
+				for (let part = await response.chunk(); part !== null; part = await response.chunk()) {
+					received += part.length;
+					if (received > maxBytes) throw new LiveError("file", "size-limit");
+					partial.write(part);
+				}
+				if (received === 0) throw new LiveError("file", "empty-file");
+				partial.sync();
+				partial.keep();
+				return {
+					kind: "file",
+					url: start.href,
+					finalUrl: response.url.href,
+					type: detectedType,
+					mime,
+					filename,
+					path: partial.path,
+					bytes: received,
+					maxBytes: limits.maxFileBytes,
+				};
+			} catch (error) {
+				partial.discard();
+				throw error;
+			}
+		} finally {
+			await response.close();
+		}
+	}
 }
+
+export type FetchedResource =
+	| { kind: "web"; url: string; finalUrl: string; html: string; mime: string }
+	| {
+			kind: "file";
+			url: string;
+			finalUrl: string;
+			type: FetchType;
+			mime: string;
+			filename: string | null;
+			path: string;
+			bytes: number;
+			maxBytes: bigint;
+	  }
+	| {
+			kind: "skipped";
+			url: string;
+			finalUrl: string;
+			type: FetchType;
+			mime: string;
+			reason: "type-filtered";
+	  };

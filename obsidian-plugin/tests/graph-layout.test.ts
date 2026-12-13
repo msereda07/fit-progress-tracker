@@ -206,7 +206,7 @@ describe("graph layout edge cases and viewport", () => {
 		expect(targetLine(note, { path: "IAL.md", anchor: null, url: null })).toBeNull();
 	});
 
-	it("types items, attachments and unfetched links, with one external node per link", () => {
+	it("classifies items, attachments and unfetched links into the 6 Obsidian-icon types", () => {
 		expect(
 			[
 				["Lectures/slides.pdf", null],
@@ -217,23 +217,24 @@ describe("graph layout edge cases and viewport", () => {
 				["a/main.c", null],
 				["a/data.csv", null],
 				["a/fig.png", null],
-				["a/test.l16", null],
-				["a/blob.bin", null],
+				["a/clip.mp4", null],
 				["Info/Info.md", "https://moodle.vut.cz/course/section.php?id=1"],
-				["Ukol/index.md", "https://moodle.vut.cz/mod/assign/view.php?id=3"],
-				["Dir/index.md", "https://moodle.vut.cz/mod/folder/view.php?id=4"],
-				["Web/index.md", "https://moodle.vut.cz/mod/url/view.php?id=5"],
 				["Fit/index.md", "https://www.fit.vut.cz/study/course/ISS/public/"],
 				["Yt/index.md", "https://www.youtube.com/watch?v=x"],
-				["Nb/index.md", "https://colab.research.google.com/drive/1"],
 				[null, null],
 			].map(([p, u]) => nodeType(p, u)),
 		).toEqual([
-			"pdf", "doc", "ppt", "notebook", "archive", "code", "sheet", "image", "audio", "file",
-			"page", "assignment", "folder", "web", "web", "video", "notebook", "page",
+			"doc", "doc", "doc", "code", "code", "code", "doc", "img", "video",
+			"web", "web", "video", "doc",
 		]);
-		expect(["page", "web", "pdf", "external"].map((t) => nodeShape(t as NodeType))).toEqual(["circle", "diamond", "square", "diamond"]);
-		for (const type of NODE_TYPES) expect(NODE_TYPE_INFO[type].label).not.toBe("");
+		expect(nodeType(null, "https://example.org/x", "link")).toBe("link");
+		expect(["web", "doc", "img", "code", "video", "link"].map((t) => nodeShape(t as NodeType))).toEqual([
+			"circle", "square", "square", "square", "square", "diamond",
+		]);
+		for (const type of NODE_TYPES) {
+			expect(NODE_TYPE_INFO[type].label).not.toBe("");
+			expect(NODE_TYPE_INFO[type].icon).not.toBe("");
+		}
 
 		const item: Item = {
 			id: "w", address: "w", number: "1", section: "s", kind: "note", title: "Week 1", path: "Week/Week.md", status: "TRACKED",
@@ -247,17 +248,72 @@ describe("graph layout edge cases and viewport", () => {
 			{ path: "Week/Week.md", title: "Week 1", links: [link("https://example.org/book"), link("https://example.org/x.pdf"), link("https://moodle.vut.cz/mod/page/view.php?id=9", "moodle")] },
 			{ path: "IAL.md", title: "IAL", links: [link("https://example.org/book"), link("https://www.youtube.com/watch?v=y")] },
 		]);
-		const externals = layout.nodes.filter((n) => n.kind === "external").map((n) => [n.url, n.type, n.parent, n.dashed]);
+		const externals = layout.nodes.filter((n) => n.kind === "external").map((n) => [n.url, n.type, n.parent, n.dashed, n.gray, n.tone]);
 		expect(externals).toEqual([
-			["https://example.org/book", "external", "item:s:1", true],
-			["https://example.org/x.pdf", "pdf", "item:s:1", true],
-			["https://www.youtube.com/watch?v=y", "video", "course:IAL", true],
+			["https://example.org/book", "web", "item:s:1", true, true, "gray"],
+			["https://example.org/x.pdf", "doc", "item:s:1", true, true, "gray"],
+			["https://www.youtube.com/watch?v=y", "video", "course:IAL", true, true, "gray"],
 		]);
 		// A link two notes share is one node with an edge from each.
 		expect(layout.edges.filter((e) => e.to === "external:https://example.org/book").map((e) => e.from)).toEqual(["item:s:1", "course:IAL"]);
-		expect(layout.nodes.find((n) => n.kind === "item")?.type).toBe("page");
-		expect(layout.nodes.find((n) => n.kind === "attachment")?.type).toBe("pdf");
+		expect(layout.nodes.find((n) => n.kind === "item")?.type).toBe("doc");
+		expect(layout.nodes.find((n) => n.kind === "attachment")?.type).toBe("doc");
 		expect(buildGraphLayout(data, [])).toEqual(buildGraphLayout(data));
+	});
+
+	it("renders direct crawl hierarchy and gray manifest [[links]] including chained parent links", () => {
+		const rootItem: Item = {
+			id: "crawl-1", address: "crawl-1", number: "1", section: "crawled", kind: "note", title: "Start Page",
+			path: "pages/start.md", status: "TRACKED", rating: null, done: false, state: "not done", progress: null,
+			source_url: "https://moodle.vut.cz/start", node_type: "web", parent: null,
+			attachments: [], subtasks: [],
+		};
+		const childItem: Item = {
+			id: "crawl-2", address: "crawl-2", number: "2", section: "crawled", kind: "note", title: "Slides",
+			path: "files/slides.pdf", status: "TRACKED", rating: 6, done: false, state: "not done", progress: null,
+			source_url: "https://moodle.vut.cz/slides.pdf", node_type: "doc", parent: "crawl-1",
+			attachments: [], subtasks: [],
+		};
+		const data: ListItemsResult = {
+			...empty,
+			sections: [{ id: "crawled", title: "Crawled", path: ".", source_url: "https://moodle.vut.cz/start" }],
+			items: [rootItem, childItem],
+			links: [
+				{ id: "link-1", url: "https://ext.example/video.mp4", title: "Lecture video", type: "video", parent: "crawl-1", reason: "url_whitelist" },
+				{ id: "link-2", url: "https://moodle.vut.cz/removed-page", title: "Removed Page", type: "link", parent: "crawl-1", reason: "removed" },
+				{ id: "link-3", url: "https://moodle.vut.cz/removed-child.pdf", title: "Removed Child", type: "link", parent: "link-2", reason: "removed" },
+			],
+		};
+		const layout = buildGraphLayout(data);
+		expect(layout.nodes.filter((n) => n.kind === "section")).toHaveLength(0);
+		const edges = layout.edges.map((e) => `${e.from}>${e.to}`);
+		expect(edges).toContain("course:IAL>item:crawled:1");
+		expect(edges).toContain("item:crawled:1>item:crawled:2");
+		expect(edges).toContain("item:crawled:1>link:link-1");
+		expect(edges).toContain("item:crawled:1>link:link-2");
+		expect(edges).toContain("link:link-2>link:link-3");
+
+		const grayVideo = layout.nodes.find((n) => n.id === "link:link-1");
+		expect(grayVideo).toMatchObject({
+			kind: "external",
+			tone: "gray",
+			gray: true,
+			dashed: true,
+			type: "video",
+			linkId: "link-1",
+			parentItemId: "crawl-1",
+			reason: "url_whitelist",
+		});
+		const removedChild = layout.nodes.find((n) => n.id === "link:link-3");
+		expect(removedChild).toMatchObject({
+			kind: "external",
+			tone: "gray",
+			gray: true,
+			type: "link",
+			parent: "link:link-2",
+			parentItemId: "link-2",
+			reason: "removed",
+		});
 	});
 
 	it("renders only the course hub for an empty subject", () => {

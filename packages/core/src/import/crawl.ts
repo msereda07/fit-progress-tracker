@@ -1,0 +1,1045 @@
+// Pure generic BFS web/resource crawler and single-node importer.
+// Crawls from any configured start page up to `limits.depth`, respecting `limits.allowUrls` and `limits.allowTypes`.
+// Links outside crawl depth or filtered by URL/type whitelists are recorded in `[[links]]` as gray graph nodes;
+// `importSingleNode` fetches a clicked gray node directly (bypassing depth/whitelists) and updates its children.
+
+import * as fs from "node:fs";
+import * as os from "node:os";
+import { CookieJar } from "tough-cookie";
+import type { GraphContentType } from "../contract";
+import { LiveError, type Limits } from "../net/errors";
+import { type FetchedResource, MoodleSession } from "../net/http";
+import type { SessionPayload } from "../net/session-payload";
+import { OwnedStage, sweepDeadSessions } from "../net/stage";
+import { rsplitOnce, trim } from "../shared/text";
+import { decodeSegment, hrefOf, parseUrl, pathOf, queryPairs } from "../shared/url";
+import {
+	classifyUrl,
+	DEFAULT_START_PAGE,
+	type FetchType,
+	normalizeStartPage,
+	typeAllowed,
+	urlAllowed,
+} from "../shared/whitelist";
+import { relativeFile } from "../storage/discovery";
+import {
+	type ArtifactInput,
+	artifactForUrl,
+	get,
+	publishesLocalChange,
+	readRegular,
+	recordLocalUpdate,
+	selectArtifactPath,
+	set,
+	upsertSection,
+	upsertWork,
+	validateMetadata,
+} from "../storage/import";
+import { entries, field, load, publishNew, replaceChecked } from "../storage/manifest";
+import { refreshProgress, setField } from "../storage/progress";
+import { absolute } from "../storage/subjects";
+import { ensureDir, rustJoin, safePath } from "../storage/workspace";
+import type { Table, TomlDocument } from "../toml/document";
+import { attr, innerHtml, parseDocument, select, selectFirst, text as nodeText } from "./dom";
+import { interruptible } from "./live";
+import { fileNameOfUrl, fragment } from "./markdown";
+import type { Diagnostic, LinkMap, Section, Source } from "./model";
+import { cleanUrl, urlKey } from "./moodle";
+import { artifactLinks, type ImportReport, name, setWorkPath } from "./saved";
+import { countEvent, fileEvent, type LiveSink, phaseEvent } from "./sink";
+import { publishArtifact, subjectManifest } from "./web";
+
+const PAGE_BUDGET = 100;
+const FILE_BUDGET = 250;
+const PAGE_EXTENSIONS = new Set(["php", "html", "htm", "shtml", "xhtml", "asp", "aspx", "jsp", "cgi"]);
+
+const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const asciiLower = (s: string): string => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+function asLive(error: unknown): LiveError {
+	if (error instanceof LiveError) return error;
+	throw error;
+}
+
+function isFile(path: string): boolean {
+	try {
+		return fs.statSync(path).isFile();
+	} catch {
+		return false;
+	}
+}
+
+function relativeIsFile(destination: string, path: string): boolean {
+	try {
+		return isFile(relativeFile(destination, path));
+	} catch {
+		return false;
+	}
+}
+
+function withoutFragment(url: URL): URL {
+	url.hash = "";
+	if (url.href.endsWith("#")) url.href = url.href.slice(0, -1);
+	return url;
+}
+
+/** Filters out obvious non-content action/auth links when extracting links from a generic HTML page. */
+function isIgnoredLink(url: URL): boolean {
+	const path = url.pathname.toLowerCase();
+	if (
+		path.includes("/login/") ||
+		path.endsWith("/login") ||
+		path.endsWith("/logout") ||
+		path.includes("/logout.") ||
+		path.includes("theme/image.php") ||
+		path.includes("/pix/")
+	) {
+		return true;
+	}
+	for (const [k, v] of queryPairs(url)) {
+		const kl = k.toLowerCase();
+		const vl = v.toLowerCase();
+		if (kl === "sesskey") return true;
+		if (kl === "action" && (vl === "edit" || vl === "delete" || vl === "logout")) return true;
+	}
+	return false;
+}
+
+/** Normalizes YouTube/Vimeo embed iframes into watchable video URLs; returns null for non-video iframes. */
+function normalizeIframeVideo(url: URL): string | null {
+	const host = url.hostname.toLowerCase();
+	if (host === "www.youtube.com" || host === "youtube.com" || host === "www.youtube-nocookie.com") {
+		if (url.pathname === "/embed/videoseries") {
+			const list = queryPairs(url).find(([k]) => k === "list")?.[1];
+			return list ? `https://www.youtube.com/playlist?list=${encodeURIComponent(list)}` : null;
+		}
+		const match = /^\/embed\/([A-Za-z0-9_-]{6,})/.exec(url.pathname);
+		if (match?.[1]) return `https://www.youtube.com/watch?v=${match[1]}`;
+	}
+	if (host === "player.vimeo.com") {
+		const match = /^\/video\/([0-9]+)/.exec(url.pathname);
+		if (match?.[1]) return `https://vimeo.com/${match[1]}`;
+	}
+	return null;
+}
+
+function listingName(title: string | null): string | null {
+	const m = title === null ? null : /^Index of (\/\S*)$/.exec(title.trim());
+	const last = m?.[1]?.split("/").filter((s) => s !== "").at(-1);
+	return last === undefined ? null : (decodeSegment(last) ?? last);
+}
+
+export interface ExtractedLink {
+	url: string;
+	title: string;
+	type: FetchType;
+}
+
+export interface ParsedCrawlPage {
+	url: string;
+	base: string;
+	title: string;
+	content: string;
+	links: ExtractedLink[];
+}
+
+/** Extracts title, main HTML content, and deduplicated outgoing links (a, img, video, source, video iframes). */
+export function extractPageLinks(url: string, base: string, html: string): ParsedCrawlPage {
+	const { doc } = parseDocument(html);
+	const firstText = (css: string): string | null => {
+		const el = selectFirst(doc, css);
+		if (el === undefined) return null;
+		const t = nodeText(el).trim();
+		return t === "" ? null : t;
+	};
+	const heading = firstText("h1");
+	let main: ReturnType<typeof selectFirst>;
+	for (const css of ["#region-main", "#content", "main", "[role='main']", "article", "#main", "body"]) {
+		main = selectFirst(doc, css);
+		if (main !== undefined) break;
+	}
+	let contentHeading: string | null = null;
+	if (main !== undefined) {
+		const h = selectFirst(main, "h1, h2");
+		if (h !== undefined && nodeText(h).trim() !== "") contentHeading = nodeText(h).trim();
+	}
+	const documentTitle = firstText("title");
+	const title = listingName(documentTitle ?? heading) ?? contentHeading ?? documentTitle ?? heading ?? url;
+
+	const scope = main ?? doc;
+	const selfKeys = new Set([urlKey(url), urlKey(base)]);
+	const seen = new Set<string>();
+	const links: ExtractedLink[] = [];
+
+	const add = (rawHref: string | undefined, rawTitle: string, hintedType?: FetchType): void => {
+		if (!rawHref) return;
+		const cleaned = cleanUrl(base, rawHref);
+		if (!cleaned) return;
+		const parsed = parseUrl(cleaned);
+		if (!parsed) return;
+		withoutFragment(parsed);
+		if (isIgnoredLink(parsed)) return;
+		const href = hrefOf(parsed);
+		const key = urlKey(href);
+		if (selfKeys.has(key) || seen.has(key)) return;
+		seen.add(key);
+		const label = rawTitle.replace(/\s+/g, " ").trim() || fileNameOfUrl(href) || href;
+		const type = hintedType ?? classifyUrl(parsed);
+		links.push({ url: href, title: label, type });
+	};
+
+	for (const a of select(scope, "a[href]")) {
+		const href = attr(a, "href");
+		const label = nodeText(a) || attr(a, "title") || attr(a, "aria-label") || "";
+		add(href, label);
+	}
+	for (const img of select(scope, "img[src]")) {
+		const src = attr(img, "src");
+		if (!src || src.startsWith("data:")) continue;
+		const label = attr(img, "alt") || attr(img, "title") || "";
+		add(src, label, "img");
+	}
+	for (const video of select(scope, "video[src]")) {
+		add(attr(video, "src"), attr(video, "title") || "Video", "video");
+	}
+	for (const source of select(scope, "video source[src]")) {
+		add(attr(source, "src"), attr(source, "title") || "Video", "video");
+	}
+	for (const iframe of select(scope, "iframe[src]")) {
+		const src = attr(iframe, "src");
+		if (!src) continue;
+		const cleaned = cleanUrl(base, src);
+		const parsed = cleaned ? parseUrl(cleaned) : undefined;
+		if (!parsed) continue;
+		const videoUrl = normalizeIframeVideo(parsed);
+		if (videoUrl) add(videoUrl, attr(iframe, "title") || "Video", "video");
+	}
+
+	return {
+		url,
+		base,
+		title,
+		content: main === undefined ? "" : innerHtml(main),
+		links,
+	};
+}
+
+interface CrawledPageNode {
+	kind: "web";
+	url: string;
+	finalUrl: string;
+	parentUrl: string | null;
+	title: string;
+	content: string;
+	type: "web";
+}
+
+interface CrawledFileNode {
+	kind: "file";
+	url: string;
+	finalUrl: string;
+	parentUrl: string | null;
+	title: string;
+	type: FetchType;
+	stagedPath: string;
+	bytes: number;
+	maxBytes: bigint;
+	filename: string | null;
+}
+
+type CrawledNode = CrawledPageNode | CrawledFileNode;
+
+interface PendingLink {
+	url: string;
+	parentUrl: string | null;
+	title: string;
+	type: FetchType;
+	reason: "out_of_range" | "filtered" | "failed";
+}
+
+function mirroredPath(url: string, fallbackName: string): string[] {
+	const parsed = parseUrl(url);
+	if (!parsed) return [name(fallbackName, "file")];
+	const host = name(parsed.hostname.toLowerCase(), "site");
+	const parts = pathOf(parsed)
+		.split("/")
+		.filter((s) => s !== "")
+		.map((s) => name(decodeSegment(s) ?? s, "file"));
+	return [host, ...parts];
+}
+
+function crawlNotePath(folder: string, url: string, title: string): string {
+	const parts = mirroredPath(url, title);
+	const parsed = parseUrl(url);
+	const isDir = parsed !== undefined && pathOf(parsed).endsWith("/");
+	if (isDir || parts.length <= 1) {
+		parts.push(name(title, "index"));
+	} else {
+		const last = parts[parts.length - 1] as string;
+		const split = rsplitOnce(last, ".");
+		if (split !== undefined && PAGE_EXTENSIONS.has(asciiLower(split[1])) && split[0] !== "") {
+			parts[parts.length - 1] = split[0];
+		}
+	}
+	// Query-differentiated pages (like Moodle ?id=123) get a deterministic suffix so they don't all collide on view.md.
+	if (parsed && parsed.search !== "") {
+		const id = queryPairs(parsed).find(([k]) => k === "id")?.[1];
+		const suffix = id ? `-${name(id, "id")}` : `-${name(title, "page")}`;
+		parts[parts.length - 1] = `${parts[parts.length - 1]}${suffix}`;
+	}
+	return `${folder}/${parts.join("/")}.md`;
+}
+
+function crawlFilePath(folder: string, url: string, filename: string | null, title: string): string {
+	const parsed = parseUrl(url);
+	const host = parsed ? name(parsed.hostname.toLowerCase(), "site") : "site";
+	const rawName = filename ?? fileNameOfUrl(url) ?? `${name(title, "file")}.bin`;
+	const safeName = name(rawName, "file");
+	return `${folder}/${host}/${safeName}`;
+}
+
+function renderCrawlPage(page: CrawledPageNode, notePath: string, links: LinkMap): Buffer {
+	const title = page.title.replaceAll("[", "\\[").replaceAll("]", "\\]");
+	const body = fragment(page.content, page.finalUrl, notePath, links);
+	return Buffer.from(`# [${title}](${page.url})\n\n${trim(body)}\n`, "utf8");
+}
+
+function artifactIds(doc: TomlDocument): Set<string> {
+	const out = new Set<string>();
+	for (const t of doc.root.aot("artifacts") ?? []) {
+		const id = get(t, "id");
+		if (id !== undefined) out.add(id);
+	}
+	return out;
+}
+
+function nextArtifactId(doc: TomlDocument, owner: string, url: string, reserved: Set<string>): string {
+	const existing = artifactForUrl(doc, owner, url);
+	const id = existing === undefined ? undefined : get(existing, "id");
+	if (id !== undefined) return id;
+	for (let n = 1; ; n++) {
+		const candidate = `artifact-${n}`;
+		if (!reserved.has(candidate)) {
+			reserved.add(candidate);
+			return candidate;
+		}
+	}
+}
+
+function nextLinkId(doc: TomlDocument): string {
+	const taken = new Set((doc.root.aot("links") ?? []).map((t) => get(t, "id")).filter((id): id is string => id !== undefined));
+	for (let n = 1; ; n++) {
+		const candidate = `link-${n}`;
+		if (!taken.has(candidate)) return candidate;
+	}
+}
+
+function localPath(destination: string, doc: TomlDocument, owner: string, url: string): string | undefined {
+	const t = artifactForUrl(doc, owner, url);
+	const path = t === undefined ? undefined : get(t, "path");
+	return path !== undefined && relativeIsFile(destination, path) ? path : undefined;
+}
+
+function emptySection(id: string, url: string, title: string): Section {
+	return { source: { id, url }, title, summary_html: "", capture_dir: null, activities: [] };
+}
+
+function sectionPath(doc: TomlDocument, sid: string): string {
+	const row = entries(doc, "sections").find((t) => get(t, "id") === sid);
+	const found = row === undefined ? undefined : get(row, "path");
+	if (found === undefined) throw new Error("crawl section has no path");
+	return found;
+}
+
+function stagedBytes(path: string, expectedBytes: number, maxBytes: bigint): Buffer | undefined {
+	try {
+		const b = readRegular(path, Number(maxBytes));
+		return b.length === expectedBytes ? b : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function setCrawlStartUrl(doc: TomlDocument, startUrl: string): void {
+	if (!doc.root.has("crawl")) doc.setTable(doc.root, "crawl");
+	const crawlTable = doc.root.table("crawl");
+	if (crawlTable === undefined) throw new Error("invalid [crawl] table");
+	setField(doc, crawlTable, "start_url", startUrl);
+}
+
+/** Reads `[crawl].start_url` recorded in an existing subject manifest, if any. */
+export function recordedStartUrl(destination: string): string | null {
+	try {
+		const [, doc, original] = subjectManifest(destination, null, "");
+		if (original === null) return null;
+		const crawlTable = doc.root.table("crawl");
+		const start = crawlTable?.str("start_url");
+		if (start) return start;
+		const crawlSection = entries(doc, "sections").find((t) => (get(t, "source_id") ?? "").startsWith("crawl:"));
+		return crawlSection?.str("source_url") ?? null;
+	} catch {
+		return null;
+	}
+}
+
+function upsertLinkRow(
+	doc: TomlDocument,
+	url: string,
+	title: string,
+	parentId: string | null,
+	type: GraphContentType,
+	reason: string,
+): string {
+	if (!doc.root.has("links")) doc.ensureCollection("links");
+	const list = doc.root.aot("links") ?? [];
+	const key = urlKey(url);
+	const existing = list.find((t) => {
+		const u = get(t, "url");
+		return u !== undefined && urlKey(u) === key;
+	});
+	if (existing !== undefined) {
+		set(doc, existing, "title", title);
+		if (parentId !== null) set(doc, existing, "parent", parentId);
+		else doc.remove(existing, "parent");
+		set(doc, existing, "type", type);
+		set(doc, existing, "reason", reason);
+		return field(existing, "id");
+	}
+	const id = nextLinkId(doc);
+	const rows: [string, string][] = [
+		["id", id],
+		["url", url],
+		["title", title],
+		["type", type],
+		["reason", reason],
+	];
+	if (parentId !== null) rows.push(["parent", parentId]);
+	doc.pushTable(doc.root, "links", rows);
+	return id;
+}
+
+function removeLinksForUrls(doc: TomlDocument, urls: readonly string[]): void {
+	const keys = new Set(urls.map((u) => urlKey(u)));
+	const list = doc.root.aot("links") ?? [];
+	for (const row of [...list]) {
+		const u = get(row, "url");
+		if (u !== undefined && keys.has(urlKey(u))) {
+			doc.removeTable(doc.root, "links", row);
+		}
+	}
+}
+
+function writeSubject(
+	destination: string,
+	manifestPath: string,
+	historical: TomlDocument,
+	doc: TomlDocument,
+	original: Buffer | null,
+	localChangeArg: boolean,
+): number {
+	let localChange = localChangeArg;
+	const known = new Set(entries(historical, "items").map((t) => get(t, "id")));
+	localChange ||= entries(doc, "items").some((t) => {
+		const id = get(t, "id");
+		return id !== undefined && !known.has(id);
+	});
+	if (localChange) recordLocalUpdate(doc);
+	validateMetadata(destination, doc);
+	refreshProgress(doc);
+	ensureDir(destination);
+	const bytes = doc.toString();
+	if (original === null) {
+		publishNew(manifestPath, doc);
+	} else if (!original.equals(Buffer.from(bytes, "utf8"))) {
+		try {
+			replaceChecked(manifestPath, original, doc);
+		} catch (error) {
+			throw new Error(`${message(error)}; published files preserved, retry import`);
+		}
+	}
+	return entries(doc, "items").length;
+}
+
+/**
+ * Pure generic BFS crawl from `startUrlInput` up to `limits.depth`, respecting `limits.allowUrls` and
+ * `limits.allowTypes`. Links outside depth or excluded by whitelists are recorded in `[[links]]` as gray nodes.
+ */
+export async function crawlGenericWith(
+	session: MoodleSession,
+	startUrlInput: string,
+	destinationArg: string,
+	code: string | null,
+	title: string | null,
+	limits: Limits,
+	stage: OwnedStage,
+	sink: LiveSink,
+): Promise<ImportReport> {
+	safePath(destinationArg);
+	const destination = absolute(destinationArg);
+	const startUrl = normalizeStartPage(startUrlInput);
+	if (startUrl === undefined) throw new Error(`crawl: invalid start URL: ${startUrlInput}`);
+
+	// Respect user-deleted links on re-crawl so deleted nodes stay as gray links until explicitly re-imported.
+	const deletedKeys = new Set<string>();
+	try {
+		const [, existingDoc, existingOriginal] = subjectManifest(destination, null, "");
+		if (existingOriginal !== null) {
+			for (const row of existingDoc.root.aot("links") ?? []) {
+				const u = get(row, "url");
+				if (u && get(row, "reason") === "deleted") deletedKeys.add(urlKey(u));
+			}
+		}
+	} catch {
+		// New destination without manifest yet.
+	}
+
+	sink.event(phaseEvent("pages"));
+	const queue: { url: string; parentUrl: string | null; depth: number; label: string | null }[] = [
+		{ url: startUrl, parentUrl: null, depth: 0, label: null },
+	];
+	const queued = new Set<string>([urlKey(startUrl)]);
+	const fetchedKeys = new Set<string>();
+	const nodes: CrawledNode[] = [];
+	const pendingLinks: PendingLink[] = [];
+	const diagnostics: Diagnostic[] = [];
+	let pageCount = 0;
+	let fileCount = 0;
+
+	for (let entry = queue.shift(); entry !== undefined; entry = queue.shift()) {
+		if (sink.cancelled()) throw LiveError.cancelled();
+		const entryKey = urlKey(entry.url);
+		if (fetchedKeys.has(entryKey)) continue;
+
+		let resource: FetchedResource;
+		try {
+			resource = await interruptible(
+				sink,
+				session.fetchResource(new URL(entry.url), stage, limits, { checkType: entry.depth > 0 }),
+			);
+		} catch (error) {
+			const e = asLive(error);
+			if (e.code === "cancelled") throw e;
+			if (entry.depth === 0) throw e;
+			if (e.stage === "session") throw e;
+			const guessedType = classifyUrl(new URL(entry.url));
+			pendingLinks.push({
+				url: entry.url,
+				parentUrl: entry.parentUrl,
+				title: entry.label ?? fileNameOfUrl(entry.url) ?? entry.url,
+				type: guessedType,
+				reason: "failed",
+			});
+			diagnostics.push({ source_id: entryKey, code: e.code, message: `${entry.url}: ${e.message}` });
+			sink.event(
+				fileEvent(
+					fileCount + 1,
+					fileCount + 1,
+					entry.url,
+					entry.label ?? entry.url,
+					"failed",
+					[e.code, e.message],
+					e.signIn,
+				),
+			);
+			continue;
+		}
+
+		if (resource.kind === "skipped") {
+			pendingLinks.push({
+				url: entry.url,
+				parentUrl: entry.parentUrl,
+				title: entry.label ?? fileNameOfUrl(resource.finalUrl) ?? entry.url,
+				type: resource.type,
+				reason: "filtered",
+			});
+			continue;
+		}
+
+		const finalKey = urlKey(resource.finalUrl);
+		if (fetchedKeys.has(finalKey)) continue;
+		fetchedKeys.add(entryKey);
+		fetchedKeys.add(finalKey);
+
+		if (resource.kind === "file") {
+			if (fileCount >= FILE_BUDGET) {
+				pendingLinks.push({
+					url: entry.url,
+					parentUrl: entry.parentUrl,
+					title: entry.label ?? resource.filename ?? fileNameOfUrl(resource.finalUrl) ?? entry.url,
+					type: resource.type,
+					reason: "out_of_range",
+				});
+				diagnostics.push({ source_id: entryKey, code: "file-budget", message: `${FILE_BUDGET}-file budget reached` });
+				continue;
+			}
+			fileCount += 1;
+			const label = entry.label ?? resource.filename ?? fileNameOfUrl(resource.finalUrl) ?? "file";
+			nodes.push({
+				kind: "file",
+				url: entry.url,
+				finalUrl: resource.finalUrl,
+				parentUrl: entry.parentUrl,
+				title: label,
+				type: resource.type,
+				stagedPath: resource.path,
+				bytes: resource.bytes,
+				maxBytes: resource.maxBytes,
+				filename: resource.filename,
+			});
+			sink.event(fileEvent(fileCount, fileCount, entry.url, label, "downloaded", null));
+			continue;
+		}
+
+		if (pageCount >= PAGE_BUDGET) {
+			pendingLinks.push({
+				url: entry.url,
+				parentUrl: entry.parentUrl,
+				title: entry.label ?? entry.url,
+				type: "web",
+				reason: "out_of_range",
+			});
+			diagnostics.push({ source_id: entryKey, code: "page-budget", message: `${PAGE_BUDGET}-page budget reached` });
+			continue;
+		}
+		pageCount += 1;
+		const parsed = extractPageLinks(entry.url, resource.finalUrl, resource.html);
+		nodes.push({
+			kind: "web",
+			url: entry.url,
+			finalUrl: resource.finalUrl,
+			parentUrl: entry.parentUrl,
+			title: parsed.title,
+			content: parsed.content,
+			type: "web",
+		});
+		sink.event(countEvent("pages", pageCount, null));
+
+		for (const child of parsed.links) {
+			const childKey = urlKey(child.url);
+			if (queued.has(childKey) || fetchedKeys.has(childKey)) continue;
+			if (deletedKeys.has(childKey)) {
+				// Respect user-deleted link: keep it gray and do not re-fetch automatically.
+				continue;
+			}
+			const childUrl = new URL(child.url);
+			const withinDepth = entry.depth + 1 <= limits.depth;
+			const allowedByUrl = urlAllowed(limits.allowUrls, childUrl);
+			const allowedByType = typeAllowed(limits.allowTypes, child.type);
+			if (withinDepth && allowedByUrl && allowedByType) {
+				queued.add(childKey);
+				queue.push({ url: child.url, parentUrl: entry.url, depth: entry.depth + 1, label: child.title });
+			} else {
+				pendingLinks.push({
+					url: child.url,
+					parentUrl: entry.url,
+					title: child.title,
+					type: child.type,
+					reason: !withinDepth ? "out_of_range" : "filtered",
+				});
+			}
+		}
+	}
+
+	if (sink.cancelled()) throw LiveError.cancelled();
+
+	sink.event(phaseEvent("publish"));
+	const rootNode = nodes[0];
+	const subjectTitle = title ?? rootNode?.title ?? code ?? "subject";
+	const [manifestPath, doc, original] = subjectManifest(destination, code, subjectTitle);
+	safePath(manifestPath);
+	validateMetadata(destination, doc);
+	const historical = doc.clone();
+	const reserved = artifactIds(doc);
+	setCrawlStartUrl(doc, startUrl);
+
+	const crawlSectionSourceId = `crawl:${startUrl}`;
+	const sid = upsertSection(doc, emptySection(crawlSectionSourceId, startUrl, subjectTitle), "crawl");
+	const folder = sectionPath(doc, sid);
+	ensureDir(relativeFile(destination, folder));
+
+	const links = artifactLinks(destination, doc, null);
+	const urlToItemId = new Map<string, string>();
+	for (const row of entries(doc, "items")) {
+		const id = get(row, "id");
+		const u = get(row, "source_url");
+		if (id && u) urlToItemId.set(urlKey(u), id);
+	}
+
+	let localChange = false;
+	let rootNote: string | null = null;
+	const crawledWebItemIds = new Set<string>();
+	const fetchedUrlKeys = new Set<string>();
+
+	// Register work items in BFS order so parent IDs exist before children.
+	const itemRecords: { node: CrawledNode; owner: string; workId: string; artifactId: string; predictedPath: string }[] = [];
+	const takenPaths = new Set<string>();
+
+	for (const node of nodes) {
+		const owner =
+			node.kind === "file"
+				? `${crawlSectionSourceId}::file:${node.url}`
+				: `${crawlSectionSourceId}::page:${node.url}`;
+		const source: Source = { id: owner, url: node.url };
+		const workId = upsertWork(doc, source, sid, node.title, node.kind === "file" ? "file" : "note", null);
+		const itemRow = entries(doc, "items").find((t) => get(t, "id") === workId);
+		if (itemRow !== undefined) {
+			set(doc, itemRow, "node_type", node.type);
+			const parentId = node.parentUrl !== null ? (urlToItemId.get(urlKey(node.parentUrl)) ?? null) : null;
+			if (parentId !== null && parentId !== workId) set(doc, itemRow, "parent", parentId);
+		}
+		urlToItemId.set(urlKey(node.url), workId);
+		urlToItemId.set(urlKey(node.finalUrl), workId);
+		fetchedUrlKeys.add(urlKey(node.url));
+		fetchedUrlKeys.add(urlKey(node.finalUrl));
+		if (node.kind === "web") crawledWebItemIds.add(workId);
+
+		const artId = nextArtifactId(doc, owner, node.url, reserved);
+		const preferred =
+			node.kind === "file"
+				? crawlFilePath(folder, node.finalUrl, node.filename, node.title)
+				: crawlNotePath(folder, node.url, node.title);
+		const predicted = localPath(destination, doc, owner, node.url) ?? selectArtifactPath(destination, doc, artId, preferred, false, takenPaths);
+		takenPaths.add(predicted);
+		links.set(urlKey(node.url), predicted);
+		links.set(urlKey(node.finalUrl), predicted);
+		itemRecords.push({ node, owner, workId, artifactId: artId, predictedPath: predicted });
+	}
+
+	// Publish binary files first, then rendered Markdown notes so note links point to local files.
+	for (const rec of itemRecords) {
+		if (rec.node.kind !== "file") continue;
+		const bytes = stagedBytes(rec.node.stagedPath, rec.node.bytes, rec.node.maxBytes);
+		if (bytes === undefined) {
+			diagnostics.push({ source_id: rec.owner, code: "material-read-failed", message: `${rec.node.url}: staged file unreadable` });
+			continue;
+		}
+		const input: ArtifactInput = {
+			id: rec.artifactId,
+			owner_source_id: rec.owner,
+			work_item_id: rec.workId,
+			source_url: rec.node.url,
+			source_urls: rec.node.finalUrl !== rec.node.url ? [rec.node.finalUrl] : [],
+			preferred_path: rec.predictedPath,
+			upstream: bytes,
+			rendered: bytes,
+			reuse_local: rec.node.stagedPath,
+		};
+		const published = publishArtifact(destination, historical, doc, input, false);
+		localChange ||= publishesLocalChange(published.outcome);
+		diagnostics.push(...published.diagnostics);
+		if (published.path !== null) {
+			setWorkPath(doc, rec.workId, published.path);
+			links.set(urlKey(rec.node.url), published.path);
+			links.set(urlKey(rec.node.finalUrl), published.path);
+		}
+	}
+
+	for (let i = 0; i < itemRecords.length; i++) {
+		const rec = itemRecords[i]!;
+		if (rec.node.kind !== "web") continue;
+		const input: ArtifactInput = {
+			id: rec.artifactId,
+			owner_source_id: rec.owner,
+			work_item_id: rec.workId,
+			source_url: rec.node.url,
+			source_urls: rec.node.finalUrl !== rec.node.url ? [rec.node.finalUrl] : [],
+			preferred_path: rec.predictedPath,
+			upstream: renderCrawlPage(rec.node, rec.predictedPath, new Map()),
+			rendered: renderCrawlPage(rec.node, rec.predictedPath, links),
+			reuse_local: null,
+		};
+		const published = publishArtifact(destination, historical, doc, input, true);
+		localChange ||= publishesLocalChange(published.outcome);
+		diagnostics.push(...published.diagnostics);
+		if (published.path !== null) {
+			setWorkPath(doc, rec.workId, published.path);
+			if (i === 0 && rootNote === null) rootNote = published.path;
+		}
+	}
+
+	// Remove [[links]] entries that were imported, plus stale non-deleted link children of re-crawled web pages.
+	const existingLinks = doc.root.aot("links") ?? [];
+	for (const row of [...existingLinks]) {
+		const u = get(row, "url");
+		const parent = get(row, "parent");
+		const reason = get(row, "reason");
+		if (u !== undefined && fetchedUrlKeys.has(urlKey(u))) {
+			doc.removeTable(doc.root, "links", row);
+			continue;
+		}
+		if (parent !== undefined && crawledWebItemIds.has(parent) && reason !== "deleted") {
+			doc.removeTable(doc.root, "links", row);
+		}
+	}
+
+	// Record all newly discovered unfetched links in [[links]].
+	const seenPending = new Set<string>();
+	for (const pending of pendingLinks) {
+		const key = urlKey(pending.url);
+		if (fetchedUrlKeys.has(key) || urlToItemId.has(key) || seenPending.has(key)) continue;
+		seenPending.add(key);
+		const parentId = pending.parentUrl !== null ? (urlToItemId.get(urlKey(pending.parentUrl)) ?? null) : null;
+		upsertLinkRow(doc, pending.url, pending.title, parentId, pending.type, pending.reason);
+	}
+
+	const workItems = writeSubject(destination, manifestPath, historical, doc, original, localChange);
+	sink.event(countEvent("publish", workItems, workItems));
+	return { manifest: manifestPath, root_note: rootNote, work_items: workItems, diagnostics, organisation: [] };
+}
+
+/**
+ * Fetches one clicked gray node directly (bypassing crawl depth & URL/type whitelists), promotes it from `[[links]]`
+ * to `[[items]]`, and if it is a web page, extracts and updates its direct children in `[[links]]`.
+ */
+export async function importSingleNodeWith(
+	session: MoodleSession,
+	destinationArg: string,
+	targetUrlInput: string,
+	parentIdArg: string | null,
+	limits: Limits,
+	stage: OwnedStage,
+	sink: LiveSink,
+): Promise<ImportReport> {
+	safePath(destinationArg);
+	const destination = absolute(destinationArg);
+	const targetUrl = normalizeStartPage(targetUrlInput);
+	if (targetUrl === undefined) throw new Error(`import-node: invalid URL: ${targetUrlInput}`);
+
+	const [manifestPath, doc, original] = subjectManifest(destination, null, "");
+	if (original === null) throw new Error("destination has no subject manifest");
+	safePath(manifestPath);
+	validateMetadata(destination, doc);
+	const historical = doc.clone();
+
+	// Look up matching [[links]] row to recover its parent & label if caller did not pass them.
+	const targetKey = urlKey(targetUrl);
+	const linkRow = (doc.root.aot("links") ?? []).find((t) => {
+		const u = get(t, "url");
+		return u !== undefined && urlKey(u) === targetKey;
+	});
+	const resolvedParent = parentIdArg ?? linkRow?.str("parent") ?? null;
+	const linkTitle = linkRow?.str("title") ?? null;
+
+	sink.event(phaseEvent("pages"));
+	const resource = await interruptible(
+		sink,
+		session.fetchResource(new URL(targetUrl), stage, limits, { checkType: false }),
+	);
+	if (resource.kind === "skipped") {
+		throw new Error(`import-node: resource unexpectedly skipped: ${targetUrl}`);
+	}
+	if (sink.cancelled()) throw LiveError.cancelled();
+
+	sink.event(phaseEvent("publish"));
+	const crawlStart = doc.root.table("crawl")?.str("start_url") ?? targetUrl;
+	const crawlSectionSourceId = `crawl:${crawlStart}`;
+	const existingCrawlSection = entries(doc, "sections").find((t) => (get(t, "source_id") ?? "").startsWith("crawl:"));
+	const sid =
+		existingCrawlSection !== undefined
+			? field(existingCrawlSection, "id")
+			: upsertSection(doc, emptySection(crawlSectionSourceId, crawlStart, doc.root.str("title") ?? "Crawled"), "crawl");
+	const folder = sectionPath(doc, sid);
+	ensureDir(relativeFile(destination, folder));
+
+	const reserved = artifactIds(doc);
+	const links = artifactLinks(destination, doc, null);
+	const diagnostics: Diagnostic[] = [];
+	let localChange = false;
+	let rootNote: string | null = null;
+	let newItemId: string;
+
+	if (resource.kind === "file") {
+		const label = linkTitle ?? resource.filename ?? fileNameOfUrl(resource.finalUrl) ?? "file";
+		const owner = `${crawlSectionSourceId}::file:${targetUrl}`;
+		newItemId = upsertWork(doc, { id: owner, url: targetUrl }, sid, label, "file", null);
+		const itemRow = entries(doc, "items").find((t) => get(t, "id") === newItemId);
+		if (itemRow !== undefined) {
+			set(doc, itemRow, "node_type", resource.type);
+			if (resolvedParent !== null && resolvedParent !== newItemId) set(doc, itemRow, "parent", resolvedParent);
+		}
+		const bytes = stagedBytes(resource.path, resource.bytes, resource.maxBytes);
+		if (bytes === undefined) throw new Error(`${targetUrl}: staged file unreadable`);
+		const artId = nextArtifactId(doc, owner, targetUrl, reserved);
+		const preferred = crawlFilePath(folder, resource.finalUrl, resource.filename, label);
+		const predicted = localPath(destination, doc, owner, targetUrl) ?? selectArtifactPath(destination, doc, artId, preferred, false, new Set());
+		const published = publishArtifact(
+			destination,
+			historical,
+			doc,
+			{
+				id: artId,
+				owner_source_id: owner,
+				work_item_id: newItemId,
+				source_url: targetUrl,
+				source_urls: resource.finalUrl !== targetUrl ? [resource.finalUrl] : [],
+				preferred_path: predicted,
+				upstream: bytes,
+				rendered: bytes,
+				reuse_local: resource.path,
+			},
+			false,
+		);
+		localChange ||= publishesLocalChange(published.outcome);
+		diagnostics.push(...published.diagnostics);
+		if (published.path !== null) setWorkPath(doc, newItemId, published.path);
+		sink.event(fileEvent(1, 1, targetUrl, label, "downloaded", null));
+	} else {
+		const parsed = extractPageLinks(targetUrl, resource.finalUrl, resource.html);
+		const pageNode: CrawledPageNode = {
+			kind: "web",
+			url: targetUrl,
+			finalUrl: resource.finalUrl,
+			parentUrl: null,
+			title: parsed.title || linkTitle || targetUrl,
+			content: parsed.content,
+			type: "web",
+		};
+		const owner = `${crawlSectionSourceId}::page:${targetUrl}`;
+		newItemId = upsertWork(doc, { id: owner, url: targetUrl }, sid, pageNode.title, "note", null);
+		const itemRow = entries(doc, "items").find((t) => get(t, "id") === newItemId);
+		if (itemRow !== undefined) {
+			set(doc, itemRow, "node_type", "web");
+			if (resolvedParent !== null && resolvedParent !== newItemId) set(doc, itemRow, "parent", resolvedParent);
+		}
+		const artId = nextArtifactId(doc, owner, targetUrl, reserved);
+		const preferred = crawlNotePath(folder, targetUrl, pageNode.title);
+		const predicted = localPath(destination, doc, owner, targetUrl) ?? selectArtifactPath(destination, doc, artId, preferred, false, new Set());
+		links.set(urlKey(targetUrl), predicted);
+		links.set(urlKey(resource.finalUrl), predicted);
+		const published = publishArtifact(
+			destination,
+			historical,
+			doc,
+			{
+				id: artId,
+				owner_source_id: owner,
+				work_item_id: newItemId,
+				source_url: targetUrl,
+				source_urls: resource.finalUrl !== targetUrl ? [resource.finalUrl] : [],
+				preferred_path: predicted,
+				upstream: renderCrawlPage(pageNode, predicted, new Map()),
+				rendered: renderCrawlPage(pageNode, predicted, links),
+				reuse_local: null,
+			},
+			true,
+		);
+		localChange ||= publishesLocalChange(published.outcome);
+		diagnostics.push(...published.diagnostics);
+		if (published.path !== null) {
+			setWorkPath(doc, newItemId, published.path);
+			rootNote = published.path;
+		}
+		sink.event(countEvent("pages", 1, 1));
+
+		// Update direct children of this newly imported page in `[[links]]`.
+		const existingItemUrls = new Set<string>();
+		for (const row of entries(doc, "items")) {
+			const u = get(row, "source_url");
+			if (u) existingItemUrls.add(urlKey(u));
+		}
+		// Remove stale unfetched link children previously attached to this node, and re-parent any kept deleted children.
+		const oldLinkId = linkRow?.str("id");
+		for (const row of [...(doc.root.aot("links") ?? [])]) {
+			const p = get(row, "parent");
+			if (p === newItemId || (oldLinkId !== undefined && p === oldLinkId)) {
+				if (get(row, "reason") === "deleted") set(doc, row, "parent", newItemId);
+				else doc.removeTable(doc.root, "links", row);
+			}
+		}
+		if (oldLinkId !== undefined) {
+			for (const row of entries(doc, "items")) {
+				if (get(row, "parent") === oldLinkId) set(doc, row, "parent", newItemId);
+			}
+		}
+		for (const child of parsed.links) {
+			const childKey = urlKey(child.url);
+			if (existingItemUrls.has(childKey)) continue;
+			const childUrl = new URL(child.url);
+			const allowed = urlAllowed(limits.allowUrls, childUrl) && typeAllowed(limits.allowTypes, child.type);
+			upsertLinkRow(doc, child.url, child.title, newItemId, child.type, allowed ? "out_of_range" : "filtered");
+		}
+	}
+
+	// Remove the promoted gray link row (and any duplicate matching the final redirected URL).
+	removeLinksForUrls(doc, [targetUrl, resource.finalUrl]);
+
+	const workItems = writeSubject(destination, manifestPath, historical, doc, original, localChange);
+	sink.event(countEvent("publish", workItems, workItems));
+	return { manifest: manifestPath, root_note: rootNote, work_items: workItems, diagnostics, organisation: [] };
+}
+
+async function withStage(sink: LiveSink, body: (stage: OwnedStage) => Promise<ImportReport>): Promise<ImportReport> {
+	const stage = OwnedStage.create(os.tmpdir());
+	sweepDeadSessions(os.tmpdir(), stage.root);
+	let result: { ok: true; report: ImportReport } | { ok: false; error: unknown };
+	try {
+		result = { ok: true, report: await body(stage) };
+	} catch (error) {
+		result = { ok: false, error };
+	}
+	sink.event(phaseEvent("cleanup"));
+	try {
+		stage.cleanup();
+	} catch (error) {
+		throw new Error(`${result.ok ? "import completed" : message(result.error)}; ${message(error)}; recover ${stage.root}`);
+	}
+	if (result.ok) return result.report;
+	throw result.error;
+}
+
+/** Builds a MoodleSession from a stdin SessionPayload, attaching Moodle, FIT, and site cookies when present. */
+export function sessionFromPayload(payload: SessionPayload, targetUrl: string | null): MoodleSession {
+	const roots = [new URL("https://moodle.vut.cz/")];
+	let needsMoodle = false;
+	if (targetUrl) {
+		try {
+			const parsed = new URL(targetUrl);
+			if (parsed.hostname === "moodle.vut.cz") {
+				roots.push(parsed);
+				needsMoodle = true;
+			}
+		} catch {
+			// Invalid URL is reported by runCrawl / runImportNode.
+		}
+	}
+	let moodleJar = new CookieJar();
+	try {
+		moodleJar = payload.jar(roots);
+	} catch (error) {
+		if (needsMoodle) throw error;
+	}
+	const session = new MoodleSession(moodleJar);
+	session.setFitCookies(payload.fitJar());
+	session.setSiteCookies(payload.siteJar());
+	return session;
+}
+
+/** High-level CLI entrypoint for `crawl`. */
+export async function runCrawl(
+	session: MoodleSession | null,
+	urlArg: string | null,
+	destination: string,
+	code: string | null,
+	title: string | null,
+	limits: Limits,
+	sink: LiveSink,
+): Promise<ImportReport> {
+	safePath(destination);
+	const startUrl = urlArg ?? recordedStartUrl(destination) ?? DEFAULT_START_PAGE;
+	const activeSession = session ?? new MoodleSession(new CookieJar());
+	return withStage(sink, (stage) => crawlGenericWith(activeSession, startUrl, destination, code, title, limits, stage, sink));
+}
+
+/** High-level CLI entrypoint for `import-node`. */
+export async function runImportNode(
+	session: MoodleSession | null,
+	url: string,
+	parentId: string | null,
+	destination: string,
+	limits: Limits,
+	sink: LiveSink,
+): Promise<ImportReport> {
+	safePath(destination);
+	const activeSession = session ?? new MoodleSession(new CookieJar());
+	return withStage(sink, (stage) => importSingleNodeWith(activeSession, destination, url, parentId, limits, stage, sink));
+}

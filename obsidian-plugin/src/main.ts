@@ -2,7 +2,7 @@ import { isAbsolute, join } from "path";
 import { App, FileSystemAdapter, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, normalizePath } from "obsidian";
 import { Backend } from "./backend";
 import { SubjectsView, VIEW_TYPE_SUBJECTS } from "./view";
-import { register as registerInspector } from "./views/inspector";
+import { InspectorView, VIEW_TYPE_INSPECTOR, register as registerInspector } from "./views/inspector";
 import { openGraph, refreshGraphs, register as registerGraph } from "./views/graph";
 import { OBSIDIAN_GRAPH_DEFAULTS, parseGraphConfig } from "./views/graph-forces";
 import type { GraphConfig } from "./views/graph-forces";
@@ -13,14 +13,26 @@ import { SiteSignIn } from "./views/sign-in";
 import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
 import { MoodleConnection } from "./session";
 import { tagInput } from "./tag-input";
-import { DEFAULT_HOSTS, FETCHED_ACTIVITIES, normalizeActivity, normalizeHost } from "../../packages/core/src/shared/whitelist";
+import {
+	DEFAULT_ALLOWED_TYPES,
+	DEFAULT_ALLOWED_URLS,
+	DEFAULT_START_PAGE,
+	FETCH_TYPES,
+	normalizeStartPage,
+	normalizeType,
+	normalizeUrlRule,
+	type FetchType,
+} from "../../packages/core/src/shared/whitelist";
 
 export interface FitTrackerSettings {
-	/** Link levels a live Moodle import follows from the course page (`--depth`); 0 is the course page only. */
+	/** Default start page URL for crawling (FIT Moodle by default). */
+	startPage: string;
+	/** Link levels a crawl follows from the start page (`--depth`); 0 is the start page only. */
 	depth: number;
-	/** Fetch whitelist of live Moodle imports: hosts (with subdomains) and activity types fetched beyond the course page. */
-	allowHosts: string[];
-	allowActivities: string[];
+	/** Whitelist 1: allowed page URLs (hosts with subdomains, or host/path prefixes). */
+	allowUrls: string[];
+	/** Whitelist 2: enabled content types (doc, web, img, code, video). */
+	allowTypes: FetchType[];
 	/** Empty means: use the vault base path. */
 	workspaceRoot: string;
 	/** Empty means: use the last semester reported by list-semesters. */
@@ -37,12 +49,21 @@ export const BUNDLED_CLI = "fpt-cli.mjs";
 export const MAX_DEPTH = 5;
 
 const DEFAULT_SETTINGS: FitTrackerSettings = {
+	startPage: DEFAULT_START_PAGE,
 	depth: 1,
-	allowHosts: [...DEFAULT_HOSTS],
-	allowActivities: [...FETCHED_ACTIVITIES],
+	allowUrls: [...DEFAULT_ALLOWED_URLS],
+	allowTypes: [...DEFAULT_ALLOWED_TYPES],
 	workspaceRoot: "",
 	semester: "",
 	rememberDevice: true,
+};
+
+const TYPE_DESCRIPTIONS: Readonly<Record<FetchType, { name: string; desc: string }>> = {
+	doc: { name: "Documents (doc)", desc: "PDF, DOCX, PPTX, ODT, TXT, and spreadsheets." },
+	web: { name: "Web pages (web)", desc: "HTML pages and linked articles." },
+	img: { name: "Images (img)", desc: "PNG, JPG, SVG, WEBP, GIF, and diagrams." },
+	code: { name: "Code (code)", desc: "Source files, scripts, notebooks, configs, and archives." },
+	video: { name: "Video (video)", desc: "MP4, WEBM, MKV, and YouTube / Vimeo links." },
 };
 
 export default class FitTrackerPlugin extends Plugin {
@@ -57,13 +78,41 @@ export default class FitTrackerPlugin extends Plugin {
 			await this.saveSettings();
 		});
 		this.register(() => moodle.dispose());
+		const sites = new SiteSignIn(this);
+
+		const openSettings = (): void => {
+			const settingApi = (this.app as unknown as { setting?: { open?: () => void; openTabById?: (id: string) => void } }).setting;
+			settingApi?.open?.();
+			settingApi?.openTabById?.(this.manifest.id);
+		};
+
+		const importNode = async (
+			{ semester, subject }: { semester: string; subject: string },
+			target: { url: string; parentId: string | null },
+		): Promise<void> => {
+			const moodlePayload = moodle.state === "connected" ? await moodle.payload().catch(() => null) : null;
+			const session = withSiteCookies(moodlePayload, await sites.cookies());
+			await this.backend().importNode(session, semester, subject, target.url, target.parentId, () => {}).done;
+			await this.backend().projectNotes(semester, subject);
+			await this.syncVault(semester);
+			await this.refreshViews();
+		};
+
 		const inspector = registerInspector(this, {
 			backend: () => this.backend(),
 			openGraph: (semester, subject) => openGraph(this, { semester, subject }),
+			openSettings,
+			importNode,
 		});
-		const sites = new SiteSignIn(this);
+
 		registerGraph(this, {
 			backend: () => this.backend(),
+			importNode,
+			deleteNode: async ({ semester, subject }, itemId) => {
+				await this.backend().deleteNode(semester, subject, itemId);
+				await this.backend().projectNotes(semester, subject);
+				await this.syncVault(semester);
+			},
 			importLinks: async ({ semester, subject }, urls) => {
 				const moodlePayload = urls.some((url) => url.startsWith(`${MOODLE_ORIGIN}/`)) ? await moodle.payload() : null;
 				const session = withSiteCookies(moodlePayload, await sites.cookies());
@@ -98,11 +147,14 @@ export default class FitTrackerPlugin extends Plugin {
 				},
 			},
 		});
+
 		const start = registerStart(this, {
 			moodle,
 			signIn: (request, context) => sites.signIn(request, context),
 			siteCookies: () => sites.cookies(),
 			rememberDevice: () => this.settings.rememberDevice,
+			startPage: () => this.settings.startPage,
+			openSettings,
 			backend: () => this.backend(),
 			workspaceRoot: () => this.workspaceRoot(),
 			vaultBasePath: () => this.vaultBasePath(),
@@ -176,8 +228,8 @@ export default class FitTrackerPlugin extends Plugin {
 		return new Backend({
 			script: this.bundledCliPath(),
 			depth: this.settings.depth,
-			allowHosts: this.settings.allowHosts,
-			allowActivities: this.settings.allowActivities,
+			allowUrls: this.settings.allowUrls,
+			allowTypes: this.settings.allowTypes,
 			root: this.workspaceRoot(),
 			onStudyChanged: async () => { await this.refreshViews(); },
 		});
@@ -217,19 +269,34 @@ export default class FitTrackerPlugin extends Plugin {
 			if (leaf.view instanceof SubjectsView) await leaf.view.refresh();
 		}
 		await refreshGraphs(this);
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_INSPECTOR)) {
+			if (leaf.view instanceof InspectorView) await leaf.view.reload();
+		}
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_START)) {
 			if (leaf.view instanceof StartView) await leaf.view.refresh();
 		}
 	}
 
 	async loadSettings(): Promise<void> {
-		// `binaryPath` (the removed CLI binary override) is dropped from older saved settings.
-		const { binaryPath: _removed, ...saved } = ((await this.loadData()) ?? {}) as Partial<FitTrackerSettings> & { binaryPath?: unknown };
+		// Drop removed settings (`binaryPath`, `allowActivities`) and migrate legacy `allowHosts` -> `allowUrls`.
+		const {
+			binaryPath: _removedBinary,
+			allowHosts: legacyHosts,
+			allowActivities: _removedActivities,
+			...saved
+		} = ((await this.loadData()) ?? {}) as Partial<FitTrackerSettings> & {
+			binaryPath?: unknown;
+			allowHosts?: unknown;
+			allowActivities?: unknown;
+		};
 		this.settings = { ...DEFAULT_SETTINGS, ...saved };
+		this.settings.startPage =
+			(typeof saved.startPage === "string" ? normalizeStartPage(saved.startPage) : undefined) ?? DEFAULT_START_PAGE;
 		const depth = this.settings.depth;
 		if (!Number.isInteger(depth) || depth < 0 || depth > MAX_DEPTH) this.settings.depth = DEFAULT_SETTINGS.depth;
-		this.settings.allowHosts = savedList(saved.allowHosts, normalizeHost, DEFAULT_HOSTS);
-		this.settings.allowActivities = savedList(saved.allowActivities, normalizeActivity, FETCHED_ACTIVITIES);
+		const rawUrls = saved.allowUrls !== undefined ? saved.allowUrls : legacyHosts;
+		this.settings.allowUrls = savedList(rawUrls, normalizeUrlRule, DEFAULT_ALLOWED_URLS);
+		this.settings.allowTypes = savedList(saved.allowTypes, normalizeType, DEFAULT_ALLOWED_TYPES);
 	}
 
 	async saveSettings(): Promise<void> {
@@ -250,8 +317,34 @@ class FitTrackerSettingTab extends PluginSettingTab {
 		containerEl.empty();
 
 		new Setting(containerEl)
+			.setName("Start page")
+			.setDesc("Default URL where a new crawl begins (defaults to FIT Moodle).")
+			.addText((text) =>
+				text
+					.setPlaceholder(DEFAULT_START_PAGE)
+					.setValue(this.plugin.settings.startPage)
+					.onChange(async (value) => {
+						const normalized = normalizeStartPage(value);
+						if (normalized) {
+							this.plugin.settings.startPage = normalized;
+							await this.plugin.saveSettings();
+						}
+					}),
+			)
+			.addExtraButton((button) =>
+				button
+					.setIcon("rotate-ccw")
+					.setTooltip("Restore default start page")
+					.onClick(async () => {
+						this.plugin.settings.startPage = DEFAULT_START_PAGE;
+						await this.plugin.saveSettings();
+						this.display();
+					}),
+			);
+
+		new Setting(containerEl)
 			.setName("Crawl depth")
-			.setDesc("How many link levels a Moodle import follows from the course page. 0 imports the course page only; 1 (default) also the Moodle pages it links, such as activities. Higher values fetch much more.")
+			.setDesc("How many link levels the crawler follows from the start page. 0 imports the start page only; 1 (default) also imports direct links. Out-of-range links appear gray in the graph.")
 			.addSlider((slider) =>
 				slider
 					.setLimits(0, MAX_DEPTH, 1)
@@ -263,22 +356,59 @@ class FitTrackerSettingTab extends PluginSettingTab {
 					}),
 			);
 
-		this.whitelistSetting(
-			"Allowed hosts",
-			"Hosts a Moodle import fetches linked pages from, each with its subdomains. A URL activity is followed only to a listed host; other links stay links.",
-			"host",
-			"allowHosts",
-			normalizeHost,
-			DEFAULT_HOSTS,
+		const urlsSetting = new Setting(containerEl)
+			.setName("Allowed page URLs")
+			.setDesc("Whitelist of hosts (with subdomains) or host/path prefixes the crawler may follow. Links outside this list appear as gray nodes in the graph.");
+		tagInput(urlsSetting.controlEl, {
+			values: this.plugin.settings.allowUrls,
+			noun: "URL rule",
+			normalize: normalizeUrlRule,
+			onChange: async (values) => {
+				this.plugin.settings.allowUrls = values;
+				await this.plugin.saveSettings();
+			},
+		});
+		urlsSetting.addExtraButton((button) =>
+			button
+				.setIcon("rotate-ccw")
+				.setTooltip("Restore defaults")
+				.onClick(async () => {
+					this.plugin.settings.allowUrls = [...DEFAULT_ALLOWED_URLS];
+					await this.plugin.saveSettings();
+					this.display();
+				}),
 		);
-		this.whitelistSetting(
-			"Allowed activity types",
-			`Moodle activity types a Moodle import opens: ${FETCHED_ACTIVITIES.join(", ")}. Files on the course page are downloaded either way.`,
-			"type",
-			"allowActivities",
-			normalizeActivity,
-			FETCHED_ACTIVITIES,
-		);
+
+		new Setting(containerEl)
+			.setName("Allowed content types")
+			.setDesc("Toggle which content types the crawler imports. Disabled types stay as gray link nodes (click twice in the graph to import anyway). Deleting a node in the graph turns it into a link node.")
+			.setHeading()
+			.addExtraButton((button) =>
+				button
+					.setIcon("rotate-ccw")
+					.setTooltip("Enable all types")
+					.onClick(async () => {
+						this.plugin.settings.allowTypes = [...DEFAULT_ALLOWED_TYPES];
+						await this.plugin.saveSettings();
+						this.display();
+					}),
+			);
+
+		for (const type of FETCH_TYPES) {
+			const meta = TYPE_DESCRIPTIONS[type];
+			new Setting(containerEl)
+				.setName(meta.name)
+				.setDesc(meta.desc)
+				.addToggle((toggle) =>
+					toggle.setValue(this.plugin.settings.allowTypes.includes(type)).onChange(async (enabled) => {
+						const set = new Set(this.plugin.settings.allowTypes);
+						if (enabled) set.add(type);
+						else set.delete(type);
+						this.plugin.settings.allowTypes = FETCH_TYPES.filter((t) => set.has(t));
+						await this.plugin.saveSettings();
+					}),
+				);
+		}
 
 		new Setting(containerEl)
 			.setName("Workspace root")
@@ -307,44 +437,14 @@ class FitTrackerSettingTab extends PluginSettingTab {
 			);
 	}
 
-	private whitelistSetting(
-		name: string,
-		desc: string,
-		noun: string,
-		key: "allowHosts" | "allowActivities",
-		normalize: (input: string) => string | undefined,
-		defaults: readonly string[],
-	): void {
-		const setting = new Setting(this.containerEl).setName(name).setDesc(desc);
-		tagInput(setting.controlEl, {
-			values: this.plugin.settings[key],
-			noun,
-			normalize,
-			onChange: async (values) => {
-				this.plugin.settings[key] = values;
-				await this.plugin.saveSettings();
-			},
-		});
-		setting.addExtraButton((button) =>
-			button
-				.setIcon("rotate-ccw")
-				.setTooltip("Restore defaults")
-				.onClick(async () => {
-					this.plugin.settings[key] = [...defaults];
-					await this.plugin.saveSettings();
-					this.display();
-				}),
-		);
-	}
-
 	hide(): void {
 		void this.plugin.refreshViews();
 	}
 }
 
 /** A saved whitelist cleaned entry by entry; anything but a list (a missing setting included) is the defaults. */
-function savedList(saved: unknown, normalize: (input: string) => string | undefined, defaults: readonly string[]): string[] {
+function savedList<T extends string>(saved: unknown, normalize: (input: string) => T | undefined, defaults: readonly T[]): T[] {
 	if (!Array.isArray(saved)) return [...defaults];
-	const cleaned = saved.map((v) => (typeof v === "string" ? normalize(v) : undefined)).filter((v): v is string => v !== undefined);
+	const cleaned = saved.map((v) => (typeof v === "string" ? normalize(v) : undefined)).filter((v): v is T => v !== undefined);
 	return [...new Set(cleaned)];
 }

@@ -189,11 +189,18 @@ export function upsertSection(doc: TomlDocument, section: Section, preferredPath
 		return field(found, "id");
 	}
 	const extra = section.source.id.startsWith("extra:");
-	const web = extra || section.source.id.startsWith("web:");
+	const crawl = section.source.id.startsWith("crawl:");
+	const web = extra || crawl || section.source.id.startsWith("web:");
 	const taken = (id: string): boolean => list.some((t) => get(t, "id") === id);
 	let id: string;
 	if (web) {
-		const prefix = section.source.id.includes("::page-section:") ? "page-section" : extra ? "extra-section" : "web-section";
+		const prefix = section.source.id.includes("::page-section:")
+			? "page-section"
+			: crawl
+				? "crawl-section"
+				: extra
+					? "extra-section"
+					: "web-section";
 		let n = 1;
 		while (taken(`${prefix}-${n}`)) n++;
 		id = `${prefix}-${n}`;
@@ -247,10 +254,21 @@ export function upsertWork(doc: TomlDocument, source: Source, sectionId: string,
 		return make(n);
 	};
 	let id: string;
-	if (source.id.startsWith("web:") || source.id.startsWith("extra:")) {
+	if (source.id.startsWith("web:") || source.id.startsWith("extra:") || source.id.startsWith("crawl:")) {
 		const isExtra = source.id.startsWith("extra:");
+		const isCrawl = source.id.startsWith("crawl:");
 		const isFile = source.id.includes("::file:");
-		const prefix = isExtra ? (isFile ? "extra-file" : "extra-page") : isFile ? "web-file" : "web-page";
+		const prefix = isCrawl
+			? isFile
+				? "crawl-file"
+				: "crawl-page"
+			: isExtra
+				? isFile
+					? "extra-file"
+					: "extra-page"
+				: isFile
+					? "web-file"
+					: "web-page";
 		id = first((n) => `${prefix}-${n}`);
 	} else if (source.id.includes(":file:")) {
 		id = first((n) => `moodle-file-${n}`);

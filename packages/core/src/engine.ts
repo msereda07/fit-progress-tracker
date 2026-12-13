@@ -9,6 +9,7 @@ import type {
 	AddSubtaskResult,
 	AdoptResult,
 	CreateSubjectResult,
+	DeleteNodeResult,
 	DoneResult,
 	ImportEvent,
 	ItemKind,
@@ -16,11 +17,12 @@ import type {
 	ListSectionsResult,
 	RateResult,
 	RegisterResult,
+	RemoveItemResult,
 	Subject,
 } from "./contract";
 import { EngineError, toEngineError } from "./errors";
 import { type AdoptRequest, type AdoptRunOptions, type EngineOptions, itemKind, type ItemRef, parseRating, type ProjectNotesResult } from "./types";
-import { itemJson, moodleSourceId, sectionsJson, subjectJson } from "./json";
+import { itemJson, linksJson, moodleSourceId, sectionsJson, subjectJson } from "./json";
 import { type AdoptOptions, adopt } from "./storage/adopt";
 import { addItem, addSection, addSubtask, rateTarget, setDoneTarget } from "./storage/edit";
 import { relativeFile, statuses } from "./storage/discovery";
@@ -28,6 +30,7 @@ import { entries, field, newSubject, publishNew } from "./storage/manifest";
 import { project } from "./storage/projection";
 import { refreshProgress } from "./storage/progress";
 import { createNote, discardNote } from "./storage/notes";
+import { deleteNodeToLink, removeItemWithChildrenAsLinks } from "./storage/remove";
 import { absolute, listSemesters, loadSubject, saveProgress, selectedManifest, semesterDir, subjectManifests } from "./storage/subjects";
 import { checkCode, comparePaths, ensureDir, ioError, rustJoin, safePath, slug } from "./storage/workspace";
 
@@ -125,6 +128,7 @@ export class Engine {
 				subject: subjectJson(path, doc),
 				sections: sectionsJson(doc),
 				items,
+				links: linksJson(doc),
 				untracked: found.untracked,
 				progress: stats.toJSON(),
 			};
@@ -269,6 +273,42 @@ export class Engine {
 		if (request.code) body.code = request.code;
 		if (request.title) body.title = request.title;
 		return this.run(() => adopt(this.root, body, { onEvent, signal: options.signal }));
+	}
+
+	/** Deletes a node on the graph: removes target's files and all descendants, leaving a `link` node. */
+	async deleteNode(semester: string, subject: string, targetId: string): Promise<DeleteNodeResult> {
+		const result = await this.write(() => {
+			const path = selectedManifest(this.root, semester, subject);
+			const { doc, bytes } = loadSubject(path);
+			const outcome = deleteNodeToLink(nodePath.dirname(path), doc, targetId);
+			saveProgress(path, doc, bytes);
+			return {
+				link_id: outcome.linkId,
+				removed_items: outcome.removedItems,
+				removed_links: outcome.removedLinks,
+				manifest: absolute(path),
+			};
+		});
+		await this.onStudyChanged?.(semester, subject);
+		return result;
+	}
+
+	/** Removes an item in the Inspector: deletes local files and grandchildren+, replacing itself and first children with links (or removes a link completely). */
+	async removeItem(semester: string, subject: string, targetId: string): Promise<RemoveItemResult> {
+		const result = await this.write(() => {
+			const path = selectedManifest(this.root, semester, subject);
+			const { doc, bytes } = loadSubject(path);
+			const outcome = removeItemWithChildrenAsLinks(nodePath.dirname(path), doc, targetId);
+			saveProgress(path, doc, bytes);
+			return {
+				removed_items: outcome.removedItems,
+				removed_links: outcome.removedLinks,
+				created_links: outcome.createdLinks,
+				manifest: absolute(path),
+			};
+		});
+		await this.onStudyChanged?.(semester, subject);
+		return result;
 	}
 
 	private async publishStudyChange(ref: ItemRef): Promise<void> {

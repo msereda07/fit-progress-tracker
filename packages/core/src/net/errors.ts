@@ -23,12 +23,18 @@ export class LiveError extends Error {
 	}
 }
 
+import type { FetchType } from "../shared/whitelist";
+
 export interface Limits {
 	depth: number;
 	maxFileBytes: bigint;
 	/** Fetch whitelist (`shared/whitelist`) of live Moodle imports; absent allows everything. */
 	hosts?: readonly string[];
 	activities?: readonly string[];
+	/** Whitelisted page URL rules (hosts or host/path prefixes); absent allows everything. */
+	allowUrls?: readonly string[];
+	/** Whitelisted togglable content types (`doc`, `web`, `img`, `code`, `video`); absent allows everything. */
+	allowTypes?: readonly FetchType[];
 }
 
 const U64_MAX = 0xffff_ffff_ffff_ffffn;

@@ -1,8 +1,9 @@
 // Builders for the contract.ts result shapes from a loaded manifest.
 
 import * as nodePath from "node:path";
-import type { Attachment, Item, ItemStatus, Section, SubjectRef } from "./contract";
+import type { Attachment, GraphContentType, GraphLink, Item, ItemStatus, Section, SubjectRef } from "./contract";
 import { jsonInt } from "./serialize";
+import { normalizeContentType } from "./shared/whitelist";
 import { entries, field, rating } from "./storage/manifest";
 import { completesChildren, completionState, subtreeProgress } from "./storage/progress";
 import { absolute } from "./storage/subjects";
@@ -60,6 +61,26 @@ export function sectionsJson(doc: TomlDocument): Section[] {
 	});
 }
 
+export function linksJson(doc: TomlDocument): GraphLink[] {
+	const rows = doc.root.aot("links") ?? [];
+	const out: GraphLink[] = [];
+	for (const row of rows) {
+		const id = row.str("id");
+		const url = row.str("url");
+		if (id === undefined || url === undefined) continue;
+		const type: GraphContentType = normalizeContentType(row.str("type") ?? "") ?? "link";
+		out.push({
+			id,
+			url,
+			title: row.str("title") ?? url,
+			parent: row.str("parent") ?? null,
+			type,
+			reason: row.str("reason") ?? "out_of_range",
+		});
+	}
+	return out;
+}
+
 function attachmentsJson(doc: TomlDocument, id: string): Attachment[] {
 	return (doc.root.aot("artifacts") ?? [])
 		.filter((a) => a.str("work_item_id") === id)
@@ -99,7 +120,9 @@ export function itemJson(
 	const weight = rating(entry);
 	const id = root ? field(entry, "id") : null;
 	const companions = entry.value("companions");
-	return {
+	const parent = root ? (entry.str("parent") ?? null) : null;
+	const nodeType = root ? (normalizeContentType(entry.str("node_type") ?? "") ?? null) : null;
+	const out: ItemNode = {
 		id,
 		address,
 		number,
@@ -117,4 +140,7 @@ export function itemJson(
 		attachments: id === null ? [] : attachmentsJson(doc, id),
 		subtasks,
 	};
+	if (parent !== null) out.parent = parent;
+	if (nodeType !== null) out.node_type = nodeType;
+	return out;
 }

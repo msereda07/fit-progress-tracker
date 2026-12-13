@@ -6,22 +6,42 @@
 import { posix, relative, sep } from "path";
 import type { Backend, ItemRef } from "../backend";
 import { BackendError } from "../backend";
-import type { Int, Item, ListItemsResult, Progress, SubjectRef } from "../contract";
+import type { GraphLink, Int, Item, ListItemsResult, Progress, SubjectRef } from "../contract";
 import { toNumber, toNumberOrNull } from "../num";
+import { NODE_TYPE_INFO, nodeType, type NodeType } from "./graph-layout";
 
 export const MIN_RATING = 1;
 export const MAX_RATING = 10;
 /** Slider position shown for an unrated item until the user rates it. */
 export const DEFAULT_RATING = 5;
 
-export const EMPTY_HINT = "Select a node to rate it or open its study note.";
+export const EMPTY_HINT = "Select a node to rate it, open its study note, or remove it.";
 
-/** What the study graph (or a section hub row) selects. `address` is an item id or `address`. */
-export interface Selection {
+export interface ItemSelection {
+	kind?: "item";
 	semester: string;
 	subject: string;
 	section: string;
 	address: string;
+}
+
+export interface LinkSelection {
+	kind: "link";
+	semester: string;
+	subject: string;
+	linkId?: string | null;
+	url: string;
+	title?: string;
+	type?: NodeType;
+	parentId?: string | null;
+	reason?: string;
+}
+
+/** What the study graph (or a section hub row) selects. */
+export type Selection = ItemSelection | LinkSelection;
+
+export function isLinkSelection(selection: Selection): selection is LinkSelection {
+	return selection.kind === "link";
 }
 
 /** `last_local_update` is optional in the type: older CLI builds do not report it at all. */
@@ -29,7 +49,7 @@ export type InspectorSubject = SubjectRef & { last_local_update?: string | null 
 export type InspectorSnapshot = Omit<ListItemsResult, "subject"> & { subject: InspectorSubject };
 
 /** The only Backend surface the panel uses. */
-export type InspectorBackend = Pick<Backend, "listItems" | "rate" | "setDone" | "addSubtask">;
+export type InspectorBackend = Pick<Backend, "listItems" | "rate" | "setDone" | "addSubtask"> & Partial<Pick<Backend, "removeItem">>;
 
 // ---- summary ----
 
@@ -61,9 +81,13 @@ export interface SubtaskModel {
 }
 
 export interface ItemModel {
+	id: string;
 	ref: ItemRef;
 	breadcrumb: string;
 	title: string;
+	type: NodeType;
+	typeLabel: string;
+	icon: string;
 	rating: Int | null;
 	unrated: boolean;
 	slider: { min: number; max: number; value: number; fill: number };
@@ -85,10 +109,23 @@ export interface ItemModel {
 	};
 }
 
+export interface LinkModel {
+	linkId: string | null;
+	title: string;
+	url: string;
+	type: NodeType;
+	typeLabel: string;
+	icon: string;
+	parentId: string | null;
+	reason: string;
+	reasonLabel: string;
+}
+
 export type PanelModel =
 	| { state: "empty"; summary: SummaryModel | null; message: string }
 	| { state: "missing"; summary: SummaryModel; message: string }
-	| { state: "item"; summary: SummaryModel; item: ItemModel };
+	| { state: "item"; summary: SummaryModel; item: ItemModel }
+	| { state: "link"; summary: SummaryModel; link: LinkModel };
 
 // ---- formatting ----
 
@@ -154,9 +191,9 @@ export function summaryModel(snapshot: InspectorSnapshot, semester: string, now:
 	};
 }
 
-// ---- item ----
+// ---- item & link ----
 
-export function findItem(items: Item[], selection: Selection): Item | null {
+export function findItem(items: Item[], selection: ItemSelection): Item | null {
 	return (
 		items.find(
 			(item) =>
@@ -164,6 +201,15 @@ export function findItem(items: Item[], selection: Selection): Item | null {
 				(item.address === selection.address || item.id === selection.address),
 		) ?? null
 	);
+}
+
+export function findLink(links: readonly GraphLink[] | undefined, selection: LinkSelection): GraphLink | null {
+	if (!links || links.length === 0) return null;
+	if (selection.linkId) {
+		const byId = links.find((l) => l.id === selection.linkId);
+		if (byId) return byId;
+	}
+	return links.find((l) => l.url === selection.url) ?? null;
 }
 
 function itemSelector(item: Item): string {
@@ -188,7 +234,7 @@ function moodleUrl(item: Item): string | null {
 	return item.source_url ?? item.attachments.find((a) => a.source_url !== null)?.source_url ?? null;
 }
 
-export function itemModel(snapshot: InspectorSnapshot, selection: Selection, item: Item): ItemModel {
+export function itemModel(snapshot: InspectorSnapshot, selection: ItemSelection, item: Item): ItemModel {
 	const ref: ItemRef = {
 		semester: selection.semester,
 		subject: selection.subject,
@@ -197,6 +243,8 @@ export function itemModel(snapshot: InspectorSnapshot, selection: Selection, ite
 	};
 	const sectionTitle = snapshot.sections.find((s) => s.id === item.section)?.title ?? item.section;
 	const value = toNumber(item.rating ?? DEFAULT_RATING);
+	const type = nodeType(item.path, item.source_url, item.node_type);
+	const info = NODE_TYPE_INFO[type];
 	const subtasks: SubtaskModel[] = item.subtasks.map((sub) => ({
 		address: itemSelector(sub),
 		title: sub.title,
@@ -209,9 +257,13 @@ export function itemModel(snapshot: InspectorSnapshot, selection: Selection, ite
 	const progress: Progress | null = item.progress;
 	const subtaskPercent = toNumberOrNull(progress?.percent ?? null);
 	return {
+		id: item.id ?? itemSelector(item),
 		ref,
 		breadcrumb: `Selected item / ${sectionTitle}`,
 		title: item.title,
+		type,
+		typeLabel: info.label,
+		icon: info.icon,
 		rating: item.rating,
 		unrated: item.rating === null,
 		slider: { min: MIN_RATING, max: MAX_RATING, value, fill: sliderFill(value) },
@@ -241,9 +293,63 @@ export function itemModel(snapshot: InspectorSnapshot, selection: Selection, ite
 	};
 }
 
+function linkReasonLabel(reason: string): string {
+	switch (reason) {
+		case "depth":
+			return "Outside crawl depth";
+		case "url_whitelist":
+			return "Outside allowed URLs";
+		case "type_whitelist":
+			return "Content type disabled in settings";
+		case "deleted":
+			return "Deleted from graph (link kept)";
+		case "removed":
+			return "Removed from panel (link kept)";
+		default:
+			return "Not imported yet";
+	}
+}
+
+export function linkModel(selection: LinkSelection, stored: GraphLink | null): LinkModel {
+	const url = stored?.url ?? selection.url;
+	const type = nodeType(null, url, stored?.type ?? selection.type);
+	const info = NODE_TYPE_INFO[type];
+	const reason = stored?.reason ?? selection.reason ?? "external";
+	return {
+		linkId: stored?.id ?? selection.linkId ?? null,
+		title: stored?.title ?? selection.title ?? url,
+		url,
+		type,
+		typeLabel: info.label,
+		icon: info.icon,
+		parentId: stored?.parent ?? selection.parentId ?? null,
+		reason,
+		reasonLabel: linkReasonLabel(reason),
+	};
+}
+
 export function panelModel(snapshot: InspectorSnapshot | null, selection: Selection | null, now: Date): PanelModel {
 	if (!snapshot || !selection) return { state: "empty", summary: null, message: EMPTY_HINT };
 	const summary = summaryModel(snapshot, selection.semester, now);
+	if (isLinkSelection(selection)) {
+		const stored = findLink(snapshot.links, selection);
+		// If the link was imported into an item with the same source_url, switch to showing that item.
+		if (!stored) {
+			const promoted = snapshot.items.find((i) => i.source_url === selection.url);
+			if (promoted) {
+				return {
+					state: "item",
+					summary,
+					item: itemModel(snapshot, { semester: selection.semester, subject: selection.subject, section: promoted.section, address: itemSelector(promoted) }, promoted),
+				};
+			}
+			// If it had a manifest linkId and is no longer present, it was removed completely.
+			if (selection.linkId) {
+				return { state: "missing", summary, message: "This link was removed from the subject. Select another node." };
+			}
+		}
+		return { state: "link", summary, link: linkModel(selection, stored) };
+	}
 	const item = findItem(snapshot.items, selection);
 	if (!item) return { state: "missing", summary, message: "This item is no longer in the subject. Select another node." };
 	return { state: "item", summary, item: itemModel(snapshot, selection, item) };
@@ -254,7 +360,8 @@ export function panelModel(snapshot: InspectorSnapshot | null, selection: Select
 export type Mutation =
 	| { kind: "rate"; ref: ItemRef; rating: number }
 	| { kind: "done"; ref: ItemRef; done: boolean }
-	| { kind: "addSubtask"; ref: ItemRef & { section: string }; title: string };
+	| { kind: "addSubtask"; ref: ItemRef & { section: string }; title: string }
+	| { kind: "removeItem"; targetId: string };
 
 /** Slider value -> the exact `rate` call. Out-of-range values are clamped to 1..10 integers. */
 export function rateMutation(ref: ItemRef, value: number): Mutation {
@@ -272,6 +379,10 @@ export function addSubtaskMutation(ref: ItemRef, title: string): Mutation | null
 	return { kind: "addSubtask", ref: { ...ref, section: ref.section ?? "" }, title: trimmed };
 }
 
+export function removeItemMutation(targetId: string): Mutation {
+	return { kind: "removeItem", targetId };
+}
+
 /** Run one write through the Backend, then re-read the whole subject (one consistent snapshot). */
 export async function applyMutation(
 	backend: InspectorBackend,
@@ -287,6 +398,10 @@ export async function applyMutation(
 			break;
 		case "addSubtask":
 			await backend.addSubtask(mutation.ref, mutation.title);
+			break;
+		case "removeItem":
+			if (!backend.removeItem) throw new BackendError("failed", "removeItem is not available", "remove-item");
+			await backend.removeItem(selection.semester, selection.subject, mutation.targetId);
 			break;
 	}
 	return backend.listItems(selection.semester, selection.subject);

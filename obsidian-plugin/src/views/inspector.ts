@@ -8,10 +8,12 @@ import {
 	doneMutation,
 	panelModel,
 	rateMutation,
+	removeItemMutation,
 	vaultRelativePath,
 	type ErrorModel,
 	type InspectorSnapshot,
 	type ItemModel,
+	type LinkModel,
 	type Mutation,
 	type Selection,
 	type SummaryModel,
@@ -29,6 +31,8 @@ export interface InspectorDeps {
 	openUrl?(url: string): void;
 	/** Shown as the settings icon in the header when provided. */
 	openSettings?(): void;
+	/** Import a gray/unfetched link node and update its children. */
+	importNode?(context: { semester: string; subject: string }, target: { url: string; parentId: string | null }): Promise<void>;
 }
 
 export interface InspectorHandle {
@@ -164,6 +168,8 @@ export class InspectorView extends ItemView {
 			this.renderItem(root, model.item);
 			this.renderSubtasks(root, model.item);
 			this.renderActions(root, model.item);
+		} else if (model.state === "link") {
+			this.renderLink(root, model.link);
 		} else {
 			const section = root.createDiv({ cls: "fit-inspector-section" });
 			const hint = this.selection && !this.snapshot ? "Loading..." : model.message;
@@ -216,7 +222,11 @@ export class InspectorView extends ItemView {
 	private renderItem(root: HTMLElement, item: ItemModel): void {
 		const section = root.createDiv({ cls: "fit-inspector-section fit-inspector-item" });
 		const titles = section.createDiv({ cls: "fit-inspector-titles" });
-		titles.createDiv({ text: item.breadcrumb, cls: "fit-inspector-small fit-inspector-muted" });
+		const meta = titles.createDiv({ cls: "fit-inspector-row" });
+		meta.createSpan({ text: item.breadcrumb, cls: "fit-inspector-small fit-inspector-muted" });
+		const typePill = meta.createSpan({ cls: "fit-inspector-type-pill fit-inspector-small fit-inspector-muted" });
+		setIcon(typePill.createSpan({ cls: "fit-inspector-type-icon" }), item.icon);
+		typePill.createSpan({ text: item.typeLabel });
 		titles.createDiv({ text: item.title, cls: "fit-inspector-item-title" });
 		if (item.attention.missing) {
 			titles.createDiv({ text: "Local file missing", cls: "fit-inspector-attention", attr: { role: "status" } });
@@ -371,17 +381,92 @@ export class InspectorView extends ItemView {
 
 	private renderActions(root: HTMLElement, item: ItemModel): void {
 		const { pdfPath, moodleUrl } = item.actions;
-		if (pdfPath === null && moodleUrl === null) return;
-		const actions = root.createDiv({ cls: "fit-inspector-section fit-inspector-actions" });
-		if (pdfPath !== null) {
-			actions.createEl("button", { text: "Open PDF", cls: "fit-inspector-link" }).addEventListener("click", () => {
-				void this.openFile(pdfPath);
-			});
+		const actions = root.createDiv({ cls: "fit-inspector-section fit-inspector-actions-block" });
+		if (pdfPath !== null || moodleUrl !== null) {
+			const links = actions.createDiv({ cls: "fit-inspector-actions" });
+			if (pdfPath !== null) {
+				links.createEl("button", { text: "Open PDF", cls: "fit-inspector-link" }).addEventListener("click", () => {
+					void this.openFile(pdfPath);
+				});
+			}
+			if (moodleUrl !== null) {
+				links
+					.createEl("button", { text: "Open source URL \u2197", cls: "fit-inspector-link is-muted" })
+					.addEventListener("click", () => this.openUrl(moodleUrl));
+			}
 		}
-		if (moodleUrl !== null) {
-			actions
-				.createEl("button", { text: "View in Moodle \u2197", cls: "fit-inspector-link is-muted" })
-				.addEventListener("click", () => this.openUrl(moodleUrl));
+		const remove = actions.createEl("button", {
+			cls: "mod-warning fit-inspector-remove",
+			attr: { "aria-label": `Remove ${item.title}` },
+		});
+		setIcon(remove.createSpan({ cls: "fit-inspector-button-icon" }), "trash-2");
+		remove.createSpan({ text: "Remove item" });
+		remove.disabled = this.busy;
+		remove.addEventListener("click", () => void this.removeTarget(item.id));
+		actions.createDiv({
+			text: "Deletes local files and deeper children, replacing this item and its first children with links.",
+			cls: "fit-inspector-small fit-inspector-muted",
+		});
+	}
+
+	private renderLink(root: HTMLElement, link: LinkModel): void {
+		const section = root.createDiv({ cls: "fit-inspector-section fit-inspector-item" });
+		const titles = section.createDiv({ cls: "fit-inspector-titles" });
+		const meta = titles.createDiv({ cls: "fit-inspector-row" });
+		meta.createSpan({ text: link.reasonLabel, cls: "fit-inspector-small fit-inspector-muted" });
+		const typePill = meta.createSpan({ cls: "fit-inspector-type-pill fit-inspector-small fit-inspector-muted" });
+		setIcon(typePill.createSpan({ cls: "fit-inspector-type-icon" }), link.icon);
+		typePill.createSpan({ text: link.typeLabel });
+		titles.createDiv({ text: link.title, cls: "fit-inspector-item-title" });
+		titles.createDiv({ text: link.url, cls: "fit-inspector-small fit-inspector-muted fit-inspector-url" });
+
+		if (this.deps.importNode) {
+			const importBtn = section.createEl("button", { cls: "mod-cta fit-inspector-open-note" });
+			setIcon(importBtn.createSpan({ cls: "fit-inspector-button-icon" }), "download");
+			importBtn.createSpan({ text: this.busy ? "Importing…" : "Import node" });
+			importBtn.disabled = this.busy;
+			importBtn.addEventListener("click", () => void this.importLink(link));
+		}
+
+		const actions = root.createDiv({ cls: "fit-inspector-section fit-inspector-actions-block" });
+		const links = actions.createDiv({ cls: "fit-inspector-actions" });
+		links
+			.createEl("button", { text: "Open in browser \u2197", cls: "fit-inspector-link" })
+			.addEventListener("click", () => this.openUrl(link.url));
+
+		if (link.linkId !== null) {
+			const remove = actions.createEl("button", {
+				cls: "mod-warning fit-inspector-remove",
+				attr: { "aria-label": `Remove link ${link.title}` },
+			});
+			setIcon(remove.createSpan({ cls: "fit-inspector-button-icon" }), "trash-2");
+			remove.createSpan({ text: "Remove link completely" });
+			remove.disabled = this.busy;
+			remove.addEventListener("click", () => void this.removeTarget(link.linkId as string));
+		}
+	}
+
+	private async removeTarget(targetId: string): Promise<void> {
+		await this.mutate(removeItemMutation(targetId));
+	}
+
+	private async importLink(link: LinkModel): Promise<void> {
+		const selection = this.selection;
+		if (!selection || !this.deps.importNode || this.busy) return;
+		this.busy = true;
+		this.error = null;
+		this.render();
+		try {
+			await this.deps.importNode(
+				{ semester: selection.semester, subject: selection.subject },
+				{ url: link.url, parentId: link.parentId },
+			);
+			this.snapshot = await this.deps.backend().listItems(selection.semester, selection.subject);
+		} catch (error) {
+			this.error = describeError(error);
+		} finally {
+			this.busy = false;
+			this.render();
 		}
 	}
 

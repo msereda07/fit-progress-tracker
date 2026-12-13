@@ -103,10 +103,10 @@ export function validateArtifacts(subject: string, doc: TomlDocument): void {
 	const moodle = doc.data.moodle;
 	const source = typeof moodle === "object" && moodle !== null && !Array.isArray(moodle) ? (moodle as Record<string, unknown>).source_id : undefined;
 	const course = typeof source === "string" ? source : undefined;
-	// Public web sources and user-picked links own their artifacts through their `web:` / `extra:` identity.
+	// Public web sources, generic crawls and user-picked links own their artifacts through `web:` / `crawl:` / `extra:` identity.
 	const web = entries(doc, "sections")
 		.map((t) => t.str("source_id"))
-		.filter((s): s is string => s !== undefined && (s.startsWith("web:") || s.startsWith("extra:")));
+		.filter((s): s is string => s !== undefined && (s.startsWith("web:") || s.startsWith("crawl:") || s.startsWith("extra:")));
 	// Picked links are owned by `extra:<CODE>` even when they sit in a course section.
 	const code = doc.root.str("code");
 	const picked = code === undefined ? undefined : `extra:${code}`;

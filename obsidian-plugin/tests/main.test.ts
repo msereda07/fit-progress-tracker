@@ -84,17 +84,43 @@ describe("loadSettings", () => {
 		}
 	});
 
-	it("defaults the fetch whitelist, keeps an emptied list and cleans saved entries", async () => {
+	it("defaults startPage and falls back to FIT Moodle when saved value is invalid", async () => {
 		const fresh = plugin();
 		await fresh.loadSettings();
-		expect(fresh.settings.allowHosts).toEqual(["moodle.vut.cz", "fit.vut.cz", "fit.vutbr.cz"]);
-		expect(fresh.settings.allowActivities).toEqual(["page", "folder", "assign", "url"]);
-		const emptied = plugin({ data: { allowHosts: [], allowActivities: [] } });
+		expect(fresh.settings.startPage).toBe("https://moodle.vut.cz/local/customfrontpage/index.php");
+		const custom = plugin({ data: { startPage: "https://www.fit.vut.cz/study/course/IAL/" } });
+		await custom.loadSettings();
+		expect(custom.settings.startPage).toBe("https://www.fit.vut.cz/study/course/IAL/");
+		const bad = plugin({ data: { startPage: "ftp://not-http.example/x" } });
+		await bad.loadSettings();
+		expect(bad.settings.startPage).toBe("https://moodle.vut.cz/local/customfrontpage/index.php");
+	});
+
+	it("defaults the URL and type whitelists, migrates legacy allowHosts, keeps emptied lists and cleans saved entries", async () => {
+		const fresh = plugin();
+		await fresh.loadSettings();
+		expect(fresh.settings.allowUrls).toEqual(["moodle.vut.cz", "fit.vut.cz", "fit.vutbr.cz"]);
+		expect(fresh.settings.allowTypes).toEqual(["doc", "web", "img", "code", "video"]);
+
+		const emptied = plugin({ data: { allowUrls: [], allowTypes: [] } });
 		await emptied.loadSettings();
-		expect([emptied.settings.allowHosts, emptied.settings.allowActivities]).toEqual([[], []]);
-		const messy = plugin({ data: { allowHosts: ["WIS.fit.vut.cz", 3, "not a host", "wis.fit.vut.cz"], allowActivities: "page" } });
+		expect([emptied.settings.allowUrls, emptied.settings.allowTypes]).toEqual([[], []]);
+
+		const messy = plugin({
+			data: {
+				allowUrls: ["WIS.fit.vut.cz", "https://www.fit.vut.cz/study/course/", 3, "not a url", "wis.fit.vut.cz"],
+				allowTypes: ["DOC", "pdf", "video", "bogus", "video"],
+			},
+		});
 		await messy.loadSettings();
-		expect(messy.settings.allowHosts).toEqual(["wis.fit.vut.cz"]);
-		expect(messy.settings.allowActivities).toEqual(["page", "folder", "assign", "url"]);
+		expect(messy.settings.allowUrls).toEqual(["wis.fit.vut.cz", "www.fit.vut.cz/study/course"]);
+		expect(messy.settings.allowTypes).toEqual(["doc", "video"]);
+
+		const legacy = plugin({ data: { allowHosts: ["custom.fit.vut.cz"], allowActivities: ["page"] } });
+		await legacy.loadSettings();
+		expect(legacy.settings.allowUrls).toEqual(["custom.fit.vut.cz"]);
+		expect("allowHosts" in legacy.settings).toBe(false);
+		expect("allowActivities" in legacy.settings).toBe(false);
+		expect(legacy.settings.allowTypes).toEqual(["doc", "web", "img", "code", "video"]);
 	});
 });

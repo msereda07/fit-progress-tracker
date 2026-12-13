@@ -81,8 +81,8 @@ describe("Obsidian graph config", () => {
 	});
 
 	it("keeps only known node types as hidden, in type order, and defaults to none hidden", () => {
-		expect(parseGraphConfig({ hiddenTypes: ["video", "nope", 3, "pdf", "pdf"] })).toEqual({ hiddenTypes: ["pdf", "video"] });
-		expect(parseGraphConfig({ hiddenTypes: "pdf" })).toEqual({});
+		expect(parseGraphConfig({ hiddenTypes: ["video", "nope", 3, "doc", "doc"] })).toEqual({ hiddenTypes: ["doc", "video"] });
+		expect(parseGraphConfig({ hiddenTypes: "doc" })).toEqual({});
 		expect(OBSIDIAN_GRAPH_DEFAULTS.hiddenTypes).toEqual([]);
 	});
 });

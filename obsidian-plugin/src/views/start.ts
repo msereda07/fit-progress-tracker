@@ -1,22 +1,24 @@
-// Start view (screens 00 and 04): Moodle panel (not-connected state only), local folder
-// adoption, import activity and the import result. Pure logic lives in start-model.ts.
+// Start view: pure generic web/Moodle crawler card, local folder adoption,
+// import activity and import result. Pure logic lives in start-model.ts.
 
-import { DropdownComponent, FuzzySuggestModal, ItemView, Modal, Notice, TFolder, ToggleComponent, setIcon, setTooltip } from "obsidian";
+import { DropdownComponent, FuzzySuggestModal, ItemView, Modal, Notice, TFolder, ToggleComponent, setIcon } from "obsidian";
 import type { App, Plugin, WorkspaceLeaf } from "obsidian";
+import { DEFAULT_ALLOWED_TYPES, DEFAULT_ALLOWED_URLS, DEFAULT_START_PAGE, normalizeStartPage } from "../../../packages/core/src/shared/whitelist";
 import { BackendError } from "../backend";
 import type { Backend, EventRun } from "../backend";
-import type { AdoptResult, CourseCheckResult, ImportEvent, MoodleCourse, MoodleTerm, NoteLinks } from "../contract";
+import type { AdoptResult, ImportEvent, NoteLinks } from "../contract";
 import { filterLinks, importMoreLabel, linkCount, linksNeedSession } from "./start-model";
-import { changedCourseUrls, courseRows, isTermOpen, toggleTerm, type OpenTerms } from "./course-model";
 import type { MoodleConnection } from "../session";
 import { MOODLE_ORIGIN, signInRequests, withSiteCookies } from "../session-model";
-import type { ElectronCookie, SessionPayload, SignInRequest } from "../session-model";
+import type { ElectronCookie, SignInRequest } from "../session-model";
 import {
 	activitySubject,
 	adoptRows,
 	adoptSummary,
 	checkCodeTitle,
 	countLabel,
+	crawlDestination,
+	defaultCrawlCode,
 	describeError,
 	finishActivity,
 	folderArg,
@@ -55,6 +57,10 @@ export interface StartDeps {
 	backend(): Backend;
 	readonly moodle: MoodleConnection;
 	rememberDevice(): boolean;
+	/** Default start page URL from plugin settings (defaults to FIT Moodle). */
+	startPage?(): string;
+	/** Open plugin settings tab. */
+	openSettings?(): void;
 	/** Folder holding the semester folders (`--root`). */
 	workspaceRoot(): string;
 	/** Vault base path on disk, used to turn a picked vault folder into `--folder`. */
@@ -69,7 +75,7 @@ export interface StartDeps {
 	browseSubjects?(): void;
 	/** "Open course" button of the import result. */
 	openCourse?(subject: ImportedSubject): void;
-	/** Open a Moodle source link. Default: window.open. */
+	/** Open an external source link. Default: window.open. */
 	openUrl?(url: string): void;
 	/** Opens a sign-in tab for links a third-party login blocked; true once the user signed in. */
 	signIn?(request: SignInRequest, context: string): Promise<boolean>;
@@ -125,16 +131,10 @@ export class StartView extends ItemView {
 	private remember = true;
 	private live: HTMLElement | null = null;
 	private frame = 0;
-	private courses: MoodleTerm[] | null = null;
-	private coursesError: string | null = null;
-	private loadingCourses = false;
-	private lastUpdates = new Map<string, string | null | undefined>();
-	private checks = new Map<string, CourseCheckResult>();
-	private checkChanges = false;
-	private checking = false;
-	private selected = new Set<string>();
-	/** Expanded Moodle terms; null = default (first open). Reset when the course list is dropped for a new semester/login. */
-	private openTerms: OpenTerms = null;
+	private crawlUrl = DEFAULT_START_PAGE;
+	private crawlUrlEdited = false;
+	private crawlCode = "";
+	private crawlTitle = "";
 
 	constructor(leaf: WorkspaceLeaf, deps: StartDeps) {
 		super(leaf);
@@ -153,12 +153,17 @@ export class StartView extends ItemView {
 		return "house";
 	}
 
+	private configuredStartPage(): string {
+		return this.deps.startPage?.() || DEFAULT_START_PAGE;
+	}
+
 	async onOpen(): Promise<void> {
 		this.contentEl.addClass("fit-tracker", "fit-start");
 		this.remember = this.deps.rememberDevice();
+		this.crawlUrl = this.configuredStartPage();
+		this.crawlUrlEdited = false;
 		this.register(
 			this.deps.moodle.subscribe(() => {
-				if (this.deps.moodle.state === "connected" && this.courses === null) void this.loadCourses();
 				this.render();
 			}),
 		);
@@ -174,6 +179,7 @@ export class StartView extends ItemView {
 
 	/** Re-read semesters and the local subject count. */
 	async refresh(): Promise<void> {
+		if (!this.crawlUrlEdited) this.crawlUrl = this.configuredStartPage();
 		try {
 			const backend = this.deps.backend();
 			this.semesters = semesterOptions(await backend.listSemesters(), this.deps.semester());
@@ -185,116 +191,68 @@ export class StartView extends ItemView {
 			this.error = describeError(error);
 		}
 		this.render();
-		if (this.deps.moodle.state === "connected" && this.courses === null) await this.loadCourses();
 	}
 
-	/** Enrolled courses for the selected semester, plus local update times for the ones already imported. */
-	private async loadCourses(): Promise<void> {
-		if (this.loadingCourses || !isSemester(this.semester)) return;
-		const semester = this.semester;
-		this.loadingCourses = true;
-		this.coursesError = null;
-		this.render();
-		try {
-			const backend = this.deps.backend();
-			const session = await this.deps.moodle.payload();
-			const result = await backend.moodleCourses(session, semester);
-			const subjects = await backend.listSubjects(semester);
-			if (semester === this.semester) {
-				this.courses = result.terms;
-				this.lastUpdates = new Map(subjects.map((s) => [s.code, s.last_local_update]));
-			}
-		} catch (error) {
-			this.sessionError(error);
-		} finally {
-			this.loadingCourses = false;
-		}
-		this.render();
-		if (this.checkChanges) await this.runChecks();
-	}
-
-	private sessionError(error: unknown): void {
-		if (error instanceof BackendError && error.code === "auth_expired") this.deps.moodle.expired();
-		else this.coursesError = describeError(error).message;
-	}
-
-	private allCourses(): MoodleCourse[] {
-		return (this.courses ?? []).flatMap((term) => term.courses);
-	}
-
-	/** Optional remote check: pages only, no downloads; only courses that already exist locally. */
-	private async runChecks(): Promise<void> {
-		if (this.checking || this.courses === null) return;
-		this.checking = true;
-		this.render();
-		try {
-			const session = await this.deps.moodle.payload();
-			for (const course of this.allCourses()) {
-				if (!this.checkChanges) break;
-				if (course.manifest === null) continue;
-				const check = await this.deps.backend().checkMoodle(session, course.url, course.destination, course.code);
-				this.checks.set(course.url, check);
-				this.render();
-			}
-		} catch (error) {
-			this.sessionError(error);
-		} finally {
-			this.checking = false;
-		}
-		this.render();
-	}
-
-	/** Import the selected courses one after another; a partial import still publishes and is reviewed. */
-	private async importSelected(): Promise<void> {
+	/** Generic BFS crawl from the configured or entered start page URL, respecting depth and whitelists. */
+	async startCrawl(): Promise<void> {
 		if (isActive(this.activity)) return;
-		const semester = this.semester;
-		const chosen = this.allCourses().filter(
-			(c): c is MoodleCourse & { code: string; destination: string } =>
-				this.selected.has(c.url) && c.code !== null && c.destination !== null,
-		);
 		this.error = null;
 		this.plan = null;
 		this.result = null;
-		for (const course of chosen) {
-			this.activity = startActivity("moodle-import", activitySubject(course.code, course.title));
+
+		const url = normalizeStartPage(this.crawlUrl);
+		if (!url) {
+			this.error = { code: "usage", title: "Invalid start page URL", message: "Enter a valid http:// or https:// URL." };
 			this.render();
-			try {
-				const moodle = await this.deps.moodle.payload();
-				const session = withSiteCookies(moodle, await this.siteCookies()) ?? moodle;
-				const run = this.begin(
-					this.deps.backend().importLive(session, course.url, course.destination, course.code, (e) => this.onEvent(e)),
-				);
-				await run.done;
-			} catch (error) {
-				if (!(error instanceof BackendError && error.code === "partial")) {
-					if (error instanceof BackendError && error.code === "auth_expired") this.deps.moodle.expired();
-					this.failActivity(error);
-					this.run = null;
-					break;
-				}
-			}
-			this.run = null;
-			if (!(await this.retrySignIns(semester, course.code, course.code))) break;
-			const snapshot = await this.deps
-				.backend()
-				.listItems(semester, course.code)
-				.catch(() => null);
-			const subject: ImportedSubject = {
-				semester,
-				code: course.code,
-				manifest: snapshot?.subject.manifest ?? `${course.destination}/${course.code}.toml`,
-				source: "import",
-			};
-			this.result = { outcome: importOutcome(snapshot), subject };
-			const base = this.activity ?? startActivity("moodle-import");
-			this.activity = finishActivity(base, "done");
-			this.selected.delete(course.url);
-			this.checks.delete(course.url);
-			await this.notifyImported(subject);
+			return;
 		}
+		const dest = crawlDestination(this.deps.workspaceRoot(), this.semester, this.crawlCode, this.crawlTitle, url);
+		if (!dest.ok) {
+			this.error = { code: "usage", title: "Cannot start crawl", message: dest.message };
+			this.render();
+			return;
+		}
+
+		const semester = this.semester;
+		this.activity = startActivity("crawl", activitySubject(dest.code, dest.title));
+		this.render();
+		try {
+			const moodle = this.deps.moodle.state === "connected" ? await this.deps.moodle.payload().catch(() => null) : null;
+			const session = withSiteCookies(moodle, await this.siteCookies());
+			const run = this.begin(
+				this.deps.backend().crawl(session, url, dest.destination, dest.code, dest.title, (e) => this.onEvent(e)),
+			);
+			await run.done;
+		} catch (error) {
+			if (!(error instanceof BackendError && error.code === "partial")) {
+				if (error instanceof BackendError && error.code === "auth_expired") this.deps.moodle.expired();
+				this.failActivity(error);
+				this.run = null;
+				this.render();
+				return;
+			}
+		}
+		this.run = null;
+		if (!(await this.retrySignIns(semester, dest.code, dest.code))) {
+			this.render();
+			return;
+		}
+		const snapshot = await this.deps
+			.backend()
+			.listItems(semester, dest.code)
+			.catch(() => null);
+		const subject: ImportedSubject = {
+			semester,
+			code: dest.code,
+			manifest: snapshot?.subject.manifest ?? `${dest.destination}/${dest.code}.toml`,
+			source: "import",
+		};
+		this.result = { outcome: importOutcome(snapshot), subject };
+		const base = this.activity ?? startActivity("crawl");
+		this.activity = finishActivity(base, "done");
 		await this.refreshCount();
-		this.courses = null;
-		await this.loadCourses();
+		await this.notifyImported(subject);
+		this.render();
 	}
 
 	private async refreshCount(): Promise<void> {
@@ -556,11 +514,6 @@ export class StartView extends ItemView {
 		this.addingSemester = false;
 		this.semester = value;
 		if (value && !this.semesters.includes(value)) this.semesters = semesterOptions(this.semesters, value);
-		this.courses = null;
-		this.openTerms = null;
-		this.checks.clear();
-		this.selected.clear();
-		if (this.deps.moodle.state === "connected") void this.loadCourses();
 		this.error = null;
 		this.plan = null;
 		this.result = null;
@@ -580,13 +533,13 @@ export class StartView extends ItemView {
 		const titles = heading.createDiv({ cls: "fit-start-titles" });
 		titles.createEl("h1", { text: "Study workspace", cls: "fit-start-title" });
 		titles.createDiv({
-			text: "Connect Moodle or add the material already on your device.",
+			text: "Crawl from a start page using your depth and whitelist settings, or adopt a local folder.",
 			cls: "fit-start-subtitle",
 		});
 		this.renderSemester(heading);
 
 		const sources = body.createDiv({ cls: "fit-start-sources" });
-		this.renderMoodle(sources);
+		this.renderCrawl(sources);
 		this.renderLocal(sources);
 
 		this.live = body.createDiv({ cls: "fit-start-live" });
@@ -627,154 +580,126 @@ export class StartView extends ItemView {
 		dropdown.onChange((value) => void this.chooseSemester(value));
 	}
 
-	private renderMoodle(parent: HTMLElement): void {
+	private renderCrawl(parent: HTMLElement): void {
 		const moodle = this.deps.moodle;
+		const backend = this.deps.backend();
 		const card = parent.createDiv({ cls: "fit-start-card fit-start-moodle" });
-		if (moodle.state === "connected") {
-			this.renderCourses(card);
-			return;
-		}
+
 		const head = card.createDiv({ cls: "fit-start-card-head" });
-		head.createEl("h3", { text: "Moodle", cls: "fit-start-card-title" });
-		head.createSpan({ text: moodle.message, cls: "fit-start-small fit-start-muted" });
+		const titleWrap = head.createDiv({ cls: "fit-start-card-head is-start" });
+		setIcon(titleWrap.createSpan({ cls: "fit-start-card-icon" }), "globe");
+		titleWrap.createEl("h3", { text: "Web & Moodle crawl", cls: "fit-start-card-title" });
 
-		const intro = card.createDiv({ cls: "fit-start-intro" });
-		intro.createEl("h2", { text: "Your enrolled courses, in one place", cls: "fit-start-hero" });
-		intro.createDiv({
-			text: "Sign in through VUT in an Obsidian web tab. Then choose courses to import their pages and files.",
-			cls: "fit-start-body-text fit-start-muted",
+		if (moodle.state === "connected") {
+			const status = head.createDiv({ cls: "fit-start-connection" });
+			status.createSpan({ cls: "fit-start-dot" });
+			status.createSpan({ text: this.remember ? "VUT signed in \u00b7 Remembered" : "VUT signed in", cls: "fit-start-small fit-start-done" });
+			status
+				.createEl("button", { text: "Disconnect", cls: "fit-start-link fit-start-small" })
+				.addEventListener("click", () => void moodle.disconnect());
+		} else {
+			head.createSpan({ text: moodle.message, cls: "fit-start-small fit-start-muted" });
+		}
+
+		const form = card.createDiv({ cls: "fit-start-fields" });
+		const urlField = form.createEl("label", { cls: "fit-start-field" });
+		const urlLabelRow = urlField.createDiv({ cls: "fit-start-row" });
+		urlLabelRow.createSpan({ text: "Start page URL", cls: "fit-start-small fit-start-strong" });
+		if (this.crawlUrl !== this.configuredStartPage()) {
+			urlLabelRow
+				.createEl("button", { text: "Reset to default", cls: "fit-start-link is-small", attr: { type: "button" } })
+				.addEventListener("click", () => {
+					this.crawlUrl = this.configuredStartPage();
+					this.crawlUrlEdited = false;
+					this.render();
+				});
+		}
+		const urlInput = urlField.createEl("input", {
+			type: "url",
+			attr: { placeholder: DEFAULT_START_PAGE, "aria-label": "Start page URL" },
+		});
+		urlInput.value = this.crawlUrl;
+		urlInput.disabled = isActive(this.activity);
+		urlInput.addEventListener("input", () => {
+			this.crawlUrl = urlInput.value;
+			this.crawlUrlEdited = true;
+		});
+		urlInput.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") void this.startCrawl();
 		});
 
-		const remember = card.createDiv({ cls: "fit-start-remember" });
-		const toggle = new ToggleComponent(remember).setValue(this.remember).onChange((value) => {
-			this.remember = value;
+		const metaFields = form.createDiv({ cls: "fit-start-fields-row" });
+		const codeField = metaFields.createEl("label", { cls: "fit-start-field" });
+		codeField.createSpan({ text: "Subject code", cls: "fit-start-small fit-start-strong" });
+		const codeInput = codeField.createEl("input", {
+			type: "text",
+			attr: { placeholder: defaultCrawlCode(this.crawlUrl), "aria-label": "Subject code" },
 		});
-		toggle.toggleEl.setAttr("aria-label", "Remember this device");
-		remember.createSpan({ text: "Remember this device" });
+		codeInput.value = this.crawlCode;
+		codeInput.disabled = isActive(this.activity);
+		codeInput.addEventListener("input", () => {
+			this.crawlCode = codeInput.value;
+		});
+		codeInput.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") void this.startCrawl();
+		});
+
+		const titleField = metaFields.createEl("label", { cls: "fit-start-field" });
+		titleField.createSpan({ text: "Subject title (optional)", cls: "fit-start-small fit-start-strong" });
+		const titleInput = titleField.createEl("input", {
+			type: "text",
+			attr: { placeholder: "Derived from start page if empty", "aria-label": "Subject title" },
+		});
+		titleInput.value = this.crawlTitle;
+		titleInput.disabled = isActive(this.activity);
+		titleInput.addEventListener("input", () => {
+			this.crawlTitle = titleInput.value;
+		});
+		titleInput.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") void this.startCrawl();
+		});
+
+		const depth = backend.depth ?? 1;
+		const urlsCount = (backend.allowUrls ?? DEFAULT_ALLOWED_URLS).length;
+		const types = backend.allowTypes ?? DEFAULT_ALLOWED_TYPES;
+		const summaryRow = card.createDiv({ cls: "fit-start-row" });
+		summaryRow.createSpan({
+			text: `Depth ${depth} \u00b7 ${urlsCount} URL rule${urlsCount === 1 ? "" : "s"} \u00b7 Types: ${types.length > 0 ? types.join(", ") : "none"}`,
+			cls: "fit-start-small fit-start-muted",
+		});
+		if (this.deps.openSettings) {
+			summaryRow
+				.createEl("button", { text: "Crawl settings", cls: "fit-start-link is-small", attr: { type: "button" } })
+				.addEventListener("click", () => this.deps.openSettings?.());
+		}
 
 		const actions = card.createDiv({ cls: "fit-start-actions" });
-		const login = actions.createEl("button", {
-			text: moodle.state === "expired" ? "Reconnect" : "Log in to Moodle",
-			cls: "mod-cta",
-		});
-		login.disabled = moodle.state === "connecting" || isActive(this.activity);
-		login.addEventListener("click", () => void moodle.connect(this.remember));
-		if (moodle.state === "expired") {
-			actions.createEl("button", { text: "Disconnect" }).addEventListener("click", () => void moodle.disconnect());
-		}
-		actions.createSpan({ text: "Reuse until the session expires.", cls: "fit-start-small fit-start-muted" });
-	}
+		const crawlBtn = actions.createEl("button", { text: "Crawl & Import", cls: "mod-cta" });
+		crawlBtn.disabled = isActive(this.activity);
+		crawlBtn.addEventListener("click", () => void this.startCrawl());
 
-	/** Screen 03: course table with the optional unfetched-change check. */
-	private renderCourses(card: HTMLElement): void {
-		const moodle = this.deps.moodle;
-		const head = card.createDiv({ cls: "fit-start-card-head" });
-		head.createEl("h3", { text: "Moodle courses", cls: "fit-start-card-title" });
-		const status = head.createDiv({ cls: "fit-start-connection" });
-		status.createSpan({ cls: "fit-start-dot" });
-		status.createSpan({ text: this.remember ? "Connected \u00b7 Remembered" : "Connected", cls: "fit-start-small fit-start-done" });
-		status
-			.createEl("button", { text: "Disconnect", cls: "fit-start-link fit-start-small" })
-			.addEventListener("click", () => {
-				this.courses = null;
-				this.openTerms = null;
-				this.checks.clear();
-				this.selected.clear();
-				void moodle.disconnect();
+		if (moodle.state !== "connected") {
+			const login = actions.createEl("button", {
+				text: moodle.state === "expired" ? "Reconnect VUT" : "Sign in to VUT Moodle",
 			});
+			login.disabled = moodle.state === "connecting" || isActive(this.activity);
+			login.addEventListener("click", () => void moodle.connect(this.remember));
+			if (moodle.state === "expired") {
+				actions.createEl("button", { text: "Disconnect" }).addEventListener("click", () => void moodle.disconnect());
+			}
+		}
 
-		const check = card.createDiv({ cls: "fit-start-row fit-start-check" });
-		const checkText = check.createDiv();
-		checkText.createDiv({ text: "Check for unfetched changes", cls: "fit-start-strong" });
-		checkText.createDiv({
-			text: this.checking ? "Checking\u2026 \u00b7 Does not download files" : "Optional \u00b7 Does not download files",
-			cls: "fit-start-small fit-start-muted",
-		});
-		const toggle = new ToggleComponent(check).setValue(this.checkChanges).onChange((value) => {
-			this.checkChanges = value;
-			if (value) void this.runChecks();
-			else this.render();
-		});
-		toggle.toggleEl.setAttr("aria-label", "Check for unfetched changes");
-
-		if (this.coursesError) card.createDiv({ text: this.coursesError, cls: "fit-start-small fit-start-attention" });
-		if (this.courses === null) {
-			card.createDiv({
-				text: this.loadingCourses ? "Loading enrolled courses\u2026" : "Choose a semester to list courses.",
-				cls: "fit-start-muted",
+		if (moodle.state !== "connected") {
+			const remember = card.createDiv({ cls: "fit-start-remember" });
+			const toggle = new ToggleComponent(remember).setValue(this.remember).onChange((value) => {
+				this.remember = value;
 			});
-			return;
+			toggle.toggleEl.setAttr("aria-label", "Remember this device");
+			remember.createSpan({
+				text: "Remember this device (optional VUT login for Moodle / authenticated pages)",
+				cls: "fit-start-small fit-start-muted",
+			});
 		}
-
-		const labels = card.createDiv({ cls: "fit-start-course-row is-header" });
-		const changed = changedCourseUrls(this.allCourses(), this.checks);
-		const all = labels.createEl("input", { type: "checkbox", attr: { "aria-label": "Select all with changes" } });
-		all.disabled = !this.checkChanges || changed.length === 0;
-		all.checked = changed.length > 0 && changed.every((url) => this.selected.has(url));
-		all.addEventListener("change", () => {
-			for (const url of changed) {
-				if (all.checked) this.selected.add(url);
-				else this.selected.delete(url);
-			}
-			this.render();
-		});
-		labels.createSpan({ text: "Select all with changes", cls: "fit-start-course-main fit-start-link-text" });
-		labels.createSpan({ text: "Local update", cls: "fit-start-course-col" });
-		labels.createSpan({ text: "Unfetched changes", cls: "fit-start-course-col is-wide" });
-
-		const groups = courseRows(this.courses, this.lastUpdates, this.checks, this.checkChanges, this.selected, new Date());
-		const titles = groups.map((g) => g.title);
-		for (const [index, group] of groups.entries()) {
-			if (groups.length > 1) {
-				const open = isTermOpen(this.openTerms, group.title, index);
-				const header = card.createEl("button", {
-					cls: `fit-start-term fit-start-small fit-start-muted${open ? " is-open" : ""}`,
-					attr: { "aria-expanded": String(open) },
-				});
-				setIcon(header.createSpan({ cls: "fit-start-term-chevron" }), open ? "chevron-down" : "chevron-right");
-				header.createSpan({ text: group.title, cls: "fit-start-term-title" });
-				header.createSpan({
-					text: `${group.selectedCount}/${group.selectableCount} selected`,
-					cls: `fit-start-term-count${group.selectedCount > 0 ? " has-selection" : ""}`,
-				});
-				header.addEventListener("click", () => {
-					this.openTerms = toggleTerm(this.openTerms, titles, group.title);
-					this.render();
-				});
-				if (!open) continue;
-			}
-			if (group.rows.length === 0) card.createDiv({ text: "No enrolled courses", cls: "fit-start-muted" });
-			for (const row of group.rows) {
-				const el = card.createEl("label", { cls: `fit-start-course-row${row.selected ? " is-selected" : ""}` });
-				const box = el.createEl("input", { type: "checkbox", attr: { "aria-label": row.label } });
-				box.checked = row.selected;
-				box.disabled = !row.selectable || isActive(this.activity);
-				box.addEventListener("change", () => {
-					if (box.checked) this.selected.add(row.course.url);
-					else this.selected.delete(row.course.url);
-					this.render();
-				});
-				const main = el.createDiv({ cls: "fit-start-course-main" });
-				main.createDiv({ text: row.label, cls: "fit-start-course-title" });
-				main.createDiv({ text: row.codeLabel, cls: "fit-start-small fit-start-muted" });
-				el.createSpan({ text: row.localUpdate, cls: "fit-start-course-col fit-start-small fit-start-muted" });
-				el.createSpan({
-					text: row.change,
-					cls: `fit-start-course-col is-wide fit-start-small ${row.changed ? "fit-start-attention" : "fit-start-muted"}`,
-				});
-			}
-		}
-
-		card.createDiv({ cls: "fit-start-divider" });
-		const footer = card.createDiv({ cls: "fit-start-row" });
-		const count = this.allCourses().filter((c) => this.selected.has(c.url)).length;
-		footer.createSpan({
-			text: `${count} course${count === 1 ? "" : "s"} selected \u00b7 ${semesterLabel(this.semester)}`,
-			cls: "fit-start-small fit-start-muted",
-		});
-		const importButton = footer.createEl("button", { text: "Import", cls: "mod-cta" });
-		importButton.disabled = count === 0 || isActive(this.activity);
-		importButton.addEventListener("click", () => void this.importSelected());
 	}
 
 	private renderLocal(parent: HTMLElement): void {
@@ -829,6 +754,7 @@ export class StartView extends ItemView {
 				"saved-import": "Saved page",
 				"moodle-import": "Moodle",
 				"links-import": "Links",
+				crawl: "Crawl",
 			}[activity.source],
 			cls: "fit-start-pill",
 		});

@@ -53,6 +53,7 @@ export interface Progress {
 export type ItemStatus = "TRACKED" | "MISSING" | "FILELESS" | "FAILED" | "AMBIGUOUS" | "UNAVAILABLE";
 export type CompletionState = "done" | "working" | "not done";
 export type ItemKind = "note" | "task";
+export type GraphContentType = "doc" | "web" | "img" | "code" | "video" | "link";
 
 export interface Attachment {
 	/** null when the artifact has no string id */
@@ -64,6 +65,17 @@ export interface Attachment {
 	status: string | null;
 	diagnostic: string | null;
 	pending_reviews: number;
+}
+
+/** An unfetched or deleted-to-link graph node recorded in the subject manifest (`[[links]]`). */
+export interface GraphLink {
+	id: string;
+	url: string;
+	title: string;
+	/** Parent item or link ID in the crawled graph; null for root-level links. */
+	parent: string | null;
+	type: GraphContentType;
+	reason: "out_of_range" | "filtered" | "deleted" | "failed" | string;
 }
 
 /** Root item or subtask (recursive). */
@@ -89,6 +101,10 @@ export interface Item {
 	/** Progress for parents, null for leaves */
 	progress: Progress | null;
 	source_url: string | null;
+	/** Parent item ID in a crawled graph, if any. */
+	parent?: string | null;
+	/** Explicit content type for graph display (`doc`, `web`, `img`, `code`, `video`, `link`). */
+	node_type?: GraphContentType | null;
 	attachments: Attachment[];
 	subtasks: Item[];
 }
@@ -172,6 +188,8 @@ export interface ListItemsResult {
 	subject: SubjectRef;
 	sections: Section[];
 	items: Item[];
+	/** Unfetched / out-of-range / deleted-to-link graph nodes stored in `[[links]]`. */
+	links?: GraphLink[];
 	untracked: string[];
 	progress: Progress;
 }
@@ -331,6 +349,21 @@ export interface ImportResult {
 	/** null for `import-links` */
 	root_note: string | null;
 	work_items: number;
-	mode: "offline" | "live" | "web" | "links";
+	mode: "offline" | "live" | "web" | "links" | "crawl";
 	organisation: Organisation[];
+}
+
+export interface DeleteNodeResult {
+	/** ID of the remaining link node (null when the target had no URL and was simply removed). */
+	link_id: string | null;
+	removed_items: string[];
+	removed_links: string[];
+	manifest: string;
+}
+
+export interface RemoveItemResult {
+	removed_items: string[];
+	removed_links: string[];
+	created_links: string[];
+	manifest: string;
 }

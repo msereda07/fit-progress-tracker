@@ -15,11 +15,13 @@ import {
 	panelModel,
 	rateMutation,
 	relativeTime,
+	removeItemMutation,
 	semesterLabel,
 	vaultRelativePath,
 	type InspectorBackend,
 	type InspectorSnapshot,
-	type Selection,
+	type ItemSelection,
+	type LinkSelection,
 } from "../src/views/inspector-model";
 import { FPT_BIN } from "./support";
 
@@ -31,8 +33,8 @@ describe("inspector model against a real list-items snapshot", () => {
 	let root: string;
 	let backend: Backend;
 	let snapshot: InspectorSnapshot;
-	let withSubtasks: Selection;
-	let unratedSel: Selection;
+	let withSubtasks: ItemSelection;
+	let unratedSel: ItemSelection;
 
 	beforeAll(async () => {
 		root = await mkdtemp(join(tmpdir(), "fit-tracker-inspector-"));
@@ -191,10 +193,64 @@ describe("inspector model against a real list-items snapshot", () => {
 		expect(describeError(error)).toMatchObject({ code: "failed", title: "Failed" });
 	});
 
-	it("handles empty and missing selections", () => {
+	it("handles empty, missing and gray link selections (including promotion and removal)", () => {
 		expect(panelModel(null, null, NOW)).toEqual({ state: "empty", summary: null, message: EMPTY_HINT });
 		const gone = panelModel(snapshot, { ...withSubtasks, address: "manual-99" }, NOW);
 		expect(gone.state).toBe("missing");
+
+		const snapWithLink: InspectorSnapshot = {
+			...snapshot,
+			links: [
+				{
+					id: "link-1",
+					url: "https://example.org/slides.pdf",
+					title: "External Slides",
+					type: "doc",
+					parent: "manual-1",
+					reason: "url_whitelist",
+				},
+			],
+		};
+		const linkSel: LinkSelection = {
+			kind: "link",
+			semester: SEMESTER,
+			subject: "IAL",
+			linkId: "link-1",
+			url: "https://example.org/slides.pdf",
+		};
+		const linked = panelModel(snapWithLink, linkSel, NOW);
+		expect(linked.state).toBe("link");
+		if (linked.state === "link") {
+			expect(linked.link).toMatchObject({
+				linkId: "link-1",
+				title: "External Slides",
+				url: "https://example.org/slides.pdf",
+				type: "doc",
+				icon: "file-text",
+				reason: "url_whitelist",
+				reasonLabel: "Outside allowed URLs",
+			});
+		}
+		// Once removed from manifest links and not promoted, shows missing.
+		const removed = panelModel(snapshot, linkSel, NOW);
+		expect(removed.state).toBe("missing");
+		// Once promoted to an imported item with matching source_url, shows item.
+		const promotedSnap: InspectorSnapshot = {
+			...snapshot,
+			items: [{ ...snapshot.items[0], source_url: "https://example.org/slides.pdf" }],
+		};
+		const promoted = panelModel(promotedSnap, linkSel, NOW);
+		expect(promoted.state).toBe("item");
+	});
+
+	it("removeItemMutation calls backend.removeItem then re-reads list-items", async () => {
+		const removeItem = vi.fn().mockResolvedValue({ removed_items: ["manual-1"], removed_links: [], created_links: [] });
+		const listItems = vi.fn().mockResolvedValue(snapshot);
+		const fake = { rate: vi.fn(), setDone: vi.fn(), addSubtask: vi.fn(), removeItem, listItems } as unknown as InspectorBackend;
+		const result = await applyMutation(fake, withSubtasks, removeItemMutation("manual-1"));
+		expect(removeItem).toHaveBeenCalledWith(SEMESTER, "IAL", "manual-1");
+		expect(listItems).toHaveBeenCalledWith(SEMESTER, "IAL");
+		expect(result).toBe(snapshot);
 	});
 });
 

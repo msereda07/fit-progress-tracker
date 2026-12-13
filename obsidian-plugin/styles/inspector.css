@@ -350,8 +350,35 @@
 	background: transparent;
 }
 
+.fit-inspector-type-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-1);
+	flex: none;
+}
+
+.fit-inspector-type-icon {
+	display: inline-flex;
+}
+
+.fit-inspector-type-icon .svg-icon {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}
+
+.fit-inspector-url {
+	overflow-wrap: anywhere;
+	font-family: var(--font-monospace);
+}
+
+.fit-inspector-actions-block {
+	gap: var(--size-4-3);
+}
+
 .fit-inspector-actions {
+	display: flex;
 	flex-direction: row;
+	flex-wrap: wrap;
 	gap: var(--size-4-5);
 }
 
@@ -361,6 +388,16 @@
 
 .fit-inspector-actions .fit-inspector-link.is-muted {
 	color: var(--fit-muted);
+}
+
+.fit-inspector-remove {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--size-4-2);
+	width: 100%;
+	height: var(--input-height);
+	border-radius: var(--fit-radius-control);
 }
 
 .fit-inspector-add {

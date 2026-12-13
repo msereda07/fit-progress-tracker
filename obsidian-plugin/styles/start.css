@@ -636,3 +636,15 @@
 	width: 100%;
 	min-height: 480px;
 }
+
+.fit-start-fields-row {
+	display: grid;
+	grid-template-columns: 1fr 2fr;
+	gap: var(--size-4-3);
+}
+
+@container (max-width: 520px) {
+	.fit-start-fields-row {
+		grid-template-columns: 1fr;
+	}
+}

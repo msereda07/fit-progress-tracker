@@ -20,6 +20,7 @@ import type {
 	CreateSubjectResult,
 	CourseCheckResult,
 	AdoptResult,
+	DeleteNodeResult,
 	DoneResult,
 	Envelope,
 	ErrorCode,
@@ -32,6 +33,7 @@ import type {
 	MoodleCoursesResult,
 	RateResult,
 	RegisterResult,
+	RemoveItemResult,
 	Warning,
 } from "./contract";
 import { CONTRACT_VERSION } from "./contract";
@@ -39,6 +41,7 @@ import type { SessionPayload } from "./session-model";
 import type { LinksResult } from "./contract";
 import { Engine, EngineError } from "../../packages/core/src/engine";
 import type { AdoptRequest, ItemRef, ProjectNotesResult } from "../../packages/core/src/engine";
+import type { FetchType } from "../../packages/core/src/shared/whitelist";
 import { selectedManifest } from "../../packages/core/src/storage/subjects";
 import { WriterQueue } from "./writer-queue";
 
@@ -75,9 +78,11 @@ export interface BackendOptions {
 	root: string;
 	/** `--depth` of live Moodle checks and imports; absent means the CLI default. */
 	depth?: number;
-	/** `--allow-hosts` / `--allow-activities` (fetch whitelist) of live Moodle checks and imports; absent allows all. */
+	/** `--allow-hosts` / `--allow-activities` (legacy) and `--allow-urls` / `--allow-types` (generic crawl). */
 	allowHosts?: readonly string[];
 	allowActivities?: readonly string[];
+	allowUrls?: readonly string[];
+	allowTypes?: readonly FetchType[];
 	timeoutMs?: number;
 	onStudyChanged?: (semester: string, subject: string) => Promise<void>;
 	/** Serialises study writes against imports per subject folder. Defaults to one queue shared by every Backend. */
@@ -184,6 +189,8 @@ export class Backend {
 	readonly depth: number | null;
 	readonly allowHosts: readonly string[] | null;
 	readonly allowActivities: readonly string[] | null;
+	readonly allowUrls: readonly string[] | null;
+	readonly allowTypes: readonly FetchType[] | null;
 	readonly timeoutMs: number;
 	private readonly engine: Engine;
 	private readonly queue: WriterQueue;
@@ -202,6 +209,8 @@ export class Backend {
 		this.depth = options.depth ?? null;
 		this.allowHosts = options.allowHosts ?? null;
 		this.allowActivities = options.allowActivities ?? null;
+		this.allowUrls = options.allowUrls ?? null;
+		this.allowTypes = options.allowTypes ?? null;
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 		this.queue = options.queue ?? SHARED_QUEUE;
 		this.onStudyChanged = options.onStudyChanged;
@@ -494,10 +503,50 @@ export class Backend {
 			this.runEvents<ImportResult>("import-moodle", args, onEvent, { session }));
 	}
 
+	/** Generic BFS crawl from `url` (or manifest's recorded start URL when `url` is null). */
+	crawl(
+		session: SessionPayload | null,
+		url: string | null,
+		destination: string,
+		code: string | null,
+		title: string | null,
+		onEvent: (event: ImportEvent) => void,
+	): EventRun<ImportResult> {
+		const args = ["--destination", destination, ...this.crawlLimitArgs(true)];
+		if (url !== null && url.trim() !== "") args.push("--url", url.trim());
+		if (code !== null && code.trim() !== "") args.push("--code", code.trim());
+		if (title !== null && title.trim() !== "") args.push("--title", title.trim());
+		return this.lockedEvents(resolve(destination), "crawl", () =>
+			this.runEvents<ImportResult>("crawl", args, onEvent, session ? { session } : {}));
+	}
+
+	/** Import a single out-of-range / gray link node, overriding crawl range and updating its direct children. */
+	importNode(
+		session: SessionPayload | null,
+		semester: string,
+		code: string,
+		url: string,
+		parentId: string | null,
+		onEvent: (event: ImportEvent) => void,
+	): EventRun<ImportResult> {
+		const args = ["--semester", semester, "--subject", code, "--url", url, ...this.crawlLimitArgs(false)];
+		if (parentId !== null && parentId.trim() !== "") args.push("--parent", parentId.trim());
+		return this.lockedEvents(this.subjectKey(semester, code), "import-node", () =>
+			this.runEvents<ImportResult>("import-node", args, onEvent, session ? { session } : {}));
+	}
+
 	private limitArgs(): string[] {
 		const args = this.depth === null ? [] : ["--depth", String(this.depth)];
 		if (this.allowHosts !== null) args.push("--allow-hosts", this.allowHosts.join(","));
 		if (this.allowActivities !== null) args.push("--allow-activities", this.allowActivities.join(","));
+		return args;
+	}
+
+	private crawlLimitArgs(includeDepth: boolean): string[] {
+		const args: string[] = [];
+		if (includeDepth && this.depth !== null) args.push("--depth", String(this.depth));
+		if (this.allowUrls !== null) args.push("--allow-urls", this.allowUrls.join(","));
+		if (this.allowTypes !== null) args.push("--allow-types", this.allowTypes.join(","));
 		return args;
 	}
 
@@ -630,6 +679,16 @@ export class Backend {
 
 	projectNotes(semester: string, subject: string): Promise<ProjectNotesResult> {
 		return this.study("project-notes", semester, subject, () => this.engine.projectNotes(semester, subject));
+	}
+
+	/** Graph deletion: delete a node and all descendants, leaving a gray `link` node in place. */
+	deleteNode(semester: string, subject: string, targetId: string): Promise<DeleteNodeResult> {
+		return this.study("delete-node", semester, subject, () => this.engine.deleteNode(semester, subject, targetId), true);
+	}
+
+	/** Inspector removal: remove an item and grandchildren+, replacing item and first children with `link` nodes (or remove a link completely). */
+	removeItem(semester: string, subject: string, targetId: string): Promise<RemoveItemResult> {
+		return this.study("remove-item", semester, subject, () => this.engine.removeItem(semester, subject, targetId), true);
 	}
 
 	/** Queue key of a subject: its folder, which is also the `--destination` of its imports. Null if it cannot be located. */

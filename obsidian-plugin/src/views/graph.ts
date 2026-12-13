@@ -34,6 +34,7 @@ import {
 	GraphLayout,
 	GraphNode,
 	NODE_TYPE_INFO,
+	NODE_TYPE_SVG,
 	type NodeType,
 	nodeShape,
 	type NoteTarget,
@@ -51,6 +52,7 @@ import {
 	zoomAt,
 	zoomPercent,
 } from "./graph-layout";
+import type { Selection } from "./inspector-model";
 
 export const VIEW_TYPE_GRAPH = "fit-tracker-graph";
 
@@ -73,11 +75,8 @@ export interface GraphContext {
 	subject: string;
 }
 
-/** Payload for the inspector: everything `Backend.rate/setDone/addSubtask` needs. */
-export interface GraphSelection extends GraphContext {
-	section: string;
-	address: string;
-}
+/** Payload for the inspector: either an imported item or a gray/unfetched link node. */
+export type GraphSelection = Selection;
 
 export interface GraphConfigStore {
 	load(): Promise<GraphConfig>;
@@ -90,15 +89,19 @@ export interface GraphDeps {
 	backend(): Backend;
 	/** Subject to show when the view carries no state of its own (e.g. the subjects panel selection). */
 	context(): GraphContext | null | Promise<GraphContext | null>;
-	/** Called on a single click of an item node. */
+	/** Called on a single click of an item or gray link node. */
 	onSelect(selection: GraphSelection): void;
 	onSubjectChange?(): void;
 	/** Open a note given its absolute path. Defaults to opening the matching vault file. */
 	openNote?(absolutePath: string): void | Promise<void>;
 	/** Display + forces settings; without it the view starts from Obsidian's defaults and keeps changes in memory. */
 	graphConfig?: GraphConfigStore;
-	/** Imports unfetched links of the subject (an external node's "Import" action). */
+	/** Legacy fallback: imports unfetched links of the subject. */
 	importLinks?(context: GraphContext, urls: string[]): Promise<void>;
+	/** Imports a gray/out-of-range node on second click (or context menu) and updates its children. */
+	importNode?(context: GraphContext, target: { url: string; parentId: string | null; linkId: string | null }): Promise<void>;
+	/** Deletes an imported node in the graph, leaving a gray `link` node and removing its children. */
+	deleteNode?(context: GraphContext, itemId: string): Promise<void>;
 	/** Opens a web link. Default: window.open. */
 	openUrl?(url: string): void;
 }
@@ -116,6 +119,7 @@ const LEGEND: ReadonlyArray<{ cls: string; text: string }> = [
 	{ cls: "is-working", text: "Working" },
 	{ cls: "is-done", text: "Done" },
 	{ cls: "is-unrated", text: "Unrated" },
+	{ cls: "is-gray", text: "Out of range / Link" },
 	{ cls: "is-section", text: "Section hub" },
 ];
 
@@ -134,18 +138,19 @@ function svgEl<K extends keyof SVGElementTagNameMap>(
 
 const coord = (n: number): string => n.toFixed(1);
 
-/** Main-pane study map: a force-directed graph of course hub, section hubs, items and attachments. */
+/** Main-pane study map: a force-directed graph of course hub, items, gray links and attachments. */
 export class GraphView extends ItemView {
 	private readonly deps: GraphDeps;
 	private subjectRef: GraphContext | null = null;
 	private data: ListItemsResult | null = null;
-	/** Unfetched links of the subject's notes, drawn as external nodes. */
+	/** Unfetched links of the subject's notes, drawn as fallback gray nodes. */
 	private noteLinks: NoteLinks[] = [];
 	private layout: GraphLayout | null = null;
 	private active: GraphContext | null = null;
 	private filter: GraphFilter = "all";
 	private config: GraphConfig = { ...OBSIDIAN_GRAPH_DEFAULTS };
 	private selectedId: string | null = null;
+	private importingIds = new Set<string>();
 	private viewport: Viewport = { scale: 1, tx: 0, ty: 0 };
 	private fitPending = true;
 	private loading = 0;
@@ -343,7 +348,7 @@ export class GraphView extends ItemView {
 		this.typesEl = legend.createDiv({ cls: "fit-graph-legend-row fit-graph-types" });
 		const footer = legend.createDiv({ cls: "fit-graph-legend-row is-footer" });
 		footer.createSpan({
-			text: "Select a node to rate it, double-click to open its study note, drag to move it. Click a section to open its hub, or for a resolved page the note where it was found. Dashed nodes are links not fetched yet: click to open, right-click to import.",
+			text: "Click a node to inspect it, double-click to open its note, press Delete or right-click to turn it into a link. Gray nodes are out of crawl range: click once to select, click again to import with children.",
 			cls: "fit-graph-hint",
 		});
 		const zoom = footer.createDiv({ cls: "fit-graph-zoom" });
@@ -494,7 +499,7 @@ export class GraphView extends ItemView {
 				cls: `fit-graph-type-chip is-${nodeShape(type)}${hidden.has(type) ? " is-hidden" : ""}`,
 				attr: { "aria-pressed": String(!hidden.has(type)), "aria-label": `${hidden.has(type) ? "Show" : "Hide"} ${info.label}` },
 			});
-			chip.createSpan({ cls: "fit-graph-type-shape", text: info.badge });
+			setIcon(chip.createSpan({ cls: "fit-graph-type-icon" }), info.icon);
 			chip.createSpan({ text: info.label });
 			chip.addEventListener("click", () => {
 				const next = hidden.has(type) ? this.config.hiddenTypes.filter((t) => t !== type) : [...this.config.hiddenTypes, type];
@@ -510,27 +515,121 @@ export class GraphView extends ItemView {
 		else window.open(node.url);
 	}
 
+	/** First click selects a gray node; second click on the already-selected gray node imports it and updates its children. */
+	private handleGrayClick(node: GraphNode): void {
+		const context = this.active;
+		if (!context || !node.url) return;
+		if (this.selectedId === node.id) {
+			void this.importGrayNode(node);
+			return;
+		}
+		this.selectedId = node.id;
+		this.updateClasses();
+		this.deps.onSelect({
+			kind: "link",
+			semester: context.semester,
+			subject: context.subject,
+			linkId: node.linkId ?? null,
+			url: node.url,
+			title: node.label,
+			type: node.type,
+			parentId: node.parentItemId ?? null,
+			reason: node.reason,
+		});
+	}
+
+	private async importGrayNode(node: GraphNode): Promise<void> {
+		const context = this.active;
+		const url = node.url;
+		if (!context || !url || this.importingIds.has(node.id)) return;
+		const importer = this.deps.importNode
+			? () => this.deps.importNode!(context, { url, parentId: node.parentItemId ?? null, linkId: node.linkId ?? null })
+			: this.deps.importLinks
+				? () => this.deps.importLinks!(context, [url])
+				: null;
+		if (!importer) return;
+		this.importingIds.add(node.id);
+		this.updateClasses();
+		new Notice(`Importing ${node.label}…`);
+		try {
+			await importer();
+			await this.refresh();
+		} catch (error) {
+			new Notice(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
+		} finally {
+			this.importingIds.delete(node.id);
+			this.updateClasses();
+		}
+	}
+
+	/** Graph deletion: delete node and its children, leaving a gray `link` node in place. */
+	private async deleteGraphNode(node: GraphNode): Promise<void> {
+		const context = this.active;
+		const targetId = node.itemId ?? node.address;
+		if (!context || !targetId) return;
+		try {
+			if (this.deps.deleteNode) await this.deps.deleteNode(context, targetId);
+			else await this.deps.backend().deleteNode(context.semester, context.subject, targetId);
+			this.selectedId = null;
+			await this.refresh();
+		} catch (error) {
+			new Notice(`Delete failed: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	private async removeGrayNode(node: GraphNode): Promise<void> {
+		const context = this.active;
+		if (!context || !node.linkId) return;
+		try {
+			await this.deps.backend().removeItem(context.semester, context.subject, node.linkId);
+			this.selectedId = null;
+			await this.refresh();
+		} catch (error) {
+			new Notice(`Remove failed: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	private itemMenu(event: MouseEvent, node: GraphNode): void {
+		event.preventDefault();
+		const menu = new Menu();
+		if (node.path) {
+			menu.addItem((item) => item.setTitle("Open study note").setIcon("file-text").onClick(() => void this.openNote(node)));
+		}
+		if (node.url) {
+			menu.addItem((item) => item.setTitle("Open source URL").setIcon("external-link").onClick(() => this.openExternal(node)));
+		}
+		if (this.active && (node.itemId || node.address)) {
+			menu.addItem((item) =>
+				item
+					.setTitle("Delete node (keep link)")
+					.setIcon("unlink")
+					.onClick(() => void this.deleteGraphNode(node)),
+			);
+		}
+		menu.showAtMouseEvent(event);
+	}
+
 	private externalMenu(event: MouseEvent, node: GraphNode): void {
 		const url = node.url;
 		if (url === undefined) return;
 		event.preventDefault();
 		const menu = new Menu();
-		menu.addItem((item) => item.setTitle("Open in browser").setIcon("external-link").onClick(() => this.openExternal(node)));
 		const context = this.active;
-		const importLinks = this.deps.importLinks;
-		if (context && importLinks) {
+		if (context && (this.deps.importNode || this.deps.importLinks)) {
 			menu.addItem((item) =>
 				item
-					.setTitle("Import into this subject")
+					.setTitle("Import node & children")
 					.setIcon("download")
-					.onClick(async () => {
-						try {
-							await importLinks(context, [url]);
-							await this.refresh();
-						} catch (error) {
-							new Notice(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
-						}
-					}),
+					.onClick(() => void this.importGrayNode(node)),
+			);
+		}
+		menu.addItem((item) => item.setTitle("Open in browser").setIcon("external-link").onClick(() => this.openExternal(node)));
+		if (context && node.linkId) {
+			menu.addItem((item) =>
+				item
+					.setTitle("Remove link completely")
+					.setIcon("trash-2")
+					.onClick(() => void this.removeGrayNode(node)),
 			);
 		}
 		menu.showAtMouseEvent(event);
@@ -693,6 +792,7 @@ export class GraphView extends ItemView {
 			if (!el) continue;
 			el.toggleClass("is-dim", !matchesFilter(sim.node, this.filter));
 			el.toggleClass("is-selected", sim.id === this.selectedId);
+			el.toggleClass("is-importing", this.importingIds.has(sim.id));
 		}
 	}
 
@@ -707,11 +807,37 @@ export class GraphView extends ItemView {
 		}
 	}
 
+	private renderTypeIcon(parent: Element, type: NodeType, r: number): void {
+		const size = Math.min(20, Math.max(10, r * 1.05));
+		const half = size / 2;
+		const iconSvg = svgEl(
+			parent,
+			"svg",
+			{
+				x: coord(-half),
+				y: coord(-half),
+				width: coord(size),
+				height: coord(size),
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				"stroke-width": 2,
+				"stroke-linecap": "round",
+				"stroke-linejoin": "round",
+			},
+			"fit-graph-icon",
+		);
+		for (const primitive of NODE_TYPE_SVG[type]) {
+			svgEl(iconSvg, primitive.tag, primitive.attrs);
+		}
+	}
+
 	private renderNode(parent: Element, sim: SimNode): SVGGElement {
 		const node = sim.node;
 		const r = node.r * this.config.nodeSizeMultiplier;
 		const classes = ["fit-graph-node", `is-${node.kind}`, `is-${node.tone}`];
 		if (node.dashed) classes.push("is-dashed");
+		if (node.gray) classes.push("is-gray");
 		const group = svgEl(parent, "g", {}, classes.join(" "));
 		svgEl(group, "title").textContent = this.nodeTooltip(node);
 
@@ -724,23 +850,31 @@ export class GraphView extends ItemView {
 				if (!this.suppressClick) this.select(node);
 			});
 			group.addEventListener("dblclick", () => void this.openNote(node));
+			group.addEventListener("contextmenu", (event) => this.itemMenu(event, node));
 			group.addEventListener("keydown", (event) => {
 				if (event.key === "Enter" || event.key === " ") {
 					event.preventDefault();
 					this.select(node);
+				} else if (event.key === "Delete" || event.key === "Backspace") {
+					event.preventDefault();
+					void this.deleteGraphNode(node);
 				}
 			});
 		}
 		if (node.kind === "external") {
 			group.setAttribute("tabindex", "0");
-			group.setAttribute("role", "link");
+			group.setAttribute("role", "button");
 			group.setAttribute("aria-label", node.title);
+			svgEl(group, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
 			group.addEventListener("click", () => {
-				if (!this.suppressClick) this.openExternal(node);
+				if (!this.suppressClick) this.handleGrayClick(node);
 			});
 			group.addEventListener("contextmenu", (event) => this.externalMenu(event, node));
 			group.addEventListener("keydown", (event) => {
-				if (event.key === "Enter") this.openExternal(node);
+				if (event.key === "Enter" || event.key === " ") {
+					event.preventDefault();
+					this.handleGrayClick(node);
+				}
 			});
 		}
 		if (node.kind === "section" && node.links !== undefined) {
@@ -779,16 +913,21 @@ export class GraphView extends ItemView {
 		} else {
 			svgEl(group, "circle", { r }, "fit-graph-body");
 		}
-		const badge = node.type === undefined ? "" : NODE_TYPE_INFO[node.type].badge;
-		if (badge !== "" && (node.kind === "item" || node.kind === "external")) {
-			svgEl(group, "text", { x: r * 0.75, y: -r * 0.85 }, "fit-graph-type-badge").textContent = badge;
-		}
 
 		if (node.kind === "course") {
 			svgEl(group, "text", { y: 0 }, "fit-graph-hub-text").textContent = node.label;
-		} else if (node.kind === "item") {
-			const inner = node.state === "done" ? "✓" : node.rating !== null ? String(node.rating) : "";
-			if (inner) svgEl(group, "text", { y: 0 }, "fit-graph-node-text").textContent = inner;
+		} else if ((node.kind === "item" || node.kind === "external") && node.type !== undefined) {
+			this.renderTypeIcon(group, node.type, r);
+		}
+		if (node.kind === "item") {
+			const statusText = node.state === "done" ? "✓" : node.rating !== null ? String(node.rating) : "";
+			if (statusText !== "") {
+				const bx = r * 0.72;
+				const by = -r * 0.72;
+				const pill = svgEl(group, "g", { transform: `translate(${coord(bx)} ${coord(by)})` }, "fit-graph-status-pill");
+				svgEl(pill, "circle", { r: 7 }, "fit-graph-status-bg");
+				svgEl(pill, "text", { y: 0 }, "fit-graph-status-text").textContent = statusText;
+			}
 		}
 		if (node.kind === "section" || node.kind === "item" || node.kind === "external") {
 			svgEl(group, "text", { y: r + LABEL_OFFSET }, "fit-graph-label").textContent = node.label;

@@ -14,6 +14,8 @@ import {
 	adoptSummary,
 	checkCodeTitle,
 	countLabel,
+	crawlDestination,
+	defaultCrawlCode,
 	failureLabel,
 	finishActivity,
 	folderArg,
@@ -100,6 +102,27 @@ describe("folder selection", () => {
 		expect(savedImportDestination("/w", "2026-2027/winter", "a/b")).toMatchObject({ ok: false });
 		expect(savedImportDestination("/w", "2026-2027/winter", "..")).toMatchObject({ ok: false });
 		expect(savedImportDestination("/w", "", "IAL")).toMatchObject({ ok: false });
+	});
+
+	it("derives crawl subject codes and builds crawl destinations", () => {
+		expect(defaultCrawlCode("https://moodle.vut.cz/local/customfrontpage/index.php")).toBe("MOODLE");
+		expect(defaultCrawlCode("https://www.fit.vut.cz/study/course/IAL/public/")).toBe("IAL");
+		expect(defaultCrawlCode("not-a-url")).toBe("WEB");
+
+		expect(crawlDestination("/w", "2026-2027/winter", "ial", "Algoritmy & Struktury", "https://moodle.vut.cz/")).toEqual({
+			ok: true,
+			code: "IAL",
+			title: "Algoritmy & Struktury",
+			destination: join("/w", "2026-2027", "winter", "IAL-Algoritmy-Struktury"),
+		});
+		expect(crawlDestination("/w", "2026-2027/winter", "", "", "https://www.fit.vut.cz/study/course/ISS/public/")).toEqual({
+			ok: true,
+			code: "ISS",
+			title: null,
+			destination: join("/w", "2026-2027", "winter", "ISS"),
+		});
+		expect(crawlDestination("/w", "2026-2027/winter", "I-AL", "", "https://moodle.vut.cz/")).toMatchObject({ ok: false });
+		expect(crawlDestination("", "2026-2027/winter", "IAL", "", "https://moodle.vut.cz/")).toMatchObject({ ok: false });
 	});
 });
 

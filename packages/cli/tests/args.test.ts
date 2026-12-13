@@ -30,9 +30,11 @@ describe("global flags", () => {
 		expect(parseGlobals(["--events", "list-items"]).error).toBe("--events requires --json");
 		expect(parseGlobals(["--session-stdin", "list-items"]).error).toBe("--session-stdin requires --json");
 		expect(parseGlobals(["--json", "--session-stdin", "rate"]).error).toBe(
-			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url and import-links",
+			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url, import-links, crawl and import-node",
 		);
 		expect(parseGlobals(["--json", "--session-stdin", "import-links"]).error).toBeUndefined();
+		expect(parseGlobals(["--json", "--session-stdin", "crawl"]).error).toBeUndefined();
+		expect(parseGlobals(["--json", "--session-stdin", "import-node"]).error).toBeUndefined();
 	});
 
 	it("rejects interactive commands in JSON mode", () => {
@@ -111,6 +113,19 @@ describe("live limits", () => {
 		expect(liveLimits(new Map([["--allow-hosts", ""]])).hosts).toEqual([]);
 		expect(() => liveLimits(new Map([["--allow-hosts", "a b"]]))).toThrow(/^--allow-hosts: invalid host a b$/);
 		expect(() => liveLimits(new Map([["--allow-activities", "forum"]]))).toThrow(/^--allow-activities: invalid activity type forum$/);
+
+		const crawlLimits = liveLimits(
+			new Map([
+				["--allow-urls", " Moodle.VUT.cz, https://www.fit.vut.cz/study/course/ ,,moodle.vut.cz"],
+				["--allow-types", "doc, WEB, pdf, video"],
+			]),
+		);
+		expect(crawlLimits.allowUrls).toEqual(["moodle.vut.cz", "www.fit.vut.cz/study/course"]);
+		expect(crawlLimits.allowTypes).toEqual(["doc", "web", "video"]);
+		expect(liveLimits(new Map([["--allow-urls", ""]])).allowUrls).toEqual([]);
+		expect(liveLimits(new Map([["--allow-types", ""]])).allowTypes).toEqual([]);
+		expect(() => liveLimits(new Map([["--allow-urls", "not a url"]]))).toThrow(/^--allow-urls: invalid URL rule not a url$/);
+		expect(() => liveLimits(new Map([["--allow-types", "audio"]]))).toThrow(/^--allow-types: invalid content type audio$/);
 	});
 });
 

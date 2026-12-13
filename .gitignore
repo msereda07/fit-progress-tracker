@@ -3,3 +3,7 @@
 .env
 node_modules/
 packages/*/dist/
+target/*
+examples/*
+design/*
+.idea/*

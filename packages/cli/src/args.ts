@@ -1,7 +1,7 @@
 // Port of the argument grammar in src/cli.rs. Error texts are part of the --json contract:
 // `errorCode` classifies failures by message, so every string here must match Rust exactly.
 
-import { normalizeActivity, normalizeHost } from "@fpt/core/src/shared/whitelist";
+import { type FetchType, normalizeActivity, normalizeHost, normalizeType, normalizeUrlRule } from "@fpt/core/src/shared/whitelist";
 
 export type Options = ReadonlyMap<string, string>;
 
@@ -13,7 +13,7 @@ export interface Globals {
 	args: string[];
 }
 
-const SESSION_COMMANDS = new Set(["session-check", "moodle-courses", "check-moodle", "import-moodle", "import-links"]);
+const SESSION_COMMANDS = new Set(["session-check", "moodle-courses", "check-moodle", "import-moodle", "import-links", "crawl", "import-node"]);
 
 export function parseGlobals(argv: readonly string[]): { globals: Globals; error?: string } {
 	const args = [...argv];
@@ -42,7 +42,7 @@ export function parseGlobals(argv: readonly string[]): { globals: Globals; error
 	if (globals.sessionStdin && !globals.json) return fail("--session-stdin requires --json");
 	if (globals.sessionStdin && !SESSION_COMMANDS.has(args[0] ?? "")) {
 		return fail(
-			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url and import-links",
+			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url, import-links, crawl and import-node",
 		);
 	}
 	return { globals };
@@ -155,6 +155,8 @@ export interface Limits {
 	maxFileBytes: bigint;
 	hosts?: readonly string[];
 	activities?: readonly string[];
+	allowUrls?: readonly string[];
+	allowTypes?: readonly FetchType[];
 }
 
 export function liveLimits(options: Options): Limits {
@@ -168,6 +170,10 @@ export function liveLimits(options: Options): Limits {
 	if (hosts !== undefined) limits.hosts = hosts;
 	const activities = whitelist(options, "--allow-activities", normalizeActivity, "activity type");
 	if (activities !== undefined) limits.activities = activities;
+	const allowUrls = whitelist(options, "--allow-urls", normalizeUrlRule, "URL rule");
+	if (allowUrls !== undefined) limits.allowUrls = allowUrls;
+	const allowTypes = whitelist(options, "--allow-types", normalizeType, "content type");
+	if (allowTypes !== undefined) limits.allowTypes = allowTypes as FetchType[];
 	return limits;
 }
 
