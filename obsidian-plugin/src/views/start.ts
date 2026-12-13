@@ -950,14 +950,18 @@ export class StartView extends ItemView {
 		host.empty();
 		this.updateCrawlButton();
 
+		// Always show a container so the section is visible
+		const statusHost = host.createDiv({ cls: "fit-start-catalog-host-inner" });
+
 		if (this.probing) {
-			const row = host.createDiv({ cls: "fit-start-catalog-status fit-start-small fit-start-muted" });
-			row.createSpan({ text: "Checking start page for semesters and subjects\u2026" });
+			const row = statusHost.createDiv({ cls: "fit-start-catalog-status fit-start-row" });
+			row.createSpan({ text: "Checking start page for semesters and subjects\u2026", cls: "fit-start-small fit-start-muted" });
+			row.createSpan({ cls: "fit-start-spinner" });
 			return;
 		}
 
 		if (this.catalog?.requires_auth) {
-			const row = host.createDiv({ cls: "fit-start-catalog-status fit-start-row" });
+			const row = statusHost.createDiv({ cls: "fit-start-catalog-status fit-start-row" });
 			row.createSpan({
 				text:
 					this.deps.moodle.state === "connected"
@@ -972,14 +976,22 @@ export class StartView extends ItemView {
 		}
 
 		if (this.probeError) {
+			const row = statusHost.createDiv({ cls: "fit-start-catalog-status fit-start-row" });
+			row.createSpan({ text: `Probe failed: ${this.probeError}`, cls: "fit-start-small fit-start-attention" });
+			row.createEl("button", { text: "Retry", cls: "fit-start-link is-small", attr: { type: "button" } })
+				.addEventListener("click", () => this.scheduleProbeStartPage(0, true));
 			return;
 		}
 
 		if (!this.catalog?.structured || this.catalog.semesters.length === 0) {
+			const row = statusHost.createDiv({ cls: "fit-start-catalog-status fit-start-small fit-start-muted" });
+			row.createSpan({ text: "Start page has no recognized semester/subject structure." });
+			row.createEl("button", { text: "Re-check", cls: "fit-start-link is-small", attr: { type: "button" } })
+				.addEventListener("click", () => this.scheduleProbeStartPage(0, true));
 			return;
 		}
 
-		const box = host.createDiv({ cls: "fit-start-catalog" });
+		const box = statusHost.createDiv({ cls: "fit-start-catalog" });
 		const header = box.createDiv({ cls: "fit-start-catalog-head" });
 		const totalSubjects = this.catalog.semesters.reduce((sum, s) => sum + s.subjects.length, 0);
 		const selectedCount = this.catalogSelected.size;

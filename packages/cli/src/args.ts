@@ -22,6 +22,7 @@ const SESSION_COMMANDS = new Set([
 	"crawl",
 	"import-node",
 	"scan-node",
+	"probe-start-page",
 ]);
 
 export function parseGlobals(argv: readonly string[]): { globals: Globals; error?: string } {

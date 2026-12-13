@@ -871,6 +871,26 @@
 	width: 100%;
 }
 
+.fit-start-catalog-host-inner {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.fit-start-spinner {
+	width: 14px;
+	height: 14px;
+	border: 2px solid var(--background-modifier-border);
+	border-top-color: var(--interactive-accent);
+	border-radius: 50%;
+	animation: fit-start-spin 0.8s linear infinite;
+	flex-shrink: 0;
+}
+
+@keyframes fit-start-spin {
+	to { transform: rotate(360deg); }
+}
+
 .fit-start-catalog-status {
 	padding: var(--size-4-1) 0;
 }
