@@ -1,14 +1,16 @@
-// Obsidian-style force simulation for the study graph. Must not import "obsidian".
-// The config keys, defaults and slider ranges are those of Obsidian's own graph
-// view (`.obsidian/graph.json`), so a vault's graph settings carry over as-is.
+// Fast zero-allocation flat-TypedArray + Spatial-Hash force engine for the study graph.
+// Must not import "obsidian": unit-tested directly in Node.
+// The config keys, defaults and slider ranges match Obsidian's graph view (`.obsidian/graph.json`).
 
-import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force";
-import type { Simulation, SimulationLinkDatum, SimulationNodeDatum } from "d3-force";
 import { isNodeInRect, NODE_TYPES } from "./graph-layout";
 import type { GraphEdge, GraphLayout, GraphNode, NodeType, WorldRect } from "./graph-layout";
 
 export interface GraphConfig {
 	showAttachments: boolean;
+	/** Automatically replace groups of descendant nodes with proportionally larger parents to stay within `maxVisibleNodes`. */
+	autoCollapseGroups: boolean;
+	/** Target maximum number of nodes kept on screen via automatic parent collapsing to reduce lag. */
+	maxVisibleNodes: number;
 	/** Node types hidden by the legend's type chips (study graph only; not part of Obsidian's graph.json). */
 	hiddenTypes: readonly NodeType[];
 	showArrow: boolean;
@@ -22,10 +24,15 @@ export interface GraphConfig {
 	linkDistance: number;
 }
 
-export type GraphSliderKey = Exclude<keyof GraphConfig, "showAttachments" | "showArrow" | "hiddenTypes">;
+export type GraphSliderKey = Exclude<
+	keyof GraphConfig,
+	"showAttachments" | "autoCollapseGroups" | "showArrow" | "hiddenTypes"
+>;
 
 export const OBSIDIAN_GRAPH_DEFAULTS: GraphConfig = {
 	showAttachments: false,
+	autoCollapseGroups: true,
+	maxVisibleNodes: 80,
 	hiddenTypes: [],
 	showArrow: false,
 	textFadeMultiplier: 0,
@@ -39,6 +46,7 @@ export const OBSIDIAN_GRAPH_DEFAULTS: GraphConfig = {
 };
 
 export const GRAPH_SLIDERS: Record<GraphSliderKey, { label: string; min: number; max: number; step: number }> = {
+	maxVisibleNodes: { label: "Max nodes on screen", min: 10, max: 400, step: 5 },
 	textFadeMultiplier: { label: "Text fade threshold", min: -3, max: 3, step: 0.1 },
 	nodeSizeMultiplier: { label: "Node size", min: 0.1, max: 5, step: 0.01 },
 	lineSizeMultiplier: { label: "Link thickness", min: 0.1, max: 5, step: 0.01 },
@@ -49,7 +57,12 @@ export const GRAPH_SLIDERS: Record<GraphSliderKey, { label: string; min: number;
 	linkDistance: { label: "Link distance", min: 30, max: 500, step: 1 },
 };
 
-export const DISPLAY_SLIDERS: readonly GraphSliderKey[] = ["textFadeMultiplier", "nodeSizeMultiplier", "lineSizeMultiplier"];
+export const DISPLAY_SLIDERS: readonly GraphSliderKey[] = [
+	"maxVisibleNodes",
+	"textFadeMultiplier",
+	"nodeSizeMultiplier",
+	"lineSizeMultiplier",
+];
 export const FORCE_SLIDERS: readonly GraphSliderKey[] = [
 	"centerStrength",
 	"repelStrength",
@@ -63,7 +76,7 @@ export function parseGraphConfig(raw: unknown): Partial<GraphConfig> {
 	if (typeof raw !== "object" || raw === null) return {};
 	const source = raw as Record<string, unknown>;
 	const config: Partial<GraphConfig> = {};
-	for (const key of ["showAttachments", "showArrow"] as const) {
+	for (const key of ["showAttachments", "autoCollapseGroups", "showArrow"] as const) {
 		const value = source[key];
 		if (typeof value === "boolean") config[key] = value;
 	}
@@ -78,39 +91,49 @@ export function parseGraphConfig(raw: unknown): Partial<GraphConfig> {
 	return config;
 }
 
-// Obsidian's force units are not d3's; these factors make its defaults settle into a
-// comparable picture for this graph's node sizes (items are 12-30 px radius).
+// Force constants tuned so Obsidian's slider ranges settle cleanly with our fast spatial-hash engine.
 export const REPEL_SCALE = 30;
 export const CENTER_SCALE = 0.1;
 export const COLLIDE_PADDING = 6;
-/** Ticks run before the first paint: the shape is then within ~1% of settled, so Fit holds while the rest animates. */
-export const WARMUP_TICKS = 120;
+/** Ticks run before the first paint: shape is already ~94% settled so Fit holds while the rest eases in. */
+export const WARMUP_TICKS = 60;
+const SIM_ALPHA_MIN = 0.006;
+const SIM_ALPHA_DECAY = 0.045;
+const DEFAULT_VELOCITY_DECAY = 0.4;
+const COLLIDE_POS_STRENGTH = 0.55;
+const COLLIDE_VEL_STRENGTH = 0.35;
+/** Stop the live rAF loop early when alphaTarget == 0 and max node displacement falls under 0.18 px/frame. */
+const SLEEP_MAX_MOVE_SQ = 0.18 * 0.18;
+const SLEEP_ALPHA_THRESHOLD = 0.12;
 const GROUP_GAP = 140;
 const GROUP_COHESION_SCALE = 0.065;
 const GROUP_OVERLAP_PUSH = 26;
 const GROUP_SOFT_PUSH = 7;
-const CROSS_NODE_RANGE = 260;
-const CROSS_NODE_REPEL = 420;
-const CROSS_NODE_MAX_COUNT = 450;
 
-export interface SimNode extends SimulationNodeDatum {
+export interface SimNode {
 	id: string;
 	node: GraphNode;
+	index?: number;
 	x: number;
 	y: number;
+	vx?: number;
+	vy?: number;
+	fx?: number | null;
+	fy?: number | null;
 	/** True when temporarily pinned (`fx`/`fy`) solely because this node is an off-screen 1-hop boundary anchor. */
 	pinnedAnchor?: boolean;
 	/** True when pinned in place by Freeze mode (unfrozen only when directly interacted or 1-level child). */
 	frozenPin?: boolean;
 }
 
-export interface SimLink extends SimulationLinkDatum<SimNode> {
+export interface SimLink {
 	id: string;
 	from: string;
 	to: string;
+	source: string | SimNode;
+	target: string | SimNode;
+	index?: number;
 }
-
-export type GraphSimulation = Simulation<SimNode, SimLink>;
 
 export interface Point {
 	x: number;
@@ -118,12 +141,40 @@ export interface Point {
 }
 
 export interface ActiveSimSubset {
-	/** Nodes passed to d3-force: on-screen nodes plus temporarily pinned 1-hop boundary anchors. */
+	/** Nodes passed to the simulation: on-screen nodes plus temporarily pinned 1-hop boundary anchors. */
 	nodes: SimNode[];
 	/** Edges incident to at least one on-screen node. */
 	links: SimLink[];
 	/** Ids of nodes actually inside `rect` (or currently dragged). */
 	onScreenIds: Set<string>;
+}
+
+export interface ForceOptions {
+	/**
+	 * When true (overall / multi-subject graph), each subject has its own isolated gravity
+	 * (pulling only its own items toward its own center) and per-subject repulsion, instead of a
+	 * global origin gravity pulling all subjects together.
+	 */
+	multiSubject?: boolean;
+}
+
+export interface GraphSimulation {
+	nodes(): SimNode[];
+	nodes(next: SimNode[]): this;
+	alpha(): number;
+	alpha(value: number): this;
+	alphaMin(): number;
+	alphaMin(value: number): this;
+	alphaDecay(): number;
+	alphaDecay(value: number): this;
+	alphaTarget(): number;
+	alphaTarget(value: number): this;
+	velocityDecay(): number;
+	velocityDecay(value: number): this;
+	tick(iterations?: number): this;
+	restart(): this;
+	stop(): this;
+	on(event: "tick" | "end", handler: (() => void) | null): this;
 }
 
 export const SPAWN_OFFSET = 4;
@@ -190,6 +241,1132 @@ export function seedNodes(
 	});
 }
 
+// Forward half-neighborhood offsets for exact 3x3 cell checks (visits each adjacent cell pair once).
+const NEAR_OX = new Int32Array([1, -1, 0, 1]);
+const NEAR_OY = new Int32Array([0, 1, 1, 1]);
+
+function buildForwardRingOffsets(minRing: number, maxRing: number): { ox: Int32Array; oy: Int32Array } {
+	const oxList: number[] = [];
+	const oyList: number[] = [];
+	for (let oy = 0; oy <= maxRing; oy++) {
+		const xStart = oy === 0 ? minRing : -maxRing;
+		for (let ox = xStart; ox <= maxRing; ox++) {
+			const ring = Math.max(Math.abs(ox), oy);
+			if (ring < minRing || ring > maxRing) continue;
+			oxList.push(ox);
+			oyList.push(oy);
+		}
+	}
+	return { ox: new Int32Array(oxList), oy: new Int32Array(oyList) };
+}
+
+// Precomputed forward half-ring offsets for O(C) cell-to-cell monopole repulsion.
+const FAR_RING_3 = buildForwardRingOffsets(2, 3);
+const FAR_RING_4 = buildForwardRingOffsets(2, 4);
+
+function nextPow2(value: number): number {
+	let p = 64;
+	while (p < value) p <<= 1;
+	return p;
+}
+
+function deterministicAngle(a: number, b: number): number {
+	return (((Math.imul(a + 1, 2654435761) ^ Math.imul(b + 1, 2246822519)) >>> 0) % 1024) * ((Math.PI * 2) / 1024);
+}
+
+function hasMultipleSubjectGroups(nodes: readonly SimNode[]): boolean {
+	let first: string | undefined;
+	for (let i = 0; i < nodes.length; i++) {
+		const sg = nodes[i]!.node.subjectGroup;
+		if (!sg) continue;
+		if (first === undefined) first = sg;
+		else if (sg !== first) return true;
+	}
+	return false;
+}
+
+function effectiveGroupMap(
+	nodes: readonly SimNode[],
+	nodeGroup?: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> | undefined {
+	if (nodeGroup && nodeGroup.size > 0) return nodeGroup;
+	let map: Map<string, string> | undefined;
+	for (let i = 0; i < nodes.length; i++) {
+		const n = nodes[i]!;
+		const sg = n.node.subjectGroup;
+		if (!sg) continue;
+		if (!map) map = new Map();
+		map.set(n.id, sg);
+	}
+	return map;
+}
+
+/**
+ * High-speed flat-TypedArray force simulation:
+ * - Zero per-tick heap allocations (all arrays reused across ticks & rebinds).
+ * - Single open-addressed Spatial Hash Grid with O(1) generational stamp clearing handles BOTH
+ *   exact 3x3 circle collision and near-field repulsion in one half-neighborhood pass, plus
+ *   O(C) cell-to-cell monopole repulsion for medium/far range.
+ * - Flat CSR typed arrays for O(G^2 + N) subject-scoped gravity & blob separation.
+ * - Direct single-rAF animation loop with kinetic auto-sleep when visually settled.
+ */
+class FastSimulation implements GraphSimulation {
+	private simNodes: SimNode[] = [];
+	private _alpha = 1;
+	private _alphaMin = SIM_ALPHA_MIN;
+	private _alphaDecay = SIM_ALPHA_DECAY;
+	private _alphaTarget = 0;
+	private _velocityDecay = DEFAULT_VELOCITY_DECAY;
+
+	private rafId: number | null = null;
+	private running = false;
+	private tickHandler: (() => void) | null = null;
+	private endHandler: (() => void) | null = null;
+
+	// Reusable per-node flat SoA buffers (grow-only, zero per-tick alloc).
+	private nodeCap = 0;
+	private px = new Float64Array(0);
+	private py = new Float64Array(0);
+	private vx = new Float64Array(0);
+	private vy = new Float64Array(0);
+	private rad = new Float64Array(0);
+	private pinned = new Uint8Array(0);
+	private groupIdx = new Int32Array(0);
+	private nodeNext = new Int32Array(0);
+
+	// Reusable spatial hash grid buffers (O(1) clear via generational `gridStamp`).
+	private hashCap = 0;
+	private hashMask = 0;
+	private hashStamp = new Int32Array(0);
+	private hashSlot = new Int32Array(0);
+	private gridStamp = 1;
+	private cellGx = new Int32Array(0);
+	private cellGy = new Int32Array(0);
+	private cellHead = new Int32Array(0);
+	private cellCount = new Int32Array(0);
+	private cellSumX = new Float64Array(0);
+	private cellSumY = new Float64Array(0);
+	private cellCx = new Float64Array(0);
+	private cellCy = new Float64Array(0);
+	private cellFx = new Float64Array(0);
+	private cellFy = new Float64Array(0);
+	private cellGroup = new Int32Array(0);
+
+	// Pre-indexed link arrays.
+	private linkCount = 0;
+	private linkCap = 0;
+	private linkSrc = new Int32Array(0);
+	private linkTgt = new Int32Array(0);
+	private linkDist = new Float64Array(0);
+	private linkStr = new Float64Array(0);
+	private linkBias = new Float64Array(0);
+
+	// Pre-indexed CSR group arrays for subject gravity + O(G^2 + N) blob separation.
+	private groupCount = 0;
+	private groupCap = 0;
+	private groupOffsets = new Int32Array(0);
+	private groupMembers = new Int32Array(0);
+	private groupHasPinned = new Uint8Array(0);
+	private groupCx = new Float64Array(0);
+	private groupCy = new Float64Array(0);
+	private groupRad = new Float64Array(0);
+	private groupPushX = new Float64Array(0);
+	private groupPushY = new Float64Array(0);
+
+	// Cached force parameters from `configure`.
+	private sizeMultiplier = 1;
+	private cellSize = 140;
+	private repelStrength = OBSIDIAN_GRAPH_DEFAULTS.repelStrength;
+	private chargeDistMaxSq = 1000 * 1000;
+	private useFarRing4 = false;
+	private centerStrength = OBSIDIAN_GRAPH_DEFAULTS.centerStrength;
+	private centerPull = OBSIDIAN_GRAPH_DEFAULTS.centerStrength * CENTER_SCALE;
+	private groupRepel = OBSIDIAN_GRAPH_DEFAULTS.groupRepelStrength;
+	private isPartialSubset = false;
+	private multiSubject = false;
+
+	constructor(nodes: SimNode[]) {
+		this.nodes(nodes);
+	}
+
+	nodes(): SimNode[];
+	nodes(next: SimNode[]): this;
+	nodes(next?: SimNode[]): SimNode[] | this {
+		if (next === undefined) return this.simNodes;
+		this.simNodes = next;
+		const n = next.length;
+		for (let i = 0; i < n; i++) {
+			const node = next[i]!;
+			node.index = i;
+			if (node.vx === undefined) node.vx = 0;
+			if (node.vy === undefined) node.vy = 0;
+		}
+		this.ensureNodeCapacity(n);
+		return this;
+	}
+
+	alpha(): number;
+	alpha(value: number): this;
+	alpha(value?: number): number | this {
+		if (value === undefined) return this._alpha;
+		this._alpha = value;
+		return this;
+	}
+
+	alphaMin(): number;
+	alphaMin(value: number): this;
+	alphaMin(value?: number): number | this {
+		if (value === undefined) return this._alphaMin;
+		this._alphaMin = value;
+		return this;
+	}
+
+	alphaDecay(): number;
+	alphaDecay(value: number): this;
+	alphaDecay(value?: number): number | this {
+		if (value === undefined) return this._alphaDecay;
+		this._alphaDecay = value;
+		return this;
+	}
+
+	alphaTarget(): number;
+	alphaTarget(value: number): this;
+	alphaTarget(value?: number): number | this {
+		if (value === undefined) return this._alphaTarget;
+		this._alphaTarget = value;
+		return this;
+	}
+
+	velocityDecay(): number;
+	velocityDecay(value: number): this;
+	velocityDecay(value?: number): number | this {
+		if (value === undefined) return this._velocityDecay;
+		this._velocityDecay = value;
+		return this;
+	}
+
+	on(event: "tick" | "end", handler: (() => void) | null): this {
+		if (event === "tick") this.tickHandler = handler;
+		else this.endHandler = handler;
+		return this;
+	}
+
+	restart(): this {
+		if (this.running) return this;
+		if (typeof requestAnimationFrame !== "function") return this;
+		this.running = true;
+		const step = (): void => {
+			if (!this.running) return;
+			this.rafId = null;
+			const maxMoveSq = this.stepLiveFrame();
+			this.tickHandler?.();
+			if (!this.running) return;
+			const settledByAlpha = this._alpha < this._alphaMin;
+			const settledByEnergy =
+				this._alphaTarget === 0 && this._alpha < SLEEP_ALPHA_THRESHOLD && maxMoveSq < SLEEP_MAX_MOVE_SQ;
+			if (settledByAlpha || settledByEnergy) {
+				this.running = false;
+				this.endHandler?.();
+				return;
+			}
+			this.rafId = requestAnimationFrame(step);
+		};
+		this.rafId = requestAnimationFrame(step);
+		return this;
+	}
+
+	stop(): this {
+		this.running = false;
+		if (this.rafId !== null && typeof cancelAnimationFrame === "function") {
+			cancelAnimationFrame(this.rafId);
+		}
+		this.rafId = null;
+		return this;
+	}
+
+	tick(iterations = 1): this {
+		const count = Math.max(0, Math.floor(iterations));
+		if (count === 0) return this;
+		const n = this.simNodes.length;
+		if (n === 0) return this;
+		this.pullFromNodes();
+		for (let k = 0; k < count; k++) {
+			this._alpha += (this._alphaTarget - this._alpha) * this._alphaDecay;
+			this.stepCore(this._alpha);
+		}
+		this.pushToNodes();
+		return this;
+	}
+
+	/** Configures flat TypedArray structures for links, radii, and groups (called on setup/rebind only). */
+	configure(
+		links: SimLink[],
+		config: GraphConfig,
+		isPartialSubset = false,
+		nodeGroup?: ReadonlyMap<string, string>,
+		options?: ForceOptions,
+	): void {
+		const nodes = this.simNodes;
+		const n = nodes.length;
+		this.ensureNodeCapacity(n);
+
+		const groups = effectiveGroupMap(nodes, nodeGroup);
+		this.multiSubject = (options?.multiSubject ?? hasMultipleSubjectGroups(nodes)) && groups !== undefined && groups.size > 0;
+		this.isPartialSubset = isPartialSubset;
+		this.sizeMultiplier = config.nodeSizeMultiplier;
+		this.repelStrength = config.repelStrength;
+		this.centerStrength = config.centerStrength;
+		this.centerPull = isPartialSubset ? 0 : config.centerStrength * CENTER_SCALE;
+		this.groupRepel = config.groupRepelStrength ?? OBSIDIAN_GRAPH_DEFAULTS.groupRepelStrength;
+
+		// Precompute per-node collision radii and map node id -> index.
+		const idToIdx = new Map<string, number>();
+		let maxRad = 20;
+		for (let i = 0; i < n; i++) {
+			const node = nodes[i]!;
+			idToIdx.set(node.id, i);
+			const r = node.node.r * this.sizeMultiplier + COLLIDE_PADDING;
+			this.rad[i] = r;
+			if (r > maxRad) maxRad = r;
+		}
+
+		// Spatial hash cell size guarantees any two colliding disks (r_i + r_j <= 2*maxRad) sit within +-1 cell,
+		// while keeping active cell counts low so FAR_RING_3 covers ~450-560px with only 20 forward probes.
+		this.cellSize = Math.max(112, maxRad * 2.2);
+		const chargeDistMax = Math.max(480, config.linkDistance * 2.2);
+		this.chargeDistMaxSq = chargeDistMax * chargeDistMax;
+		this.useFarRing4 = chargeDistMax > this.cellSize * 4.2;
+
+		// Build flat link arrays with degree-weighted bias matching d3-force's link strength.
+		const deg = new Int32Array(n);
+		let validLinks = 0;
+		for (let i = 0; i < links.length; i++) {
+			const link = links[i]!;
+			const si = idToIdx.get(link.from);
+			const ti = idToIdx.get(link.to);
+			if (si === undefined || ti === undefined) continue;
+			deg[si] = deg[si]! + 1;
+			deg[ti] = deg[ti]! + 1;
+			validLinks++;
+		}
+		this.ensureLinkCapacity(validLinks);
+		let li = 0;
+		for (let i = 0; i < links.length; i++) {
+			const link = links[i]!;
+			const si = idToIdx.get(link.from);
+			const ti = idToIdx.get(link.to);
+			if (si === undefined || ti === undefined) continue;
+			const sNode = nodes[si]!;
+			const tNode = nodes[ti]!;
+			link.source = sNode;
+			link.target = tNode;
+			link.index = li;
+			this.linkSrc[li] = si;
+			this.linkTgt[li] = ti;
+			const minSpan = (sNode.node.r + tNode.node.r) * this.sizeMultiplier + COLLIDE_PADDING * 2 + 12;
+			this.linkDist[li] = minSpan > config.linkDistance ? minSpan : config.linkDistance;
+			const ds = deg[si]!;
+			const dt = deg[ti]!;
+			this.linkStr[li] = config.linkStrength / Math.max(1, ds < dt ? ds : dt);
+			this.linkBias[li] = ds / (ds + dt);
+			li++;
+		}
+		this.linkCount = li;
+
+		// Build flat CSR group arrays for subject-scoped gravity & O(G^2 + N) blob separation.
+		if (!groups || groups.size === 0) {
+			this.groupCount = 0;
+			for (let i = 0; i < n; i++) this.groupIdx[i] = -1;
+			return;
+		}
+
+		const groupKeyToIdx = new Map<string, number>();
+		const buckets: number[][] = [];
+		for (let i = 0; i < n; i++) {
+			const gid = groups.get(nodes[i]!.id);
+			if (!gid) {
+				this.groupIdx[i] = -1;
+				continue;
+			}
+			let g = groupKeyToIdx.get(gid);
+			if (g === undefined) {
+				g = buckets.length;
+				groupKeyToIdx.set(gid, g);
+				buckets.push([]);
+			}
+			this.groupIdx[i] = g;
+			buckets[g]!.push(i);
+		}
+
+		const gCount = buckets.length;
+		this.groupCount = gCount;
+		this.ensureGroupCapacity(gCount, n);
+		let offset = 0;
+		for (let g = 0; g < gCount; g++) {
+			this.groupOffsets[g] = offset;
+			const list = buckets[g]!;
+			let hasPinned = 0;
+			for (let k = 0; k < list.length; k++) {
+				const idx = list[k]!;
+				this.groupMembers[offset++] = idx;
+				if (nodes[idx]!.pinnedAnchor) hasPinned = 1;
+			}
+			this.groupHasPinned[g] = hasPinned;
+		}
+		this.groupOffsets[gCount] = offset;
+	}
+
+	private ensureNodeCapacity(n: number): void {
+		if (n > this.nodeCap) {
+			const cap = Math.max(64, n + (n >> 1));
+			this.nodeCap = cap;
+			this.px = new Float64Array(cap);
+			this.py = new Float64Array(cap);
+			this.vx = new Float64Array(cap);
+			this.vy = new Float64Array(cap);
+			this.rad = new Float64Array(cap);
+			this.pinned = new Uint8Array(cap);
+			this.groupIdx = new Int32Array(cap);
+			this.nodeNext = new Int32Array(cap);
+			this.cellGx = new Int32Array(cap);
+			this.cellGy = new Int32Array(cap);
+			this.cellHead = new Int32Array(cap);
+			this.cellCount = new Int32Array(cap);
+			this.cellSumX = new Float64Array(cap);
+			this.cellSumY = new Float64Array(cap);
+			this.cellCx = new Float64Array(cap);
+			this.cellCy = new Float64Array(cap);
+			this.cellFx = new Float64Array(cap);
+			this.cellFy = new Float64Array(cap);
+			this.cellGroup = new Int32Array(cap);
+		}
+		const neededHash = nextPow2(Math.max(64, n * 4));
+		if (neededHash > this.hashCap) {
+			this.hashCap = neededHash;
+			this.hashMask = neededHash - 1;
+			this.hashStamp = new Int32Array(neededHash);
+			this.hashSlot = new Int32Array(neededHash);
+			this.gridStamp = 1;
+		}
+	}
+
+	private ensureLinkCapacity(m: number): void {
+		if (m <= this.linkCap) return;
+		const cap = Math.max(64, m + (m >> 1));
+		this.linkCap = cap;
+		this.linkSrc = new Int32Array(cap);
+		this.linkTgt = new Int32Array(cap);
+		this.linkDist = new Float64Array(cap);
+		this.linkStr = new Float64Array(cap);
+		this.linkBias = new Float64Array(cap);
+	}
+
+	private ensureGroupCapacity(gCount: number, memberCount: number): void {
+		if (gCount + 1 > this.groupCap) {
+			const cap = Math.max(16, gCount + 8);
+			this.groupCap = cap;
+			this.groupOffsets = new Int32Array(cap);
+			this.groupHasPinned = new Uint8Array(cap);
+			this.groupCx = new Float64Array(cap);
+			this.groupCy = new Float64Array(cap);
+			this.groupRad = new Float64Array(cap);
+			this.groupPushX = new Float64Array(cap);
+			this.groupPushY = new Float64Array(cap);
+		}
+		if (memberCount > this.groupMembers.length) {
+			this.groupMembers = new Int32Array(Math.max(64, memberCount + (memberCount >> 1)));
+		}
+	}
+
+	private pullFromNodes(): void {
+		const nodes = this.simNodes;
+		const n = nodes.length;
+		const px = this.px;
+		const py = this.py;
+		const vx = this.vx;
+		const vy = this.vy;
+		const pinned = this.pinned;
+		for (let i = 0; i < n; i++) {
+			const node = nodes[i]!;
+			if (node.fx != null || node.fy != null) {
+				pinned[i] = 1;
+				px[i] = node.fx != null ? node.fx : node.x;
+				py[i] = node.fy != null ? node.fy : node.y;
+				vx[i] = 0;
+				vy[i] = 0;
+			} else {
+				pinned[i] = 0;
+				px[i] = node.x;
+				py[i] = node.y;
+				vx[i] = node.vx ?? 0;
+				vy[i] = node.vy ?? 0;
+			}
+		}
+	}
+
+	private pushToNodes(): void {
+		const nodes = this.simNodes;
+		const n = nodes.length;
+		const px = this.px;
+		const py = this.py;
+		const vx = this.vx;
+		const vy = this.vy;
+		for (let i = 0; i < n; i++) {
+			const node = nodes[i]!;
+			node.x = px[i]!;
+			node.y = py[i]!;
+			node.vx = vx[i]!;
+			node.vy = vy[i]!;
+		}
+	}
+
+	private stepLiveFrame(): number {
+		const n = this.simNodes.length;
+		if (n === 0) return 0;
+		this.pullFromNodes();
+		this._alpha += (this._alphaTarget - this._alpha) * this._alphaDecay;
+		const maxMoveSq = this.stepCore(this._alpha);
+		this.pushToNodes();
+		return maxMoveSq;
+	}
+
+	private lookupCell(gx: number, gy: number, stamp: number): number {
+		const hashStamp = this.hashStamp;
+		const hashSlot = this.hashSlot;
+		const cellGx = this.cellGx;
+		const cellGy = this.cellGy;
+		const mask = this.hashMask;
+		let h = (Math.imul(gx, 73856093) ^ Math.imul(gy, 19349663)) & mask;
+		while (hashStamp[h] === stamp) {
+			const s = hashSlot[h]!;
+			if (cellGx[s] === gx && cellGy[s] === gy) return s;
+			h = (h + 1) & mask;
+		}
+		return -1;
+	}
+
+	private applyFarCellPair(c1: number, c2: number, chargeAlpha: number, distMaxSq: number): void {
+		const cellGroup = this.cellGroup;
+		if (this.multiSubject) {
+			const g1 = cellGroup[c1]!;
+			const g2 = cellGroup[c2]!;
+			if (g1 >= 0 && g2 >= 0 && g1 !== g2) return;
+			if (g1 === -2 || g2 === -2) {
+				// Rare mixed-subject cell fallback: exact same-subject repulsion only (capped for overcrowded cells).
+				const px = this.px;
+				const py = this.py;
+				const vx = this.vx;
+				const vy = this.vy;
+				const pinned = this.pinned;
+				const groupIdx = this.groupIdx;
+				const nodeNext = this.nodeNext;
+				const head2 = this.cellHead[c2]!;
+				let iChecked = 0;
+				for (let i = this.cellHead[c1]!; i !== -1 && iChecked < 24; i = nodeNext[i]!, iChecked++) {
+					const gi = groupIdx[i]!;
+					let jChecked = 0;
+					for (let j = head2; j !== -1 && jChecked < 24; j = nodeNext[j]!, jChecked++) {
+						if (gi !== groupIdx[j]!) continue;
+						const dx = px[j]! - px[i]!;
+						const dy = py[j]! - py[i]!;
+						const d2 = dx * dx + dy * dy;
+						if (d2 >= distMaxSq || d2 < 1e-6) continue;
+						const f = chargeAlpha / d2;
+						if (!pinned[i]) {
+							vx[i] = vx[i]! - dx * f;
+							vy[i] = vy[i]! - dy * f;
+						}
+						if (!pinned[j]) {
+							vx[j] = vx[j]! + dx * f;
+							vy[j] = vy[j]! + dy * f;
+						}
+					}
+				}
+				return;
+			}
+		}
+		const dx = this.cellCx[c2]! - this.cellCx[c1]!;
+		const dy = this.cellCy[c2]! - this.cellCy[c1]!;
+		const d2 = dx * dx + dy * dy;
+		if (d2 >= distMaxSq || d2 < 1) return;
+		const f = chargeAlpha / d2;
+		const fx = dx * f;
+		const fy = dy * f;
+		const cnt2 = this.cellCount[c2]!;
+		const cnt1 = this.cellCount[c1]!;
+		this.cellFx[c1] = this.cellFx[c1]! - fx * cnt2;
+		this.cellFy[c1] = this.cellFy[c1]! - fy * cnt2;
+		this.cellFx[c2] = this.cellFx[c2]! + fx * cnt1;
+		this.cellFy[c2] = this.cellFy[c2]! + fy * cnt1;
+	}
+
+	private stepCore(alpha: number): number {
+		const n = this.simNodes.length;
+		const px = this.px;
+		const py = this.py;
+		const vx = this.vx;
+		const vy = this.vy;
+		const rad = this.rad;
+		const pinned = this.pinned;
+		const groupIdx = this.groupIdx;
+		const multiSubject = this.multiSubject;
+
+		// 1. Spatial hash build + exact 3x3 repulsion/collision + O(C) far-field monopole repulsion.
+		if (n > 1) {
+			let stamp = ++this.gridStamp;
+			if (stamp >= 0x7ffffff0) {
+				this.hashStamp.fill(0);
+				stamp = this.gridStamp = 1;
+			}
+			const hashStamp = this.hashStamp;
+			const hashSlot = this.hashSlot;
+			const mask = this.hashMask;
+			const cellGx = this.cellGx;
+			const cellGy = this.cellGy;
+			const cellHead = this.cellHead;
+			const cellCount = this.cellCount;
+			const cellSumX = this.cellSumX;
+			const cellSumY = this.cellSumY;
+			const cellCx = this.cellCx;
+			const cellCy = this.cellCy;
+			const cellFx = this.cellFx;
+			const cellFy = this.cellFy;
+			const cellGroup = this.cellGroup;
+			const nodeNext = this.nodeNext;
+			const invCell = 1 / this.cellSize;
+
+			let activeCells = 0;
+			for (let i = 0; i < n; i++) {
+				const x = px[i]!;
+				const y = py[i]!;
+				const gx = Math.floor(x * invCell) | 0;
+				const gy = Math.floor(y * invCell) | 0;
+				let h = (Math.imul(gx, 73856093) ^ Math.imul(gy, 19349663)) & mask;
+				let slot = -1;
+				while (hashStamp[h] === stamp) {
+					const s = hashSlot[h]!;
+					if (cellGx[s] === gx && cellGy[s] === gy) {
+						slot = s;
+						break;
+					}
+					h = (h + 1) & mask;
+				}
+				if (slot === -1) {
+					slot = activeCells++;
+					hashStamp[h] = stamp;
+					hashSlot[h] = slot;
+					cellGx[slot] = gx;
+					cellGy[slot] = gy;
+					cellHead[slot] = i;
+					cellCount[slot] = 1;
+					cellSumX[slot] = x;
+					cellSumY[slot] = y;
+					cellFx[slot] = 0;
+					cellFy[slot] = 0;
+					cellGroup[slot] = groupIdx[i]!;
+					nodeNext[i] = -1;
+				} else {
+					nodeNext[i] = cellHead[slot]!;
+					cellHead[slot] = i;
+					cellCount[slot] = cellCount[slot]! + 1;
+					cellSumX[slot] = cellSumX[slot]! + x;
+					cellSumY[slot] = cellSumY[slot]! + y;
+					if (cellGroup[slot] !== groupIdx[i]!) cellGroup[slot] = -2;
+				}
+			}
+
+			for (let c = 0; c < activeCells; c++) {
+				const inv = 1 / cellCount[c]!;
+				cellCx[c] = cellSumX[c]! * inv;
+				cellCy[c] = cellSumY[c]! * inv;
+			}
+
+			const chargeAlpha = this.repelStrength * REPEL_SCALE * alpha;
+			const hasCharge = chargeAlpha > 0;
+			const distMaxSq = this.chargeDistMaxSq;
+
+			// 1a. Exact near-field pairwise repulsion + circle collision (same cell + 4 forward neighbor cells).
+			// Overcrowded cells (> 24 nodes packed into one cell during initial burst/spawn) use an O(K) radial
+			// expansion + bounded local collision window so worst-case dense hubs never go O(N^2).
+			const MAX_EXACT_CELL_NODES = 16;
+			const MAX_EXACT_PAIR_PRODUCT = 224;
+			for (let c = 0; c < activeCells; c++) {
+				const head = cellHead[c]!;
+				const cnt = cellCount[c]!;
+
+				if (cnt <= MAX_EXACT_CELL_NODES) {
+					// Normal cell: exact all-pairs repulsion & circle collision within cell `c`.
+					for (let i = head; i !== -1; i = nodeNext[i]!) {
+						const xi = px[i]!;
+						const yi = py[i]!;
+						const ri = rad[i]!;
+						const pi = pinned[i]!;
+						const gi = groupIdx[i]!;
+						for (let j = nodeNext[i]!; j !== -1; j = nodeNext[j]!) {
+							let dx = px[j]! - xi;
+							let dy = py[j]! - yi;
+							let d2 = dx * dx + dy * dy;
+							if (hasCharge && d2 < distMaxSq && (!multiSubject || gi === groupIdx[j]!)) {
+								if (d2 < 1e-6) {
+									const ang = deterministicAngle(i, j);
+									dx = Math.cos(ang) * 1e-3;
+									dy = Math.sin(ang) * 1e-3;
+									d2 = 1e-6;
+								}
+								const f = chargeAlpha / (d2 < 1 ? 1 : d2);
+								const fx = dx * f;
+								const fy = dy * f;
+								if (!pi) {
+									vx[i] = vx[i]! - fx;
+									vy[i] = vy[i]! - fy;
+								}
+								if (!pinned[j]) {
+									vx[j] = vx[j]! + fx;
+									vy[j] = vy[j]! + fy;
+								}
+							}
+							const rj = rad[j]!;
+							const minR = ri + rj;
+							if (d2 < minR * minR) {
+								if (d2 < 1e-6) {
+									const ang = deterministicAngle(i, j);
+									dx = Math.cos(ang) * 1e-3;
+									dy = Math.sin(ang) * 1e-3;
+									d2 = 1e-6;
+								}
+								const d = Math.sqrt(d2);
+								const overlap = (minR - d) / d;
+								const r2i = ri * ri;
+								const r2j = rj * rj;
+								const wi = r2j / (r2i + r2j);
+								const wj = 1 - wi;
+								const posScale = overlap * COLLIDE_POS_STRENGTH;
+								const velScale = overlap * COLLIDE_VEL_STRENGTH;
+								if (!pi) {
+									px[i] = px[i]! - dx * posScale * wi;
+									py[i] = py[i]! - dy * posScale * wi;
+									vx[i] = vx[i]! - dx * velScale * wi;
+									vy[i] = vy[i]! - dy * velScale * wi;
+								}
+								if (!pinned[j]) {
+									px[j] = px[j]! + dx * posScale * wj;
+									py[j] = py[j]! + dy * posScale * wj;
+									vx[j] = vx[j]! + dx * velScale * wj;
+									vy[j] = vy[j]! + dy * velScale * wj;
+								}
+							}
+						}
+					}
+				} else {
+					// Overcrowded cell O(K) burst: radial push from cell centroid + 8-peer local collision window.
+					const cx = cellCx[c]!;
+					const cy = cellCy[c]!;
+					const pureGroup = !multiSubject || cellGroup[c]! >= 0;
+					const peerScale = pureGroup ? (cnt - 1) / 8 : 1;
+					const burstCharge = pureGroup && hasCharge ? chargeAlpha * Math.min(cnt - 1, 32) : 0;
+					for (let i = head; i !== -1; i = nodeNext[i]!) {
+						const xi = px[i]!;
+						const yi = py[i]!;
+						const ri = rad[i]!;
+						const pi = pinned[i]!;
+						const gi = groupIdx[i]!;
+						if (!pi && burstCharge > 0) {
+							let dx = xi - cx;
+							let dy = yi - cy;
+							let d2 = dx * dx + dy * dy;
+							if (d2 < 1) {
+								const ang = deterministicAngle(i, c + 17);
+								dx = Math.cos(ang);
+								dy = Math.sin(ang);
+								d2 = 1;
+							}
+							const f = burstCharge / Math.max(400, d2);
+							vx[i] = vx[i]! + dx * f;
+							vy[i] = vy[i]! + dy * f;
+						}
+						let checked = 0;
+						for (let j = nodeNext[i]!; j !== -1 && checked < 8; j = nodeNext[j]!, checked++) {
+							let dx = px[j]! - xi;
+							let dy = py[j]! - yi;
+							let d2 = dx * dx + dy * dy;
+							if (hasCharge && !pureGroup && d2 < distMaxSq && gi === groupIdx[j]!) {
+								if (d2 < 1e-6) {
+									const ang = deterministicAngle(i, j);
+									dx = Math.cos(ang) * 1e-3;
+									dy = Math.sin(ang) * 1e-3;
+									d2 = 1e-6;
+								}
+								const f = (chargeAlpha * peerScale) / (d2 < 1 ? 1 : d2);
+								if (!pi) {
+									vx[i] = vx[i]! - dx * f;
+									vy[i] = vy[i]! - dy * f;
+								}
+								if (!pinned[j]) {
+									vx[j] = vx[j]! + dx * f;
+									vy[j] = vy[j]! + dy * f;
+								}
+							}
+							const rj = rad[j]!;
+							const minR = ri + rj;
+							if (d2 < minR * minR) {
+								if (d2 < 1e-6) {
+									const ang = deterministicAngle(i, j);
+									dx = Math.cos(ang) * 1e-3;
+									dy = Math.sin(ang) * 1e-3;
+									d2 = 1e-6;
+								}
+								const d = Math.sqrt(d2);
+								const overlap = (minR - d) / d;
+								const r2i = ri * ri;
+								const r2j = rj * rj;
+								const wi = r2j / (r2i + r2j);
+								const wj = 1 - wi;
+								const posScale = overlap * COLLIDE_POS_STRENGTH;
+								const velScale = overlap * COLLIDE_VEL_STRENGTH;
+								if (!pi) {
+									px[i] = px[i]! - dx * posScale * wi;
+									py[i] = py[i]! - dy * posScale * wi;
+									vx[i] = vx[i]! - dx * velScale * wi;
+									vy[i] = vy[i]! - dy * velScale * wi;
+								}
+								if (!pinned[j]) {
+									px[j] = px[j]! + dx * posScale * wj;
+									py[j] = py[j]! + dy * posScale * wj;
+									vx[j] = vx[j]! + dx * velScale * wj;
+									vy[j] = vy[j]! + dy * velScale * wj;
+								}
+							}
+						}
+					}
+				}
+
+				// Pairs between cell `c` and its 4 forward adjacent cells.
+				const gx = cellGx[c]!;
+				const gy = cellGy[c]!;
+				for (let dir = 0; dir < 4; dir++) {
+					const c2 = this.lookupCell(gx + NEAR_OX[dir]!, gy + NEAR_OY[dir]!, stamp);
+					if (c2 === -1) continue;
+					if (cnt * cellCount[c2]! > MAX_EXACT_PAIR_PRODUCT) {
+						if (hasCharge) this.applyFarCellPair(c, c2, chargeAlpha, distMaxSq);
+						continue;
+					}
+					const head2 = cellHead[c2]!;
+					for (let i = head; i !== -1; i = nodeNext[i]!) {
+						const xi = px[i]!;
+						const yi = py[i]!;
+						const ri = rad[i]!;
+						const pi = pinned[i]!;
+						const gi = groupIdx[i]!;
+						for (let j = head2; j !== -1; j = nodeNext[j]!) {
+							let dx = px[j]! - xi;
+							let dy = py[j]! - yi;
+							let d2 = dx * dx + dy * dy;
+							if (hasCharge && d2 < distMaxSq && (!multiSubject || gi === groupIdx[j]!)) {
+								if (d2 < 1e-6) {
+									const ang = deterministicAngle(i, j);
+									dx = Math.cos(ang) * 1e-3;
+									dy = Math.sin(ang) * 1e-3;
+									d2 = 1e-6;
+								}
+								const f = chargeAlpha / (d2 < 1 ? 1 : d2);
+								const fx = dx * f;
+								const fy = dy * f;
+								if (!pi) {
+									vx[i] = vx[i]! - fx;
+									vy[i] = vy[i]! - fy;
+								}
+								if (!pinned[j]) {
+									vx[j] = vx[j]! + fx;
+									vy[j] = vy[j]! + fy;
+								}
+							}
+							const rj = rad[j]!;
+							const minR = ri + rj;
+							if (d2 < minR * minR) {
+								if (d2 < 1e-6) {
+									const ang = deterministicAngle(i, j);
+									dx = Math.cos(ang) * 1e-3;
+									dy = Math.sin(ang) * 1e-3;
+									d2 = 1e-6;
+								}
+								const d = Math.sqrt(d2);
+								const overlap = (minR - d) / d;
+								const r2i = ri * ri;
+								const r2j = rj * rj;
+								const wi = r2j / (r2i + r2j);
+								const wj = 1 - wi;
+								const posScale = overlap * COLLIDE_POS_STRENGTH;
+								const velScale = overlap * COLLIDE_VEL_STRENGTH;
+								if (!pi) {
+									px[i] = px[i]! - dx * posScale * wi;
+									py[i] = py[i]! - dy * posScale * wi;
+									vx[i] = vx[i]! - dx * velScale * wi;
+									vy[i] = vy[i]! - dy * velScale * wi;
+								}
+								if (!pinned[j]) {
+									px[j] = px[j]! + dx * posScale * wj;
+									py[j] = py[j]! + dy * posScale * wj;
+									vx[j] = vx[j]! + dx * velScale * wj;
+									vy[j] = vy[j]! + dy * velScale * wj;
+								}
+							}
+						}
+					}
+				}
+			}
+
+			// 1b. Fast cell-to-cell monopole repulsion beyond immediate 3x3 cells (out to chargeDistMax).
+			if (hasCharge && activeCells > 1) {
+				if (!multiSubject && activeCells <= 48) {
+					// Small single-subject graph: direct cell-pair scan (zero hash probes, full range).
+					for (let c1 = 0; c1 < activeCells; c1++) {
+						const gx1 = cellGx[c1]!;
+						const gy1 = cellGy[c1]!;
+						for (let c2 = c1 + 1; c2 < activeCells; c2++) {
+							const dgx = cellGx[c2]! - gx1;
+							const dgy = cellGy[c2]! - gy1;
+							if (dgx >= -1 && dgx <= 1 && dgy >= -1 && dgy <= 1) continue;
+							this.applyFarCellPair(c1, c2, chargeAlpha, distMaxSq);
+						}
+					}
+				} else {
+					// Large or multi-subject graph: O(C) forward half-ring hash lookups (completely subject-independent).
+					const ring = this.useFarRing4 ? FAR_RING_4 : FAR_RING_3;
+					const rox = ring.ox;
+					const roy = ring.oy;
+					const ringLen = rox.length;
+					for (let c1 = 0; c1 < activeCells; c1++) {
+						const gx1 = cellGx[c1]!;
+						const gy1 = cellGy[c1]!;
+						for (let r = 0; r < ringLen; r++) {
+							const ngx = gx1 + rox[r]!;
+							const ngy = gy1 + roy[r]!;
+							let h = (Math.imul(ngx, 73856093) ^ Math.imul(ngy, 19349663)) & mask;
+							while (hashStamp[h] === stamp) {
+								const c2 = hashSlot[h]!;
+								if (cellGx[c2] === ngx && cellGy[c2] === ngy) {
+									this.applyFarCellPair(c1, c2, chargeAlpha, distMaxSq);
+									break;
+								}
+								h = (h + 1) & mask;
+							}
+						}
+					}
+				}
+
+				// Scatter accumulated cell accelerations to member nodes in one O(N) pass.
+				for (let c = 0; c < activeCells; c++) {
+					const fx = cellFx[c]!;
+					const fy = cellFy[c]!;
+					if (fx === 0 && fy === 0) continue;
+					for (let i = cellHead[c]!; i !== -1; i = nodeNext[i]!) {
+						if (pinned[i]) continue;
+						vx[i] = vx[i]! + fx;
+						vy[i] = vy[i]! + fy;
+					}
+				}
+			}
+		}
+
+		// 2. Link spring pass (flat Int32Array + Float64Array, degree-weighted bias).
+		const linkCount = this.linkCount;
+		if (linkCount > 0) {
+			const linkSrc = this.linkSrc;
+			const linkTgt = this.linkTgt;
+			const linkDist = this.linkDist;
+			const linkStr = this.linkStr;
+			const linkBias = this.linkBias;
+			for (let i = 0; i < linkCount; i++) {
+				const s = linkSrc[i]!;
+				const t = linkTgt[i]!;
+				let dx = px[t]! + vx[t]! - px[s]! - vx[s]!;
+				let dy = py[t]! + vy[t]! - py[s]! - vy[s]!;
+				let l = Math.sqrt(dx * dx + dy * dy);
+				if (l < 1e-6) {
+					const ang = deterministicAngle(s, t);
+					dx = Math.cos(ang) * 1e-3;
+					dy = Math.sin(ang) * 1e-3;
+					l = 1e-3;
+				}
+				const f = ((l - linkDist[i]!) / l) * alpha * linkStr[i]!;
+				dx *= f;
+				dy *= f;
+				const b = linkBias[i]!;
+				if (!pinned[t]) {
+					vx[t] = vx[t]! - dx * b;
+					vy[t] = vy[t]! - dy * b;
+				}
+				const b1 = 1 - b;
+				if (!pinned[s]) {
+					vx[s] = vx[s]! + dx * b1;
+					vy[s] = vy[s]! + dy * b1;
+				}
+			}
+		}
+
+		// 3. Global origin gravity (single-subject full view only; disabled on multi-subject & partial subsets).
+		if (!multiSubject && this.centerPull > 0) {
+			const pull = this.centerPull * alpha;
+			for (let i = 0; i < n; i++) {
+				if (pinned[i]) continue;
+				vx[i] = vx[i]! - px[i]! * pull;
+				vy[i] = vy[i]! - py[i]! * pull;
+			}
+		}
+
+		// 4. Per-subject gravity (multi-subject) + O(G^2 + N) subject/branch blob separation.
+		const gCount = this.groupCount;
+		const needSubjectGravity = multiSubject && this.centerStrength > 0 && gCount > 0;
+		const needClusterSep = gCount >= 2 && this.groupRepel > 0;
+		if (needSubjectGravity || needClusterSep) {
+			const groupOffsets = this.groupOffsets;
+			const groupMembers = this.groupMembers;
+			const groupHasPinned = this.groupHasPinned;
+			const groupCx = this.groupCx;
+			const groupCy = this.groupCy;
+			const groupRad = this.groupRad;
+			const groupPushX = this.groupPushX;
+			const groupPushY = this.groupPushY;
+			const size = this.sizeMultiplier;
+
+			// Compute each group's centroid (and bounding radius when cluster separation is active) once.
+			for (let g = 0; g < gCount; g++) {
+				const start = groupOffsets[g]!;
+				const end = groupOffsets[g + 1]!;
+				const len = end - start;
+				let sumX = 0;
+				let sumY = 0;
+				for (let k = start; k < end; k++) {
+					const idx = groupMembers[k]!;
+					sumX += px[idx]!;
+					sumY += py[idx]!;
+				}
+				const cx = sumX / len;
+				const cy = sumY / len;
+				groupCx[g] = cx;
+				groupCy[g] = cy;
+				groupPushX[g] = 0;
+				groupPushY[g] = 0;
+				if (needClusterSep) {
+					let maxR = 48;
+					for (let k = start; k < end; k++) {
+						const idx = groupMembers[k]!;
+						const d = Math.hypot(px[idx]! - cx, py[idx]! - cy) + (rad[idx]! - COLLIDE_PADDING) + 24;
+						if (d > maxR) maxR = d;
+					}
+					groupRad[g] = maxR;
+				}
+			}
+
+			// 4a. Per-subject gravity (multi-subject): each subject pulls ONLY its own items toward its own centroid.
+			if (needSubjectGravity) {
+				const pull = this.centerStrength * CENTER_SCALE * alpha;
+				for (let g = 0; g < gCount; g++) {
+					const start = groupOffsets[g]!;
+					const end = groupOffsets[g + 1]!;
+					if (end - start <= 1 || groupHasPinned[g]) continue;
+					const cx = groupCx[g]!;
+					const cy = groupCy[g]!;
+					for (let k = start; k < end; k++) {
+						const idx = groupMembers[k]!;
+						if (pinned[idx]) continue;
+						vx[idx] = vx[idx]! + (cx - px[idx]!) * pull;
+						vy[idx] = vy[idx]! + (cy - py[idx]!) * pull;
+					}
+				}
+			} else if (!multiSubject && !this.isPartialSubset && needClusterSep) {
+				// Single-subject multi-section mode: gentle intra-branch cohesion keeps each section tidy.
+				const pull = GROUP_COHESION_SCALE * this.groupRepel * alpha;
+				for (let g = 0; g < gCount; g++) {
+					const start = groupOffsets[g]!;
+					const end = groupOffsets[g + 1]!;
+					if (end - start <= 1) continue;
+					const cx = groupCx[g]!;
+					const cy = groupCy[g]!;
+					for (let k = start; k < end; k++) {
+						const idx = groupMembers[k]!;
+						if (pinned[idx]) continue;
+						vx[idx] = vx[idx]! + (cx - px[idx]!) * pull;
+						vy[idx] = vy[idx]! + (cy - py[idx]!) * pull;
+					}
+				}
+			}
+
+			// 4b. O(G^2) blob-to-blob separation accumulated per group, then scattered in one O(N) pass.
+			if (needClusterSep) {
+				const softFactor = multiSubject ? 1.35 : 2.0;
+				const strength = this.groupRepel;
+				for (let i = 0; i < gCount; i++) {
+					const cxi = groupCx[i]!;
+					const cyi = groupCy[i]!;
+					const ri = groupRad[i]!;
+					for (let j = i + 1; j < gCount; j++) {
+						let dx = groupCx[j]! - cxi;
+						let dy = groupCy[j]! - cyi;
+						let dist = Math.hypot(dx, dy);
+						if (dist < 1e-3) {
+							const angle = (i * 1.61803398875 + j * 2.399963229728653) % (2 * Math.PI);
+							dx = Math.cos(angle);
+							dy = Math.sin(angle);
+							dist = 1;
+						}
+						const minDist = ri + groupRad[j]! + GROUP_GAP * Math.max(0.75, Math.min(1.5, size));
+						const softLimit = minDist * softFactor;
+						if (dist >= softLimit) continue;
+						const ux = dx / dist;
+						const uy = dy / dist;
+						let push = 0;
+						if (dist < minDist) {
+							push += ((minDist - dist) / minDist) * GROUP_OVERLAP_PUSH * strength * alpha;
+						}
+						push += (1 - dist / softLimit) * GROUP_SOFT_PUSH * strength * alpha;
+						if (push <= 0) continue;
+						const fx = ux * push;
+						const fy = uy * push;
+						groupPushX[i] = groupPushX[i]! - fx;
+						groupPushY[i] = groupPushY[i]! - fy;
+						groupPushX[j] = groupPushX[j]! + fx;
+						groupPushY[j] = groupPushY[j]! + fy;
+					}
+				}
+				for (let g = 0; g < gCount; g++) {
+					const fx = groupPushX[g]!;
+					const fy = groupPushY[g]!;
+					if (fx === 0 && fy === 0) continue;
+					const start = groupOffsets[g]!;
+					const end = groupOffsets[g + 1]!;
+					for (let k = start; k < end; k++) {
+						const idx = groupMembers[k]!;
+						if (pinned[idx]) continue;
+						vx[idx] = vx[idx]! + fx;
+						vy[idx] = vy[idx]! + fy;
+					}
+				}
+			}
+		}
+
+		// 5. Velocity damping + position integration + max kinetic movement tracking for auto-sleep.
+		const decay = 1 - this._velocityDecay;
+		let maxMoveSq = 0;
+		for (let i = 0; i < n; i++) {
+			if (pinned[i]) {
+				vx[i] = 0;
+				vy[i] = 0;
+				continue;
+			}
+			const nvx = vx[i]! * decay;
+			const nvy = vy[i]! * decay;
+			vx[i] = nvx;
+			vy[i] = nvy;
+			px[i] = px[i]! + nvx;
+			py[i] = py[i]! + nvy;
+			const moveSq = nvx * nvx + nvy * nvy;
+			if (moveSq > maxMoveSq) maxMoveSq = moveSq;
+		}
+		return maxMoveSq;
+	}
+}
+
 /** A stopped simulation over `nodes` and the edges between them; drive it with tick() or restart(). */
 export function createSimulation(
 	nodes: SimNode[],
@@ -197,19 +1374,23 @@ export function createSimulation(
 	config: GraphConfig,
 	isPartialSubset = false,
 	nodeGroup?: ReadonlyMap<string, string>,
+	options?: ForceOptions,
 ): { simulation: GraphSimulation; links: SimLink[] } {
 	const ids = new Set(nodes.map((n) => n.id));
 	const links: SimLink[] = edges
 		.filter((e) => ids.has(e.from) && ids.has(e.to))
 		.map((e) => ({ id: e.id, from: e.from, to: e.to, source: e.from, target: e.to }));
-	const simulation = forceSimulation<SimNode, SimLink>(nodes).stop();
-	configureForces(simulation, links, config, isPartialSubset, nodeGroup);
+	const simulation = new FastSimulation(nodes)
+		.alphaMin(SIM_ALPHA_MIN)
+		.alphaDecay(SIM_ALPHA_DECAY)
+		.stop();
+	configureForces(simulation, links, config, isPartialSubset, nodeGroup, options);
 	return { simulation, links };
 }
 
 /**
  * Selects only nodes inside `rect` (plus pinned 1-hop boundary anchors so edges stay taut)
- * for force calculation. Off-screen non-boundary nodes are excluded from d3-force and stay frozen.
+ * for force calculation. Off-screen non-boundary nodes are excluded from physics and stay frozen.
  */
 export function activeSimulationSubset(
 	allNodes: readonly SimNode[],
@@ -283,160 +1464,18 @@ export function rebindSimulation(
 	config: GraphConfig,
 	isPartialSubset = false,
 	nodeGroup?: ReadonlyMap<string, string>,
+	options?: ForceOptions,
 ): void {
 	simulation.nodes(activeNodes);
-	configureForces(simulation, activeLinks, config, isPartialSubset, nodeGroup);
-}
-
-/**
- * Custom force that keeps each subject/branch cohesive while strongly repelling nodes and centroids
- * of *different* subjects so the graph naturally separates into clean, readable blobs.
- */
-function createSubjectClusterForce(
-	nodeGroup: ReadonlyMap<string, string>,
-	strength: number,
-	sizeMultiplier: number,
-	isPartialSubset: boolean,
-) {
-	let simNodes: SimNode[] = [];
-
-	const force = (alpha: number): void => {
-		if (strength <= 0 || simNodes.length < 2) return;
-		const buckets = new Map<string, SimNode[]>();
-		for (const node of simNodes) {
-			const gid = nodeGroup.get(node.id);
-			if (!gid) continue;
-			const list = buckets.get(gid) ?? [];
-			list.push(node);
-			buckets.set(gid, list);
-		}
-		if (buckets.size < 2) return;
-
-		interface ClusterStats {
-			id: string;
-			nodes: SimNode[];
-			cx: number;
-			cy: number;
-			radius: number;
-		}
-		const clusters: ClusterStats[] = [];
-		for (const [id, list] of buckets) {
-			let sumX = 0;
-			let sumY = 0;
-			for (const n of list) {
-				sumX += n.x;
-				sumY += n.y;
-			}
-			const cx = sumX / list.length;
-			const cy = sumY / list.length;
-			let radius = 48;
-			for (const n of list) {
-				radius = Math.max(radius, Math.hypot(n.x - cx, n.y - cy) + n.node.r * sizeMultiplier + 24);
-			}
-			clusters.push({ id, nodes: list, cx, cy, radius });
-		}
-
-		// 1. Gentle intra-group cohesion so sibling nodes stay grouped as a blob (disabled when zoomed into a partial subset).
-		if (!isPartialSubset) {
-			const pull = GROUP_COHESION_SCALE * strength * alpha;
-			for (const c of clusters) {
-				if (c.nodes.length <= 1) continue;
-				for (const n of c.nodes) {
-					if (n.fx != null || n.fy != null) continue;
-					n.vx = (n.vx ?? 0) + (c.cx - n.x) * pull;
-					n.vy = (n.vy ?? 0) + (c.cy - n.y) * pull;
-				}
-			}
-		}
-
-		// 2. Strong blob-to-blob separation between distinct subjects.
-		for (let i = 0; i < clusters.length; i++) {
-			const a = clusters[i]!;
-			for (let j = i + 1; j < clusters.length; j++) {
-				const b = clusters[j]!;
-				let dx = b.cx - a.cx;
-				let dy = b.cy - a.cy;
-				let dist = Math.hypot(dx, dy);
-				if (dist < 1e-3) {
-					const angle = (i * 1.61803398875 + j * 2.399963229728653) % (2 * Math.PI);
-					dx = Math.cos(angle);
-					dy = Math.sin(angle);
-					dist = 1;
-				}
-				const ux = dx / dist;
-				const uy = dy / dist;
-				const minDist = a.radius + b.radius + GROUP_GAP;
-				const softLimit = minDist * 2.2;
-				let push = 0;
-				if (dist < minDist) {
-					push += ((minDist - dist) / minDist) * GROUP_OVERLAP_PUSH * strength * alpha;
-				}
-				if (dist < softLimit) {
-					push += (1 - dist / softLimit) * GROUP_SOFT_PUSH * strength * alpha;
-				}
-				if (push <= 0) continue;
-				const fx = ux * push;
-				const fy = uy * push;
-				for (const n of a.nodes) {
-					if (n.fx != null || n.fy != null) continue;
-					n.vx = (n.vx ?? 0) - fx;
-					n.vy = (n.vy ?? 0) - fy;
-				}
-				for (const n of b.nodes) {
-					if (n.fx != null || n.fy != null) continue;
-					n.vx = (n.vx ?? 0) + fx;
-					n.vy = (n.vy ?? 0) + fy;
-				}
-			}
-		}
-
-		// 3. Extra cross-group node repulsion so branches from one subject never poke into another subject's zone.
-		if (simNodes.length <= CROSS_NODE_MAX_COUNT) {
-			const crossRangeSq = CROSS_NODE_RANGE * CROSS_NODE_RANGE;
-			const factor = CROSS_NODE_REPEL * strength * alpha;
-			for (let i = 0; i < simNodes.length; i++) {
-				const a = simNodes[i]!;
-				const ga = nodeGroup.get(a.id);
-				if (!ga) continue;
-				const aPinned = a.fx != null || a.fy != null;
-				for (let j = i + 1; j < simNodes.length; j++) {
-					const b = simNodes[j]!;
-					const gb = nodeGroup.get(b.id);
-					if (!gb || ga === gb) continue;
-					const bPinned = b.fx != null || b.fy != null;
-					if (aPinned && bPinned) continue;
-					const dx = b.x - a.x;
-					const dy = b.y - a.y;
-					const distSq = dx * dx + dy * dy;
-					if (distSq >= crossRangeSq) continue;
-					const dist = Math.sqrt(distSq) || 1;
-					const impulse = (factor * (1 - dist / CROSS_NODE_RANGE)) / Math.max(dist, 24);
-					const fx = (dx / dist) * impulse;
-					const fy = (dy / dist) * impulse;
-					if (!aPinned) {
-						a.vx = (a.vx ?? 0) - fx;
-						a.vy = (a.vy ?? 0) - fy;
-					}
-					if (!bPinned) {
-						b.vx = (b.vx ?? 0) + fx;
-						b.vy = (b.vy ?? 0) + fy;
-					}
-				}
-			}
-		}
-	};
-
-	force.initialize = (nodes: SimNode[]) => {
-		simNodes = nodes;
-	};
-	return force;
+	configureForces(simulation, activeLinks, config, isPartialSubset, nodeGroup, options);
 }
 
 /**
  * (Re)apply the Forces and node size of `config`; call restart() afterwards to animate.
- * When `isPartialSubset` is true (zoomed into a region while off-screen nodes are frozen),
- * global origin-pull (`forceX(0)` / `forceY(0)`) is disabled so zoomed clusters do not drift
- * toward `(0, 0)` against their pinned off-screen anchors.
+ * - On single-subject graphs, global origin-pull is disabled on partial viewport subsets so zoomed
+ *   clusters never drift toward `(0, 0)` against pinned boundary anchors.
+ * - On overall multi-subject graphs, global origin-pull and global charge are replaced by per-subject
+ *   gravity and per-subject repulsion so each subject's gravity affects ONLY its own items.
  */
 export function configureForces(
 	simulation: GraphSimulation,
@@ -444,35 +1483,11 @@ export function configureForces(
 	config: GraphConfig,
 	isPartialSubset = false,
 	nodeGroup?: ReadonlyMap<string, string>,
+	options?: ForceOptions,
 ): void {
-	const degree = new Map<string, number>();
-	for (const link of links) {
-		degree.set(link.from, (degree.get(link.from) ?? 0) + 1);
-		degree.set(link.to, (degree.get(link.to) ?? 0) + 1);
+	if (simulation instanceof FastSimulation) {
+		simulation.configure(links, config, isPartialSubset, nodeGroup, options);
 	}
-	// d3's default link strength (1 / smaller degree) scaled by Obsidian's link force.
-	const linkStrength = (link: SimLink) =>
-		config.linkStrength / Math.max(1, Math.min(degree.get(link.from) ?? 1, degree.get(link.to) ?? 1));
-	const centerPull = isPartialSubset ? 0 : config.centerStrength * CENTER_SCALE;
-	const groupRepel = config.groupRepelStrength ?? OBSIDIAN_GRAPH_DEFAULTS.groupRepelStrength;
-	simulation
-		.force(
-			"link",
-			forceLink<SimNode, SimLink>(links)
-				.id((n) => n.id)
-				.distance(config.linkDistance)
-				.strength(linkStrength),
-		)
-		.force("charge", forceManyBody<SimNode>().strength(-config.repelStrength * REPEL_SCALE))
-		.force("x", forceX<SimNode>(0).strength(centerPull))
-		.force("y", forceY<SimNode>(0).strength(centerPull))
-		.force("collide", forceCollide<SimNode>((n) => n.node.r * config.nodeSizeMultiplier + COLLIDE_PADDING))
-		.force(
-			"subjectCluster",
-			nodeGroup && nodeGroup.size > 0 && groupRepel > 0
-				? createSubjectClusterForce(nodeGroup, groupRepel, config.nodeSizeMultiplier, isPartialSubset)
-				: null,
-		);
 }
 
 /**
@@ -567,7 +1582,7 @@ export function dragPropagationWeights(
 	const visited = new Set<string>([startId]);
 	const queue: Array<{ id: string; weight: number }> = [{ id: startId, weight: 1 }];
 	for (let head = 0; head < queue.length; head++) {
-		const { id, weight } = queue[head];
+		const { id, weight } = queue[head]!;
 		const nextWeight = weight * decay;
 		if (nextWeight < minWeight) continue;
 		const adj = neighbours.get(id);

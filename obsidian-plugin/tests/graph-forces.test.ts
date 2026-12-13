@@ -419,5 +419,180 @@ describe("subject cluster repulsion and Freeze mode", () => {
 		expect(clamped.y).toBeCloseTo(0);
 		expect(clampReleaseVelocity(3, 4, 16)).toEqual({ x: 3, y: 4 });
 	});
-});
 
+	it("parses autoCollapseGroups toggle and maxVisibleNodes budget slider with safe clamping", () => {
+		expect(OBSIDIAN_GRAPH_DEFAULTS.autoCollapseGroups).toBe(true);
+		expect(OBSIDIAN_GRAPH_DEFAULTS.maxVisibleNodes).toBe(80);
+		expect(parseGraphConfig({ autoCollapseGroups: false, maxVisibleNodes: 120 })).toEqual({
+			autoCollapseGroups: false,
+			maxVisibleNodes: 120,
+		});
+		expect(parseGraphConfig({ maxVisibleNodes: 2 })).toEqual({ maxVisibleNodes: 10 });
+		expect(parseGraphConfig({ maxVisibleNodes: 9999 })).toEqual({ maxVisibleNodes: 400 });
+		expect(parseGraphConfig({ autoCollapseGroups: "yes", maxVisibleNodes: "many" })).toEqual({});
+	});
+
+	it("on overall multi-subject graphs, subject gravity and charge affect only each subject's own items", () => {
+		const makeSubjectNodes = (subject: string, offsetX: number, count: number): SimNode[] =>
+			Array.from({ length: count }, (_, i) => {
+				const angle = i === 0 ? 0 : ((i - 1) / Math.max(1, count - 1)) * Math.PI * 2;
+				const radius = i === 0 ? 0 : 180;
+				const x = offsetX + Math.cos(angle) * radius;
+				const y = Math.sin(angle) * radius;
+				return {
+					id: `${subject}:${i}`,
+					node: {
+						id: `${subject}:${i}`,
+						kind: i === 0 ? "course" : "item",
+						title: `${subject}-${i}`,
+						label: `${subject}-${i}`,
+						section: null,
+						number: null,
+						address: null,
+						rating: null,
+						state: null,
+						path: null,
+						parent: i === 0 ? null : `${subject}:0`,
+						r: i === 0 ? 22 : 12,
+						x,
+						y,
+						tone: "todo",
+						dashed: false,
+						subjectGroup: subject,
+					},
+					x,
+					y,
+				};
+			});
+
+		const runScenario = (extraSubjectNodes: SimNode[], centerStrength = 0.9) => {
+			const ial = makeSubjectNodes("IAL", -2000, 5);
+			const all = [...ial, ...extraSubjectNodes];
+			const edges = all
+				.filter((s) => s.node.parent !== null)
+				.map((s) => ({ id: `${s.node.parent}->${s.id}`, from: s.node.parent!, to: s.id }));
+			const nodeGroup = new Map(all.map((s) => [s.id, s.node.subjectGroup!]));
+			const cfg: GraphConfig = {
+				...OBSIDIAN_GRAPH_DEFAULTS,
+				centerStrength,
+				repelStrength: 15,
+				groupRepelStrength: 1.0,
+			};
+			createSimulation(all, edges, cfg, false, nodeGroup, { multiSubject: true }).simulation.tick(60);
+			return { ial, all };
+		};
+
+		// Scenario 1: IAL at x=-2000 alongside a small IOS subject far away at x=+2000.
+		const s1 = runScenario(makeSubjectNodes("IOS", 2000, 3), 0.9);
+		// Scenario 2: IAL at x=-2000 alongside a huge heavy IOS subject at x=+2500.
+		const s2 = runScenario(makeSubjectNodes("IOS", 2500, 30), 0.9);
+		// Scenario 3: Same as s1, but with centerStrength = 0.
+		const sZeroGravity = runScenario(makeSubjectNodes("IOS", 2000, 3), 0);
+
+		// Subject gravity keeps IAL centered around its OWN center (~ -2000), NOT dragged toward global origin (0, 0).
+		const centroid1 = s1.ial.reduce((sum, n) => sum + n.x, 0) / s1.ial.length;
+		expect(Math.abs(centroid1 - -2000)).toBeLessThan(20);
+
+		// Subject gravity pulls IAL's own items tighter around IAL's center than with zero gravity.
+		const spread = (nodes: SimNode[], cx: number) =>
+			nodes.slice(1).reduce((sum, n) => sum + Math.hypot(n.x - cx, n.y), 0) / (nodes.length - 1);
+		expect(spread(s1.ial, centroid1)).toBeLessThan(spread(sZeroGravity.ial, -2000));
+
+		// Changing the other subject's size/position far away has ZERO effect on IAL's items
+		// (neither subject gravity nor subject charge crosses subject boundaries).
+		for (let i = 0; i < s1.ial.length; i++) {
+			expect(s1.ial[i]!.x).toBeCloseTo(s2.ial[i]!.x, 6);
+			expect(s1.ial[i]!.y).toBeCloseTo(s2.ial[i]!.y, 6);
+		}
+	});
+
+	it("handles overcrowded stacked hubs deterministically without NaNs and spreads nodes apart", () => {
+		const count = 400;
+		const makeStacked = (): SimNode[] =>
+			Array.from({ length: count }, (_, i) => ({
+				id: `n:${i}`,
+				node: {
+					id: `n:${i}`,
+					kind: i === 0 ? "course" : "item",
+					title: `n-${i}`,
+					label: `n-${i}`,
+					section: null,
+					number: null,
+					address: null,
+					rating: null,
+					state: null,
+					path: null,
+					parent: i === 0 ? null : "n:0",
+					r: i === 0 ? 22 : 12,
+					x: 0,
+					y: 0,
+					tone: "todo",
+					dashed: false,
+				},
+				x: 0,
+				y: 0,
+			}));
+
+		const a = makeStacked();
+		const b = makeStacked();
+		const edges = a.slice(1).map((n) => ({ id: `e:${n.id}`, from: "n:0", to: n.id }));
+
+		createSimulation(a, edges, OBSIDIAN_GRAPH_DEFAULTS).simulation.tick(WARMUP_TICKS);
+		createSimulation(b, edges, OBSIDIAN_GRAPH_DEFAULTS).simulation.tick(WARMUP_TICKS);
+
+		let spreadCount = 0;
+		for (let i = 0; i < count; i++) {
+			expect(Number.isFinite(a[i]!.x)).toBe(true);
+			expect(Number.isFinite(a[i]!.y)).toBe(true);
+			expect(a[i]!.x).toBe(b[i]!.x);
+			expect(a[i]!.y).toBe(b[i]!.y);
+			if (Math.hypot(a[i]!.x, a[i]!.y) > 20) spreadCount++;
+		}
+		expect(spreadCount).toBeGreaterThan(count * 0.8);
+	});
+
+	it("auto-sleeps live rAF loop early when kinetic movement settles", () => {
+		const origRaf = globalThis.requestAnimationFrame;
+		const origCancel = globalThis.cancelAnimationFrame;
+		let nextId = 1;
+		const pending = new Map<number, FrameRequestCallback>();
+		globalThis.requestAnimationFrame = (cb) => {
+			const id = nextId++;
+			pending.set(id, cb);
+			return id;
+		};
+		globalThis.cancelAnimationFrame = (id) => {
+			pending.delete(id);
+		};
+
+		try {
+			const nodes = seedNodes(layout, visible, new Map());
+			const { simulation } = createSimulation(nodes, layout.edges, OBSIDIAN_GRAPH_DEFAULTS);
+			simulation.tick(WARMUP_TICKS);
+
+			let ticks = 0;
+			let ended = false;
+			simulation
+				.on("tick", () => {
+					ticks++;
+				})
+				.on("end", () => {
+					ended = true;
+				});
+
+			simulation.alpha(0.08).alphaTarget(0).restart();
+			for (let frame = 0; frame < 80 && pending.size > 0; frame++) {
+				const callbacks = [...pending.entries()];
+				pending.clear();
+				for (const [, cb] of callbacks) cb(frame * 16);
+			}
+
+			expect(ended).toBe(true);
+			expect(ticks).toBeGreaterThan(0);
+			expect(ticks).toBeLessThan(60);
+		} finally {
+			globalThis.requestAnimationFrame = origRaf;
+			globalThis.cancelAnimationFrame = origCancel;
+		}
+	});
+});

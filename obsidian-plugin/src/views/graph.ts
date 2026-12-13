@@ -35,10 +35,17 @@ import {
 	seedNodes,
 } from "./graph-forces";
 import type { GraphConfig, GraphSimulation, GraphSliderKey, Point, SimLink, SimNode } from "./graph-forces";
+import {
+	DEFAULT_BUDGET_HYSTERESIS,
+	type CollapsedGraph,
+	ancestorIds,
+	collapseGraph,
+} from "./graph-collapse";
 import { type FolderTarget, nodesForFolder } from "./graph-folder";
 import {
 	GROUP_PALETTE_SIZE,
 	type GraphGroup,
+	type GroupZoneGeometry,
 	centerGroupViewport,
 	computeGroupZones,
 	detectGraphGroups,
@@ -50,6 +57,7 @@ import {
 	GraphFilter,
 	GraphLayout,
 	GraphNode,
+	NODE_TYPES,
 	NODE_TYPE_INFO,
 	NODE_TYPE_SVG,
 	type NodeType,
@@ -64,6 +72,7 @@ import {
 	ZOOM_STEP,
 	actualSizeViewport,
 	boundsOf,
+	boundsOfPositioned,
 	buildGraphLayout,
 	buildMultiSubjectGraphLayout,
 	fitViewport,
@@ -102,6 +111,7 @@ const SAVE_DELAY_MS = 400;
 const VIEWPORT_DOM_MARGIN_PX = 80;
 const VIEWPORT_SIM_MARGIN_PX = 120;
 const SIM_REBIND_DELAY_MS = 120;
+const LOD_CHECK_DELAY_MS = 90;
 const ZOOM_ANIM_MS = 220;
 const SPAWN_ANIM_MS = 420;
 const SECTION_ZOOM_PADDING = 48;
@@ -110,6 +120,8 @@ const PREVIEW_DISTANCE = 68;
 const PREVIEW_FAN = 0.44;
 const LARGE_GRAPH_WARMUP_THRESHOLD = 180;
 const LARGE_GRAPH_WARMUP_TICKS = 30;
+const ZONE_TICK_STRIDE = 3;
+const POS_EPSILON = 0.05;
 
 let svgIdCounter = 0;
 
@@ -226,8 +238,25 @@ export class GraphView extends ItemView {
 
 	private groups: GraphGroup[] = [];
 	private nodeGroup = new Map<string, string>();
+	private isMultiSubject = false;
 	private nodeRadii = new Map<string, number>();
 	private zoneEls = new Map<string, { group: SVGGElement; path: SVGPathElement; label: SVGTextElement }>();
+	private cachedZones: GroupZoneGeometry[] = [];
+	private zonesDirty = true;
+	private zoneTickCounter = 0;
+
+	/** Hierarchical parent collapsing (LOD) state. */
+	private autoExpandedIds = new Set<string>();
+	private collapsedHiddenCount = 0;
+	private manuallyExpandedIds = new Set<string>();
+	private manuallyCollapsedIds = new Set<string>();
+	private collapsedAbsorbedBy = new Map<string, string[]>();
+	private collapsedAnchorPos = new Map<string, Point>();
+	private representativeOf = new Map<string, string>();
+	private descendantCounts = new Map<string, number>();
+	private renderedNodeSig = new Map<string, string>();
+	private lastNodePos = new Map<string, Point>();
+	private lastEdgeState = new Map<string, { x1: number; y1: number; x2: number; y2: number; hidden: boolean }>();
 
 	private simulation: GraphSimulation | null = null;
 	private simNodes: SimNode[] = [];
@@ -257,10 +286,17 @@ export class GraphView extends ItemView {
 	private suppressClick = false;
 	private saveTimer: number | null = null;
 	private simRebindTimer: number | null = null;
+	private lodCheckTimer: number | null = null;
 	private zoomAnimFrame: number | null = null;
+	private viewportFrame: number | null = null;
+	private pendingViewportDeferRebind = false;
+	private pendingViewportSkipLod = false;
+	private positionFrame: number | null = null;
+	private cachedCanvasSize: { width: number; height: number } = { width: 0, height: 0 };
 	private readonly svgInstanceId = ++svgIdCounter;
 	private readonly arrowId = `fit-graph-arrow-${this.svgInstanceId}`;
 	private readonly zoneGradPrefix = `fit-graph-zone-grad-${this.svgInstanceId}`;
+	private readonly iconPrefix = `fit-graph-icon-${this.svgInstanceId}`;
 
 	private subtitleEl!: HTMLElement;
 	private typesEl!: HTMLElement;
@@ -324,6 +360,8 @@ export class GraphView extends ItemView {
 
 	async onClose(): Promise<void> {
 		this.cancelZoomAnimation();
+		this.cancelPendingFrames();
+		this.cancelLodCheck();
 		this.cancelSimRebind();
 		this.clearSpawnTimer();
 		this.clearFreezeInertiaTimer();
@@ -338,11 +376,42 @@ export class GraphView extends ItemView {
 		this.contentEl.empty();
 	}
 
+	private cancelPendingFrames(): void {
+		if (this.viewportFrame !== null && typeof cancelAnimationFrame === "function") {
+			cancelAnimationFrame(this.viewportFrame);
+		}
+		this.viewportFrame = null;
+		if (this.positionFrame !== null && typeof cancelAnimationFrame === "function") {
+			cancelAnimationFrame(this.positionFrame);
+		}
+		this.positionFrame = null;
+	}
+
 	private clearFreezeInertiaTimer(): void {
 		if (this.freezeInertiaTimer !== null) {
 			window.clearTimeout(this.freezeInertiaTimer);
 			this.freezeInertiaTimer = null;
 		}
+	}
+
+	private cancelLodCheck(): void {
+		if (this.lodCheckTimer !== null) {
+			window.clearTimeout(this.lodCheckTimer);
+			this.lodCheckTimer = null;
+		}
+	}
+
+	private clearLodState(): void {
+		this.cancelLodCheck();
+		this.autoExpandedIds.clear();
+		this.collapsedHiddenCount = 0;
+		this.manuallyExpandedIds.clear();
+		this.manuallyCollapsedIds.clear();
+		this.collapsedAbsorbedBy.clear();
+		this.collapsedAnchorPos.clear();
+		this.representativeOf.clear();
+		this.descendantCounts.clear();
+		this.renderedNodeSig.clear();
 	}
 
 	private clearScanState(): void {
@@ -352,6 +421,7 @@ export class GraphView extends ItemView {
 		this.spawningIds.clear();
 		this.knownManifestNodeIds.clear();
 		this.clearSpawnTimer();
+		this.clearLodState();
 	}
 
 	private clearSpawnTimer(): void {
@@ -502,6 +572,14 @@ export class GraphView extends ItemView {
 	selectAddress(section: string, address: string): void {
 		const node = this.layout?.nodes.find((n) => n.kind === "item" && n.section === section && n.address === address);
 		this.selectedId = node?.id ?? null;
+		if (node && !this.simNodeById.has(node.id) && this.layout && this.svgEl) {
+			const byId = new Map(this.layout.nodes.map((n) => [n.id, n]));
+			for (const ancId of ancestorIds(node.id, byId)) {
+				this.manuallyExpandedIds.add(ancId);
+				this.manuallyCollapsedIds.delete(ancId);
+			}
+			this.applyLodUpdate(true);
+		}
 		this.updateClasses();
 	}
 
@@ -885,7 +963,9 @@ export class GraphView extends ItemView {
 		this.zoomButton(zoom, "+", "Zoom in", () => this.zoomBy(ZOOM_STEP));
 		this.zoomButton(zoom, "Fit", "Fit graph to view", () => this.fit());
 
+		this.cachedCanvasSize = { width: 0, height: 0 };
 		this.resizeObserver = new ResizeObserver(() => {
+			this.refreshCanvasSize();
 			if (!this.layout) return;
 			const { width, height } = this.canvasSize();
 			if (width === 0 || height === 0) return;
@@ -897,6 +977,7 @@ export class GraphView extends ItemView {
 				this.fit(false);
 			} else {
 				this.syncViewportCulling();
+				this.scheduleLodCheck();
 				this.scheduleSimRebind();
 			}
 		});
@@ -931,7 +1012,8 @@ export class GraphView extends ItemView {
 			this.activeFreeIds = null;
 			applyFreezeLocks(this.simNodes);
 			this.simulation?.alphaTarget(0).stop();
-			this.updatePositions();
+			this.zonesDirty = true;
+			this.updatePositions(true);
 			this.syncViewportCulling();
 		}, durationMs);
 	}
@@ -947,6 +1029,20 @@ export class GraphView extends ItemView {
 			setIcon(pill.createSpan({ cls: "fit-graph-status-icon" }), "snowflake");
 			pill.createSpan({ text: "Frozen" });
 			pill.addEventListener("click", () => this.toggleFreeze());
+		}
+		if (this.collapsedHiddenCount > 0) {
+			const shown = this.nodeEls.size > 0 ? this.nodeEls.size : this.simNodes.length;
+			const pill = this.statusEl.createEl("button", {
+				cls: "fit-graph-status-pill is-collapsed",
+				attr: {
+					type: "button",
+					title: `Keeping ~${this.config.maxVisibleNodes} max nodes on screen — click to adjust in Settings`,
+				},
+			});
+			pill.createSpan({ text: `${shown} shown · ${this.collapsedHiddenCount} grouped` });
+			pill.addEventListener("click", () => {
+				if (!this.settingsEl) this.toggleSettings();
+			});
 		}
 		if (this.scanningIds.size > 0) {
 			this.statusEl.createSpan({ text: "Scanning links…", cls: "fit-graph-status-pill is-scanning" });
@@ -1019,7 +1115,11 @@ export class GraphView extends ItemView {
 		}
 		const list = panel.createDiv({ cls: "fit-graph-subjects-list" });
 		for (const group of groups) {
-			const count = group.nodeIds.filter((id) => this.simNodeById.has(id)).length;
+			let count = 0;
+			for (const id of group.nodeIds) {
+				const sim = this.simNodeById.get(id);
+				if (sim) count += 1 + (sim.node.collapsedCount ?? 0);
+			}
 			const btn = list.createEl("button", {
 				cls: `fit-graph-subject-item is-color-${group.colorIndex % GROUP_PALETTE_SIZE}`,
 				attr: { type: "button", title: `Center ${group.label} on screen` },
@@ -1090,6 +1190,9 @@ export class GraphView extends ItemView {
 		}
 		panel.createDiv({ text: "Controls", cls: "fit-graph-settings-heading" });
 		const tips = panel.createEl("ul", { cls: "fit-graph-help-tips" });
+		tips.createEl("li", {
+			text: "Auto-collapse folds groups into proportionally larger parents to stay within Max nodes on screen (Settings); zoom in or click a +N parent to expand.",
+		});
 		tips.createEl("li", { text: "Click a gray node to scan depth-1 children (marks new files); click again to import." });
 		tips.createEl("li", { text: "Double-click a note or section hub to jump straight to that file or section." });
 		tips.createEl("li", { text: "Click the snowflake button to freeze the graph; dragged nodes + 1st-level children keep brief inertia, then stop." });
@@ -1113,6 +1216,12 @@ export class GraphView extends ItemView {
 		if (!panel) return;
 		panel.empty();
 		panel.createDiv({ text: "Display", cls: "fit-graph-settings-heading" });
+		new Setting(panel).setName("Auto-collapse groups").addToggle((toggle) =>
+			toggle.setValue(this.config.autoCollapseGroups).onChange((value) => {
+				this.updateConfig({ autoCollapseGroups: value });
+				this.renderSettings();
+			}),
+		);
 		new Setting(panel).setName("Attachments").addToggle((toggle) =>
 			toggle.setValue(this.config.showAttachments).onChange((value) => this.updateConfig({ showAttachments: value })),
 		);
@@ -1132,18 +1241,23 @@ export class GraphView extends ItemView {
 
 	private sliderSetting(panel: HTMLElement, key: GraphSliderKey): void {
 		const { label, min, max, step } = GRAPH_SLIDERS[key];
-		new Setting(panel).setName(label).addSlider((slider) =>
+		const isBudgetSlider = key === "maxVisibleNodes";
+		const setting = new Setting(panel).setName(isBudgetSlider ? `${label} (${this.config.maxVisibleNodes})` : label);
+		if (isBudgetSlider && !this.config.autoCollapseGroups) setting.setDisabled(true);
+		setting.addSlider((slider) => {
 			slider
 				.setLimits(min, max, step)
 				.setValue(this.config[key])
 				.setInstant(true)
 				.setDynamicTooltip()
 				.onChange((value) => {
+					if (isBudgetSlider) setting.setName(`${label} (${value})`);
 					const patch: Partial<GraphConfig> = {};
 					patch[key] = value;
 					this.updateConfig(patch);
-				}),
-		);
+				});
+			if (isBudgetSlider && !this.config.autoCollapseGroups) slider.setDisabled(true);
+		});
 	}
 
 	private updateConfig(patch: Partial<GraphConfig>): void {
@@ -1182,6 +1296,13 @@ export class GraphView extends ItemView {
 			this.renderGraph(this.frozen ? 0 : REHEAT_ALPHA);
 			return;
 		}
+		if (config.autoCollapseGroups !== before.autoCollapseGroups || config.maxVisibleNodes !== before.maxVisibleNodes) {
+			this.manuallyExpandedIds.clear();
+			this.manuallyCollapsedIds.clear();
+			this.autoExpandedIds.clear();
+			this.applyLodUpdate(true, undefined, 0);
+			return;
+		}
 		const forcesChanged = FORCE_SLIDERS.some((key) => config[key] !== before[key]);
 		if (forcesChanged && this.simulation) {
 			this.rebuildActiveSimulation(this.frozen ? 0 : REHEAT_ALPHA, true);
@@ -1205,8 +1326,16 @@ export class GraphView extends ItemView {
 		}
 	}
 
+	private refreshCanvasSize(): void {
+		if (!this.canvasEl) return;
+		this.cachedCanvasSize = { width: this.canvasEl.clientWidth, height: this.canvasEl.clientHeight };
+	}
+
 	private canvasSize(): { width: number; height: number } {
-		return { width: this.canvasEl.clientWidth, height: this.canvasEl.clientHeight };
+		if (this.cachedCanvasSize.width === 0 || this.cachedCanvasSize.height === 0) {
+			this.refreshCanvasSize();
+		}
+		return this.cachedCanvasSize;
 	}
 
 	private visibleNodes(): GraphNode[] {
@@ -1311,15 +1440,117 @@ export class GraphView extends ItemView {
 		}
 	}
 
-	/** Incrementally merges newly added preview nodes into the live simulation without redrawing existing SVG elements. */
-	private mergeLayoutLive(spawnIds: ReadonlySet<string>): void {
+	private nodeSignature(node: GraphNode): string {
+		const isNew = node.isNew || this.newNodeIds.has(node.id) ? 1 : 0;
+		return `${node.r.toFixed(2)}:${node.collapsedCount ?? 0}:${node.kind}:${node.tone}:${node.label}:${node.state ?? ""}:${node.rating ?? ""}:${node.preview ? 1 : 0}:${node.gray ? 1 : 0}:${isNew}`;
+	}
+
+	/** Translates cached positions of hidden descendants to match any movement of their collapsed parent. */
+	private syncCollapsedDescendantOffsets(): void {
+		for (const [parentId, descIds] of this.collapsedAbsorbedBy) {
+			const sim = this.simNodeById.get(parentId);
+			const anchor = this.collapsedAnchorPos.get(parentId);
+			if (!sim || !anchor) continue;
+			const dx = sim.x - anchor.x;
+			const dy = sim.y - anchor.y;
+			if (Math.abs(dx) < POS_EPSILON && Math.abs(dy) < POS_EPSILON) continue;
+			for (const descId of descIds) {
+				const pos = this.positions.get(descId);
+				if (pos) this.positions.set(descId, { x: pos.x + dx, y: pos.y + dy });
+			}
+			this.collapsedAnchorPos.set(parentId, { x: sim.x, y: sim.y });
+		}
+	}
+
+	private countHiddenNodes(absorbedBy: ReadonlyMap<string, string[]>): number {
+		let total = 0;
+		for (const desc of absorbedBy.values()) total += desc.length;
+		return total;
+	}
+
+	private buildLodView(
+		visible: readonly GraphNode[],
+		layoutEdges: readonly GraphEdge[],
+		hysteresisRatio = DEFAULT_BUDGET_HYSTERESIS,
+	): CollapsedGraph {
+		const visibleIds = new Set(visible.map((n) => n.id));
+		const visibleEdges = layoutEdges.filter((e) => visibleIds.has(e.from) && visibleIds.has(e.to));
+		const { width, height } = this.canvasSize();
+		const viewportRect =
+			width > 0 && height > 0 ? viewportWorldRect(this.viewport, width, height, VIEWPORT_DOM_MARGIN_PX) : null;
+		return collapseGraph(visible, visibleEdges, {
+			maxVisibleNodes: this.config.autoCollapseGroups ? this.config.maxVisibleNodes : undefined,
+			viewportRect,
+			positions: this.positions,
+			previouslyExpandedIds: this.autoExpandedIds,
+			hysteresisRatio,
+			nodeSizeMultiplier: this.config.nodeSizeMultiplier,
+			expandedIds: this.manuallyExpandedIds,
+			collapsedIds: this.manuallyCollapsedIds,
+		});
+	}
+
+	/** Marks all ancestors of `ids` as manually expanded so those target nodes become directly visible. */
+	private expandAncestorsOf(ids: Iterable<string>): boolean {
 		const layout = this.layout;
-		if (!layout || !this.simulation || !this.svgEl) {
+		if (!layout) return false;
+		const byId = new Map(layout.nodes.map((n) => [n.id, n]));
+		let changed = false;
+		for (const id of ids) {
+			for (const anc of ancestorIds(id, byId)) {
+				if (this.manuallyCollapsedIds.delete(anc)) changed = true;
+				if (!this.manuallyExpandedIds.has(anc)) {
+					this.manuallyExpandedIds.add(anc);
+					changed = true;
+				}
+			}
+		}
+		return changed;
+	}
+
+	/** Incrementally applies hierarchical parent collapse/expand changes without recreating the whole SVG. */
+	private applyLodUpdate(force = false, spawnIds?: ReadonlySet<string>, hysteresisRatio = DEFAULT_BUDGET_HYSTERESIS): void {
+		const layout = this.layout;
+		if (!layout) return;
+		if (!this.simulation || !this.svgEl) {
 			this.renderGraph(GROWTH_ALPHA, spawnIds);
 			return;
 		}
+		this.syncCollapsedDescendantOffsets();
+
 		const visible = this.visibleNodes();
-		const seeded = seedNodes(layout, visible, this.positions, { spawnFromParent: spawnIds });
+		const collapsed = this.buildLodView(visible, layout.edges, hysteresisRatio);
+
+		if (!force && (!spawnIds || spawnIds.size === 0) && collapsed.nodes.length === this.simNodes.length) {
+			let same = true;
+			for (const n of collapsed.nodes) {
+				const existing = this.simNodeById.get(n.id);
+				if (!existing || existing.node.collapsedCount !== n.collapsedCount || existing.node.r !== n.r) {
+					same = false;
+					break;
+				}
+			}
+			if (same) {
+				this.autoExpandedIds = collapsed.expandedParentIds;
+				return;
+			}
+		}
+
+		const addedIds = new Set<string>();
+		for (const n of collapsed.nodes) {
+			if (!this.simNodeById.has(n.id)) addedIds.add(n.id);
+		}
+		const spawnSet = new Set<string>(addedIds);
+		if (spawnIds) {
+			for (const id of spawnIds) spawnSet.add(id);
+		}
+
+		const seeded = seedNodes(
+			layout,
+			collapsed.nodes,
+			this.positions,
+			spawnSet.size > 0 ? { spawnFromParent: spawnSet } : undefined,
+		);
 		const byId = new Map<string, SimNode>();
 		const nextSimNodes: SimNode[] = [];
 		for (const candidate of seeded) {
@@ -1328,34 +1559,99 @@ export class GraphView extends ItemView {
 				existing.node = candidate.node;
 				nextSimNodes.push(existing);
 				byId.set(existing.id, existing);
+				this.positions.set(existing.id, existing);
 			} else {
 				nextSimNodes.push(candidate);
 				byId.set(candidate.id, candidate);
 				this.positions.set(candidate.id, candidate);
 			}
 		}
-		const allEdges = layout.edges.filter((e) => byId.has(e.from) && byId.has(e.to));
+
+		const allEdges = collapsed.edges.filter((e) => byId.has(e.from) && byId.has(e.to));
 		const allLinks: SimLink[] = allEdges.map((e) => ({ id: e.id, from: e.from, to: e.to, source: e.from, target: e.to }));
+
+		this.autoExpandedIds = collapsed.expandedParentIds;
+		this.collapsedAbsorbedBy = collapsed.absorbedBy;
+		this.collapsedHiddenCount = this.countHiddenNodes(collapsed.absorbedBy);
+		this.representativeOf = collapsed.representativeOf;
+		this.descendantCounts = collapsed.descendantCounts;
+		this.collapsedAnchorPos.clear();
+		for (const parentId of collapsed.absorbedBy.keys()) {
+			const sim = byId.get(parentId);
+			if (sim) this.collapsedAnchorPos.set(parentId, { x: sim.x, y: sim.y });
+		}
 
 		this.simNodes = nextSimNodes;
 		this.simNodeById = byId;
 		this.allEdges = allEdges;
 		this.edgeById = new Map(allEdges.map((e) => [e.id, e]));
 		this.neighbours = neighbourMap(allLinks);
-		const grouped = detectGraphGroups(visible, allEdges);
+		this.nodeRadii = new Map(nextSimNodes.map((n) => [n.id, n.node.r]));
+
+		const grouped = detectGraphGroups(collapsed.nodes, allEdges);
 		this.groups = grouped.groups;
 		this.nodeGroup = grouped.nodeGroup;
+		this.zonesDirty = true;
+		this.zoneTickCounter = 0;
 		if (this.subjectsEl) this.renderSubjects();
 
 		if (this.frozen) {
-			this.activeFreeIds = new Set(spawnIds);
-			applyFreezeLocks(this.simNodes, this.activeFreeIds);
-			this.simulation.velocityDecay(FROZEN_VELOCITY_DECAY);
+			if (spawnSet.size > 0) {
+				this.activeFreeIds = new Set(spawnSet);
+				applyFreezeLocks(this.simNodes, this.activeFreeIds);
+				this.simulation.velocityDecay(FROZEN_VELOCITY_DECAY);
+			} else {
+				this.activeFreeIds = null;
+				applyFreezeLocks(this.simNodes);
+			}
 		}
 
 		this.syncViewportCulling();
-		this.rebuildActiveSimulation(GROWTH_ALPHA, true);
-		if (this.frozen) this.scheduleFreezeInertiaStop(FREEZE_INERTIA_MS);
+		this.renderStatus();
+		this.rebuildActiveSimulation(spawnSet.size > 0 ? GROWTH_ALPHA : SETTLE_ALPHA, true);
+		if (this.frozen && spawnSet.size > 0) this.scheduleFreezeInertiaStop(FREEZE_INERTIA_MS);
+	}
+
+	private scheduleLodCheck(): void {
+		if (!this.config.autoCollapseGroups || !this.layout || !this.simulation || !this.svgEl) return;
+		if (this.lodCheckTimer !== null) return;
+		this.lodCheckTimer = window.setTimeout(() => {
+			this.lodCheckTimer = null;
+			this.checkLodForViewport();
+		}, LOD_CHECK_DELAY_MS);
+	}
+
+	private checkLodForViewport(): void {
+		this.cancelLodCheck();
+		if (!this.config.autoCollapseGroups || !this.layout || !this.simulation || !this.svgEl) return;
+		this.applyLodUpdate(false);
+	}
+
+	private expandClusterNode(node: GraphNode): void {
+		this.manuallyCollapsedIds.delete(node.id);
+		this.manuallyExpandedIds.add(node.id);
+		this.applyLodUpdate(true);
+	}
+
+	private collapseClusterNode(node: GraphNode): void {
+		this.manuallyExpandedIds.delete(node.id);
+		this.manuallyCollapsedIds.add(node.id);
+		this.applyLodUpdate(true);
+	}
+
+	/** Incrementally merges newly added preview nodes into the live simulation without redrawing existing SVG elements. */
+	private mergeLayoutLive(spawnIds: ReadonlySet<string>): void {
+		const layout = this.layout;
+		if (!layout || !this.simulation || !this.svgEl) {
+			this.renderGraph(GROWTH_ALPHA, spawnIds);
+			return;
+		}
+		this.expandAncestorsOf(spawnIds);
+		const visible = this.visibleNodes();
+		const visibleIds = new Set(visible.map((n) => n.id));
+		const visibleEdges = layout.edges.filter((e) => visibleIds.has(e.from) && visibleIds.has(e.to));
+		this.isMultiSubject = this.multiScope !== null || detectGraphGroups(visible, visibleEdges).isMultiSubject;
+		this.applyLodUpdate(true, spawnIds);
 	}
 
 	private async importGrayNode(node: GraphNode): Promise<void> {
@@ -1412,10 +1708,53 @@ export class GraphView extends ItemView {
 		}
 	}
 
+	private addClusterMenuItems(menu: Menu, node: GraphNode): boolean {
+		const collapsedCount = node.collapsedCount ?? 0;
+		if (collapsedCount > 0) {
+			menu.addItem((item) =>
+				item
+					.setTitle(`Expand group (+${collapsedCount})`)
+					.setIcon("maximize-2")
+					.onClick(() => this.expandClusterNode(node)),
+			);
+			return true;
+		}
+		const descCount = this.descendantCounts.get(node.id) ?? 0;
+		if (descCount >= 2) {
+			menu.addItem((item) =>
+				item
+					.setTitle(`Collapse group (${descCount} nodes)`)
+					.setIcon("minimize-2")
+					.onClick(() => this.collapseClusterNode(node)),
+			);
+			return true;
+		}
+		return false;
+	}
+
+	private courseMenu(event: MouseEvent, node: GraphNode): void {
+		const menu = new Menu();
+		let hasItems = this.addClusterMenuItems(menu, node);
+		const gid = this.nodeGroup.get(node.id);
+		if (gid) {
+			menu.addItem((item) =>
+				item
+					.setTitle("Center subject")
+					.setIcon("crosshair")
+					.onClick(() => this.centerOnGroup(gid)),
+			);
+			hasItems = true;
+		}
+		if (!hasItems) return;
+		event.preventDefault();
+		menu.showAtMouseEvent(event);
+	}
+
 	private itemMenu(event: MouseEvent, node: GraphNode): void {
 		event.preventDefault();
 		const context = this.contextForNode(node);
 		const menu = new Menu();
+		this.addClusterMenuItems(menu, node);
 		if (node.path) {
 			menu.addItem((item) => item.setTitle("Open study note").setIcon("file-text").onClick(() => void this.openNote(node)));
 		}
@@ -1444,15 +1783,19 @@ export class GraphView extends ItemView {
 	private sectionMenu(event: MouseEvent, node: GraphNode): void {
 		if (!this.layout) return;
 		const target = sectionTarget(node, new Map(this.layout.nodes.map((n) => [n.id, n])), true);
-		if (target === null) return;
-		event.preventDefault();
 		const menu = new Menu();
-		menu.addItem((item) =>
-			item
-				.setTitle("Jump to section in note")
-				.setIcon("corner-down-right")
-				.onClick(() => void this.openSection(node, true)),
-		);
+		let hasItems = this.addClusterMenuItems(menu, node);
+		if (target !== null) {
+			menu.addItem((item) =>
+				item
+					.setTitle("Jump to section in note")
+					.setIcon("corner-down-right")
+					.onClick(() => void this.openSection(node, true)),
+			);
+			hasItems = true;
+		}
+		if (!hasItems) return;
+		event.preventDefault();
 		menu.showAtMouseEvent(event);
 	}
 
@@ -1461,6 +1804,7 @@ export class GraphView extends ItemView {
 		if (url === undefined) return;
 		event.preventDefault();
 		const menu = new Menu();
+		this.addClusterMenuItems(menu, node);
 		const context = this.contextForNode(node);
 		const validContext = context !== null && context.subject !== ALL_SUBJECTS_VALUE;
 		if (validContext && this.deps.scanNode) {
@@ -1492,9 +1836,7 @@ export class GraphView extends ItemView {
 	}
 
 	private fitViewportForNodes(nodes: readonly SimNode[], width: number, height: number, padding?: number): Viewport {
-		const size = this.config.nodeSizeMultiplier;
-		const placed = nodes.map((s) => ({ ...s.node, x: s.x, y: s.y, r: s.node.r * size }));
-		return fitViewport(boundsOf(placed), width, height, padding);
+		return fitViewport(boundsOfPositioned(nodes, this.config.nodeSizeMultiplier), width, height, padding);
 	}
 
 	private fit(animate = false): void {
@@ -1506,7 +1848,8 @@ export class GraphView extends ItemView {
 		if (animate) this.animateViewportTo(target);
 		else {
 			this.cancelZoomAnimation();
-			this.setViewport(target, { deferSimRebind: true });
+			this.setViewport(target, { deferSimRebind: true, skipLodCheck: true, immediate: true });
+			this.checkLodForViewport();
 			this.rebuildActiveSimulation(0, false);
 		}
 	}
@@ -1520,9 +1863,20 @@ export class GraphView extends ItemView {
 		}
 		this.fitPending = false;
 		const matchedGraphNodes = nodesForFolder(this.layout, this.data, relativeFolder);
-		const matchedSimNodes = matchedGraphNodes
-			.map((n) => this.simNodeById.get(n.id))
-			.filter((s): s is SimNode => s !== undefined);
+		if (matchedGraphNodes.length > 0 && this.expandAncestorsOf(matchedGraphNodes.map((n) => n.id))) {
+			this.applyLodUpdate(true);
+		}
+		const seenSim = new Set<string>();
+		const matchedSimNodes: SimNode[] = [];
+		for (const n of matchedGraphNodes) {
+			const repId = this.representativeOf.get(n.id) ?? n.id;
+			if (seenSim.has(repId)) continue;
+			const sim = this.simNodeById.get(repId);
+			if (sim) {
+				seenSim.add(repId);
+				matchedSimNodes.push(sim);
+			}
+		}
 		const target =
 			matchedSimNodes.length > 0
 				? this.fitViewportForNodes(matchedSimNodes, width, height, SECTION_ZOOM_PADDING)
@@ -1530,21 +1884,28 @@ export class GraphView extends ItemView {
 		if (animate) this.animateViewportTo(target);
 		else {
 			this.cancelZoomAnimation();
-			this.setViewport(target, { deferSimRebind: true });
+			this.setViewport(target, { deferSimRebind: true, skipLodCheck: true, immediate: true });
+			this.checkLodForViewport();
 			this.rebuildActiveSimulation(0, false);
 		}
 	}
 
 	private cancelZoomAnimation(): void {
-		if (this.zoomAnimFrame !== null) {
+		if (this.zoomAnimFrame !== null && typeof cancelAnimationFrame === "function") {
 			cancelAnimationFrame(this.zoomAnimFrame);
-			this.zoomAnimFrame = null;
 		}
+		this.zoomAnimFrame = null;
 	}
 
 	private animateViewportTo(target: Viewport): void {
 		this.cancelZoomAnimation();
 		this.cancelSimRebind();
+		if (typeof requestAnimationFrame !== "function") {
+			this.setViewport(target, { deferSimRebind: true, skipLodCheck: true, immediate: true });
+			this.checkLodForViewport();
+			this.rebuildActiveSimulation(0, false);
+			return;
+		}
 		const start = { ...this.viewport };
 		const startedAt = performance.now();
 		const step = (now: number): void => {
@@ -1556,12 +1917,13 @@ export class GraphView extends ItemView {
 					tx: start.tx + (target.tx - start.tx) * t,
 					ty: start.ty + (target.ty - start.ty) * t,
 				},
-				{ deferSimRebind: true },
+				{ deferSimRebind: true, skipLodCheck: true, immediate: true },
 			);
 			if (rawT < 1) {
 				this.zoomAnimFrame = requestAnimationFrame(step);
 			} else {
 				this.zoomAnimFrame = null;
+				this.checkLodForViewport();
 				this.rebuildActiveSimulation(0, false);
 			}
 		};
@@ -1575,18 +1937,48 @@ export class GraphView extends ItemView {
 		this.setViewport(zoomAt(this.viewport, factor, width / 2, height / 2));
 	}
 
-	private setViewport(viewport: Viewport, options?: { deferSimRebind?: boolean }): void {
+	private setViewport(
+		viewport: Viewport,
+		options?: { deferSimRebind?: boolean; skipLodCheck?: boolean; immediate?: boolean },
+	): void {
 		this.viewport = viewport;
+		// Apply the SVG world transform immediately so panning/zooming feels 1:1 with zero input latency.
 		this.worldEl?.setAttribute("transform", `translate(${viewport.tx} ${viewport.ty}) scale(${viewport.scale})`);
-		this.zoomLabelEl.setText(`${zoomPercent(viewport)}%`);
+		const deferRebind = Boolean(options?.deferSimRebind);
+		const skipLod = Boolean(options?.skipLodCheck);
+		if (options?.immediate || typeof requestAnimationFrame !== "function") {
+			if (this.viewportFrame !== null && typeof cancelAnimationFrame === "function") {
+				cancelAnimationFrame(this.viewportFrame);
+				this.viewportFrame = null;
+			}
+			this.flushViewportUpdate(deferRebind, skipLod);
+			return;
+		}
+		if (this.viewportFrame === null) {
+			this.pendingViewportDeferRebind = deferRebind;
+			this.pendingViewportSkipLod = skipLod;
+			this.viewportFrame = requestAnimationFrame(() => {
+				this.viewportFrame = null;
+				this.flushViewportUpdate(this.pendingViewportDeferRebind, this.pendingViewportSkipLod);
+			});
+		} else {
+			this.pendingViewportDeferRebind = this.pendingViewportDeferRebind && deferRebind;
+			this.pendingViewportSkipLod = this.pendingViewportSkipLod && skipLod;
+		}
+	}
+
+	private flushViewportUpdate(deferSimRebind: boolean, skipLodCheck: boolean): void {
+		this.zoomLabelEl.setText(`${zoomPercent(this.viewport)}%`);
 		this.updateLabelOpacity();
 		this.syncViewportCulling();
-		if (!options?.deferSimRebind) this.scheduleSimRebind();
+		if (!skipLodCheck) this.scheduleLodCheck();
+		if (!deferSimRebind) this.scheduleSimRebind();
 	}
 
 	private updateLabelOpacity(): void {
 		const opacity = labelOpacity(this.viewport.scale, this.config.textFadeMultiplier);
 		this.canvasEl.style.setProperty("--fit-graph-label-opacity", opacity.toFixed(2));
+		this.svgEl?.toggleClass("is-labels-hidden", opacity <= 0.01);
 	}
 
 	private toWorld(event: PointerEvent): Point {
@@ -1640,7 +2032,15 @@ export class GraphView extends ItemView {
 
 		this.activeSimNodeIds = subset.onScreenIds;
 		const isPartialSubset = subset.onScreenIds.size < this.simNodes.length;
-		rebindSimulation(this.simulation, subset.nodes, subset.links, this.config, isPartialSubset, this.nodeGroup);
+		rebindSimulation(
+			this.simulation,
+			subset.nodes,
+			subset.links,
+			this.config,
+			isPartialSubset,
+			this.nodeGroup,
+			{ multiSubject: this.isMultiSubject },
+		);
 		this.simulation.velocityDecay(this.frozen ? FROZEN_VELOCITY_DECAY : DEFAULT_VELOCITY_DECAY);
 		if (subset.nodes.length === 0) {
 			this.simulation.stop();
@@ -1653,26 +2053,40 @@ export class GraphView extends ItemView {
 
 	/**
 	 * Updates or viewport-culls the soft radial-gradient background zones for each subject/branch group.
+	 * Reuses cached convex-hull geometry during pan/zoom so hull math only runs when node positions move.
 	 */
-	private renderZones(): void {
+	private renderZones(forceRecompute = false): void {
 		const zonesLayer = this.zonesLayerEl;
 		if (!zonesLayer) return;
 		if (this.groups.length === 0) {
 			for (const entry of this.zoneEls.values()) entry.group.remove();
 			this.zoneEls.clear();
+			this.cachedZones = [];
+			this.zonesDirty = false;
 			return;
 		}
 		const { width, height } = this.canvasSize();
 		if (width === 0 || height === 0) return;
 
+		const shouldRecompute = forceRecompute || this.zonesDirty || this.cachedZones.length === 0;
+		if (shouldRecompute) {
+			this.cachedZones = computeGroupZones(
+				this.groups,
+				this.simNodeById,
+				this.nodeRadii,
+				this.config.nodeSizeMultiplier,
+			);
+			this.zonesDirty = false;
+		}
+
 		const rect = viewportWorldRect(this.viewport, width, height, VIEWPORT_DOM_MARGIN_PX);
-		const zones = computeGroupZones(this.groups, this.simNodeById, this.nodeRadii, this.config.nodeSizeMultiplier);
 		const mounted = new Set<string>();
 
-		for (const zone of zones) {
+		for (const zone of this.cachedZones) {
 			if (!isZoneInRect(zone, rect)) continue;
 			mounted.add(zone.group.id);
 			let entry = this.zoneEls.get(zone.group.id);
+			const newlyMounted = !entry;
 			if (!entry) {
 				const groupEl = svgEl(zonesLayer, "g", {}, `fit-graph-zone is-color-${zone.group.colorIndex}`);
 				const pathEl = svgEl(
@@ -1686,9 +2100,11 @@ export class GraphView extends ItemView {
 				entry = { group: groupEl, path: pathEl, label: labelEl };
 				this.zoneEls.set(zone.group.id, entry);
 			}
-			entry.path.setAttribute("d", zone.path);
-			entry.label.setAttribute("x", coord(zone.labelX));
-			entry.label.setAttribute("y", coord(zone.labelY));
+			if (shouldRecompute || newlyMounted) {
+				entry.path.setAttribute("d", zone.path);
+				entry.label.setAttribute("x", coord(zone.labelX));
+				entry.label.setAttribute("y", coord(zone.labelY));
+			}
 		}
 
 		for (const [id, entry] of this.zoneEls) {
@@ -1710,7 +2126,24 @@ export class GraphView extends ItemView {
 		const { width, height } = this.canvasSize();
 		if (width === 0 || height === 0) return;
 
-		this.renderZones();
+		this.renderZones(false);
+
+		// Prune mounted DOM elements whose backing nodes/edges were collapsed or removed.
+		for (const [id, el] of this.nodeEls) {
+			if (!this.simNodeById.has(id)) {
+				el.remove();
+				this.nodeEls.delete(id);
+				this.renderedNodeSig.delete(id);
+				this.lastNodePos.delete(id);
+			}
+		}
+		for (const [id, line] of this.edgeEls) {
+			if (!this.edgeById.has(id)) {
+				line.remove();
+				this.edgeEls.delete(id);
+				this.lastEdgeState.delete(id);
+			}
+		}
 
 		const rect = viewportWorldRect(this.viewport, width, height, VIEWPORT_DOM_MARGIN_PX);
 		const size = this.config.nodeSizeMultiplier;
@@ -1723,7 +2156,15 @@ export class GraphView extends ItemView {
 				sim.id === this.hoverId ||
 				this.spawningIds.has(sim.id) ||
 				isNodeInRect(sim, sim.node.r, sim.node.kind, rect, size);
-			const existing = this.nodeEls.get(sim.id);
+			let existing = this.nodeEls.get(sim.id);
+			const sig = this.nodeSignature(sim.node);
+			if (shouldMount && existing && this.renderedNodeSig.get(sim.id) !== sig) {
+				existing.remove();
+				this.nodeEls.delete(sim.id);
+				this.renderedNodeSig.delete(sim.id);
+				this.lastNodePos.delete(sim.id);
+				existing = undefined;
+			}
 			if (shouldMount && !existing) {
 				const el = this.renderNode(nodesLayer, sim);
 				el.setAttribute("transform", `translate(${coord(sim.x)} ${coord(sim.y)})`);
@@ -1737,9 +2178,13 @@ export class GraphView extends ItemView {
 					el.toggleClass("is-highlight", sim.id === this.hoverId || (lit?.has(sim.id) ?? false));
 				}
 				this.nodeEls.set(sim.id, el);
+				this.renderedNodeSig.set(sim.id, sig);
+				this.lastNodePos.set(sim.id, { x: sim.x, y: sim.y });
 			} else if (!shouldMount && existing) {
 				existing.remove();
 				this.nodeEls.delete(sim.id);
+				this.renderedNodeSig.delete(sim.id);
+				this.lastNodePos.delete(sim.id);
 			}
 		}
 
@@ -1755,32 +2200,58 @@ export class GraphView extends ItemView {
 				if (this.hoverId !== null) {
 					line.toggleClass("is-highlight", edge.from === this.hoverId || edge.to === this.hoverId);
 				}
-				this.positionEdgeLine(line, from, to, size, arrowGap);
+				this.positionEdgeLine(edge.id, line, from, to, size, arrowGap, true);
 				this.edgeEls.set(edge.id, line);
 			} else if (!shouldMount && existing) {
 				existing.remove();
 				this.edgeEls.delete(edge.id);
+				this.lastEdgeState.delete(edge.id);
 			}
 		}
 	}
 
 	private positionEdgeLine(
+		edgeId: string,
 		line: SVGLineElement,
 		from: SimNode,
 		to: SimNode,
 		size: number,
 		arrowGap: number,
+		force = false,
 	): void {
 		const segment = edgeSegment(from, from.node.r * size, to, to.node.r * size + arrowGap);
+		const prev = this.lastEdgeState.get(edgeId);
 		if (!segment) {
+			if (!force && prev?.hidden) return;
 			line.setAttribute("visibility", "hidden");
+			this.lastEdgeState.set(edgeId, { x1: 0, y1: 0, x2: 0, y2: 0, hidden: true });
 			return;
 		}
-		line.setAttribute("visibility", "visible");
+		if (
+			!force &&
+			prev &&
+			!prev.hidden &&
+			Math.abs(prev.x1 - segment.x1) < POS_EPSILON &&
+			Math.abs(prev.y1 - segment.y1) < POS_EPSILON &&
+			Math.abs(prev.x2 - segment.x2) < POS_EPSILON &&
+			Math.abs(prev.y2 - segment.y2) < POS_EPSILON
+		) {
+			return;
+		}
+		if (force || !prev || prev.hidden) {
+			line.setAttribute("visibility", "visible");
+		}
 		line.setAttribute("x1", coord(segment.x1));
 		line.setAttribute("y1", coord(segment.y1));
 		line.setAttribute("x2", coord(segment.x2));
 		line.setAttribute("y2", coord(segment.y2));
+		this.lastEdgeState.set(edgeId, {
+			x1: segment.x1,
+			y1: segment.y1,
+			x2: segment.x2,
+			y2: segment.y2,
+			hidden: false,
+		});
 	}
 
 	private stopSimulation(): void {
@@ -1793,6 +2264,8 @@ export class GraphView extends ItemView {
 
 	private clearCanvas(): void {
 		this.cancelZoomAnimation();
+		this.cancelPendingFrames();
+		this.cancelLodCheck();
 		this.clearFreezeInertiaTimer();
 		this.stopSimulation();
 		this.svgEl?.remove();
@@ -1802,8 +2275,14 @@ export class GraphView extends ItemView {
 		this.edgesLayerEl = null;
 		this.nodesLayerEl = null;
 		this.zoneEls.clear();
+		this.cachedZones = [];
+		this.zonesDirty = true;
+		this.zoneTickCounter = 0;
 		this.nodeEls.clear();
 		this.edgeEls.clear();
+		this.renderedNodeSig.clear();
+		this.lastNodePos.clear();
+		this.lastEdgeState.clear();
 		this.hoverId = null;
 		this.overlayEl.empty();
 	}
@@ -1825,12 +2304,14 @@ export class GraphView extends ItemView {
 	}
 
 	/**
-	 * Rebuild the SVG and the viewport-culled simulation. Only nodes and edges inside the
-	 * visible viewport are mounted in the DOM or calculated by d3-force.
+	 * Rebuild the SVG and the viewport-culled simulation. Only active LOD nodes and edges inside the
+	 * visible viewport are mounted in the DOM or simulated.
 	 */
 	private renderGraph(reheat: number, spawnIds?: ReadonlySet<string>): void {
 		const layout = this.layout;
 		if (!layout) return;
+
+		this.syncCollapsedDescendantOffsets();
 
 		// Carry over live positions by URL so a gray link promoted to an imported item stays right in place.
 		const posByUrl = new Map<string, Point>();
@@ -1846,13 +2327,62 @@ export class GraphView extends ItemView {
 		this.clearCanvas();
 
 		const visible = this.visibleNodes();
-		const nodes = seedNodes(layout, visible, this.positions, spawnIds ? { spawnFromParent: spawnIds } : undefined);
+		const visibleIds = new Set(visible.map((n) => n.id));
+		const visibleEdges = layout.edges.filter((e) => visibleIds.has(e.from) && visibleIds.has(e.to));
+		const fullGrouped = detectGraphGroups(visible, visibleEdges);
+		this.isMultiSubject = this.multiScope !== null || fullGrouped.isMultiSubject;
+
+		const { width, height } = this.canvasSize();
+		const hasSize = width > 0 && height > 0;
+		let pendingFolder: string | null = null;
+		let didWholeFit = false;
+		if (hasSize) {
+			if (this.pendingZoomFolder !== null && this.data) {
+				pendingFolder = this.pendingZoomFolder;
+				this.pendingZoomFolder = null;
+				this.fitPending = false;
+				const matched = nodesForFolder(layout, this.data, pendingFolder);
+				if (matched.length > 0) {
+					this.expandAncestorsOf(matched.map((n) => n.id));
+					this.viewport = fitViewport(boundsOf(matched), width, height, SECTION_ZOOM_PADDING);
+				} else {
+					this.viewport = fitViewport(boundsOf(visible), width, height);
+				}
+			} else if (this.fitPending) {
+				this.fitPending = false;
+				this.viewport = fitViewport(boundsOf(visible), width, height);
+				didWholeFit = true;
+			}
+		}
+
+		if (spawnIds && spawnIds.size > 0) this.expandAncestorsOf(spawnIds);
+		if (this.selectedId) this.expandAncestorsOf([this.selectedId]);
+
+		const collapsed = this.buildLodView(visible, layout.edges, didWholeFit ? 0 : DEFAULT_BUDGET_HYSTERESIS);
+		this.autoExpandedIds = collapsed.expandedParentIds;
+		this.collapsedAbsorbedBy = collapsed.absorbedBy;
+		this.collapsedHiddenCount = this.countHiddenNodes(collapsed.absorbedBy);
+		this.representativeOf = collapsed.representativeOf;
+		this.descendantCounts = collapsed.descendantCounts;
+
+		const nodes = seedNodes(
+			layout,
+			collapsed.nodes,
+			this.positions,
+			spawnIds ? { spawnFromParent: spawnIds } : undefined,
+		);
 		const known = nodes.filter((n) => this.positions.has(n.id)).length;
 		const byId = new Map<string, SimNode>(nodes.map((n) => [n.id, n]));
-		const allEdges = layout.edges.filter((e) => byId.has(e.from) && byId.has(e.to));
+		const allEdges = collapsed.edges.filter((e) => byId.has(e.from) && byId.has(e.to));
 		const allLinks: SimLink[] = allEdges.map((e) => ({ id: e.id, from: e.from, to: e.to, source: e.from, target: e.to }));
 
-		const grouped = detectGraphGroups(visible, allEdges);
+		this.collapsedAnchorPos.clear();
+		for (const parentId of collapsed.absorbedBy.keys()) {
+			const sim = byId.get(parentId);
+			if (sim) this.collapsedAnchorPos.set(parentId, { x: sim.x, y: sim.y });
+		}
+
+		const grouped = detectGraphGroups(collapsed.nodes, allEdges);
 		this.groups = grouped.groups;
 		this.nodeGroup = grouped.nodeGroup;
 		this.nodeRadii = new Map(nodes.map((n) => [n.id, n.node.r]));
@@ -1864,6 +2394,29 @@ export class GraphView extends ItemView {
 		this.neighbours = neighbourMap(allLinks);
 		if (this.subjectsEl) this.renderSubjects();
 		for (const node of nodes) this.positions.set(node.id, node);
+
+		// Refine viewport against seeded/collapsed coordinates when fitting or focusing a folder.
+		if (hasSize) {
+			if (pendingFolder !== null && this.data) {
+				const seenSim = new Set<string>();
+				const matched: SimNode[] = [];
+				for (const n of nodesForFolder(layout, this.data, pendingFolder)) {
+					const repId = this.representativeOf.get(n.id) ?? n.id;
+					if (seenSim.has(repId)) continue;
+					const sim = byId.get(repId);
+					if (sim) {
+						seenSim.add(repId);
+						matched.push(sim);
+					}
+				}
+				this.viewport =
+					matched.length > 0
+						? this.fitViewportForNodes(matched, width, height, SECTION_ZOOM_PADDING)
+						: this.fitViewportForNodes(nodes, width, height);
+			} else if (didWholeFit) {
+				this.viewport = this.fitViewportForNodes(nodes, width, height);
+			}
+		}
 
 		const svg = svgEl(this.canvasEl, "svg", { role: "group", "aria-label": "Study graph" }, "fit-graph-svg");
 		this.svgEl = svg;
@@ -1878,6 +2431,20 @@ export class GraphView extends ItemView {
 			svgEl(grad, "stop", { offset: "0%", "stop-opacity": "0.24" }, "fit-graph-zone-stop");
 			svgEl(grad, "stop", { offset: "65%", "stop-opacity": "0.11" }, "fit-graph-zone-stop");
 			svgEl(grad, "stop", { offset: "100%", "stop-opacity": "0.02" }, "fit-graph-zone-stop");
+		}
+		for (const type of NODE_TYPES) {
+			const symbol = svgEl(defs, "symbol", {
+				id: `${this.iconPrefix}-${type}`,
+				viewBox: "0 0 24 24",
+				fill: "none",
+				stroke: "currentColor",
+				"stroke-width": 2,
+				"stroke-linecap": "round",
+				"stroke-linejoin": "round",
+			});
+			for (const primitive of NODE_TYPE_SVG[type]) {
+				svgEl(symbol, primitive.tag, primitive.attrs);
+			}
 		}
 		if (this.config.showArrow) {
 			const marker = svgEl(defs, "marker", {
@@ -1897,28 +2464,6 @@ export class GraphView extends ItemView {
 		this.edgesLayerEl = svgEl(this.worldEl, "g", {}, "fit-graph-edges");
 		this.nodesLayerEl = svgEl(this.worldEl, "g", {}, "fit-graph-nodes");
 
-		const { width, height } = this.canvasSize();
-		const hasSize = width > 0 && height > 0;
-		let didWholeFit = false;
-		if (hasSize) {
-			if (this.pendingZoomFolder !== null && this.data) {
-				const folder = this.pendingZoomFolder;
-				this.pendingZoomFolder = null;
-				this.fitPending = false;
-				const matched = nodesForFolder(layout, this.data, folder)
-					.map((n) => byId.get(n.id))
-					.filter((s): s is SimNode => s !== undefined);
-				this.viewport =
-					matched.length > 0
-						? this.fitViewportForNodes(matched, width, height, SECTION_ZOOM_PADDING)
-						: this.fitViewportForNodes(nodes, width, height);
-			} else if (this.fitPending) {
-				this.fitPending = false;
-				this.viewport = this.fitViewportForNodes(nodes, width, height);
-				didWholeFit = true;
-			}
-		}
-
 		// Create the force simulation ONLY over the viewport-culled active subset.
 		const initialSubset = hasSize
 			? activeSimulationSubset(
@@ -1937,6 +2482,7 @@ export class GraphView extends ItemView {
 			this.config,
 			isPartialSubset,
 			this.nodeGroup,
+			{ multiSubject: this.isMultiSubject },
 		);
 		this.simulation = simulation;
 		this.activeSimNodeIds = initialSubset.onScreenIds;
@@ -1945,6 +2491,10 @@ export class GraphView extends ItemView {
 			const ticks =
 				initialSubset.nodes.length > LARGE_GRAPH_WARMUP_THRESHOLD ? LARGE_GRAPH_WARMUP_TICKS : WARMUP_TICKS;
 			simulation.tick(ticks);
+			for (const parentId of collapsed.absorbedBy.keys()) {
+				const sim = byId.get(parentId);
+				if (sim) this.collapsedAnchorPos.set(parentId, { x: sim.x, y: sim.y });
+			}
 			if (didWholeFit && hasSize) {
 				this.viewport = this.fitViewportForNodes(nodes, width, height);
 			}
@@ -1966,15 +2516,22 @@ export class GraphView extends ItemView {
 			simulation.velocityDecay(DEFAULT_VELOCITY_DECAY);
 		}
 
-		simulation.on("tick", () => this.updatePositions());
-		simulation.on("end", () => this.syncViewportCulling());
+		simulation.on("tick", () => {
+			this.zonesDirty = true;
+			this.updatePositions(false);
+		});
+		simulation.on("end", () => {
+			this.updatePositions(true);
+			this.syncViewportCulling();
+		});
 		this.attachPanZoom(svg);
 		if (layout.nodes.length === 1) {
 			this.overlayEl.createDiv({ text: "No sections or items in this subject yet.", cls: "fit-graph-message" });
 		}
 
-		// Apply viewport transform and mount only the on-screen SVG zones/nodes/edges.
-		this.setViewport(this.viewport, { deferSimRebind: true });
+		// Apply viewport transform and mount only the on-screen SVG zones/nodes/edges synchronously.
+		this.setViewport(this.viewport, { deferSimRebind: true, skipLodCheck: true, immediate: true });
+		this.renderStatus();
 
 		if (this.frozen) {
 			if (spawnIds && spawnIds.size > 0 && initialSubset.nodes.length > 0) {
@@ -1992,14 +2549,44 @@ export class GraphView extends ItemView {
 		}
 	}
 
-	/** Updates transforms ONLY for currently mounted on-screen zones, nodes, and edges. */
-	private updatePositions(): void {
+	/** Coalesces rapid simulation ticks into at most one DOM write per animation frame. */
+	private schedulePositionUpdate(): void {
+		this.zonesDirty = true;
+		if (typeof requestAnimationFrame !== "function") {
+			this.updatePositions(false);
+			return;
+		}
+		if (this.positionFrame !== null) return;
+		this.positionFrame = requestAnimationFrame(() => {
+			this.positionFrame = null;
+			this.updatePositions(false);
+		});
+	}
+
+	/** Updates transforms ONLY for currently mounted on-screen zones, nodes, and edges whose coordinates changed. */
+	private updatePositions(forceZones = false): void {
 		const size = this.config.nodeSizeMultiplier;
 		const arrowGap = this.config.showArrow ? 2 : 0;
-		this.renderZones();
+		if (forceZones) {
+			this.zoneTickCounter = 0;
+			this.zonesDirty = true;
+			this.renderZones(true);
+		} else if (this.zonesDirty) {
+			this.zoneTickCounter++;
+			if (this.zoneTickCounter >= ZONE_TICK_STRIDE) {
+				this.zoneTickCounter = 0;
+				this.renderZones(true);
+			}
+		}
 		for (const [id, el] of this.nodeEls) {
 			const node = this.simNodeById.get(id);
-			if (node) el.setAttribute("transform", `translate(${coord(node.x)} ${coord(node.y)})`);
+			if (!node) continue;
+			const prev = this.lastNodePos.get(id);
+			if (prev && Math.abs(prev.x - node.x) < POS_EPSILON && Math.abs(prev.y - node.y) < POS_EPSILON) {
+				continue;
+			}
+			el.setAttribute("transform", `translate(${coord(node.x)} ${coord(node.y)})`);
+			this.lastNodePos.set(id, { x: node.x, y: node.y });
 		}
 		for (const [id, line] of this.edgeEls) {
 			const edge = this.edgeById.get(id);
@@ -2007,7 +2594,7 @@ export class GraphView extends ItemView {
 			const from = this.simNodeById.get(edge.from);
 			const to = this.simNodeById.get(edge.to);
 			if (!from || !to) continue;
-			this.positionEdgeLine(line, from, to, size, arrowGap);
+			this.positionEdgeLine(id, line, from, to, size, arrowGap, false);
 		}
 	}
 
@@ -2036,102 +2623,129 @@ export class GraphView extends ItemView {
 	}
 
 	private renderTypeIcon(parent: Element, type: NodeType, r: number): void {
-		const size = Math.min(20, Math.max(10, r * 1.05));
+		const size = Math.min(24, Math.max(10, r * 1.0));
 		const half = size / 2;
-		const iconSvg = svgEl(
+		svgEl(
 			parent,
-			"svg",
+			"use",
 			{
+				href: `#${this.iconPrefix}-${type}`,
 				x: coord(-half),
 				y: coord(-half),
 				width: coord(size),
 				height: coord(size),
-				viewBox: "0 0 24 24",
-				fill: "none",
-				stroke: "currentColor",
-				"stroke-width": 2,
-				"stroke-linecap": "round",
-				"stroke-linejoin": "round",
 			},
 			"fit-graph-icon",
 		);
-		for (const primitive of NODE_TYPE_SVG[type]) {
-			svgEl(iconSvg, primitive.tag, primitive.attrs);
-		}
 	}
 
 	private renderNode(parent: Element, sim: SimNode): SVGGElement {
 		const node = sim.node;
 		const r = node.r * this.config.nodeSizeMultiplier;
+		const collapsedCount = node.collapsedCount ?? 0;
+		const isCluster = collapsedCount > 0;
+		const isNew = Boolean(node.isNew) || this.newNodeIds.has(node.id);
 		const classes = ["fit-graph-node", `is-${node.kind}`, `is-${node.tone}`];
 		if (node.dashed) classes.push("is-dashed");
 		if (node.gray) classes.push("is-gray");
 		if (node.preview) classes.push("is-preview");
-		if (node.isNew || this.newNodeIds.has(node.id)) classes.push("is-new");
+		if (isNew) classes.push("is-new");
+		if (isCluster) classes.push("is-cluster");
 		const group = svgEl(parent, "g", {}, classes.join(" "));
-		svgEl(group, "title").textContent = this.nodeTooltip(node);
+		const tooltip = this.nodeTooltip(node);
+		svgEl(group, "title").textContent = tooltip;
 		// Inner wrapper isolates CSS growth/scale animation from outer SVG `translate(x y)`.
 		const inner = svgEl(group, "g", {}, "fit-graph-node-inner");
 
-		if (node.kind === "item") {
+		if (isCluster) {
 			group.setAttribute("tabindex", "0");
 			group.setAttribute("role", "button");
-			group.setAttribute("aria-label", this.nodeTooltip(node));
+			group.setAttribute("aria-label", tooltip);
 			svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
 			group.addEventListener("click", () => {
-				if (!this.suppressClick) this.select(node);
+				if (!this.suppressClick) this.expandClusterNode(node);
 			});
-			group.addEventListener("dblclick", () => void this.openNote(node));
-			group.addEventListener("contextmenu", (event) => this.itemMenu(event, node));
 			group.addEventListener("keydown", (event) => {
 				if (event.key === "Enter" || event.key === " ") {
 					event.preventDefault();
-					this.select(node);
-				} else if (event.key === "Delete" || event.key === "Backspace") {
-					event.preventDefault();
-					void this.deleteGraphNode(node);
+					this.expandClusterNode(node);
 				}
 			});
-		}
-		if (node.kind === "external") {
-			group.setAttribute("tabindex", "0");
-			group.setAttribute("role", "button");
-			group.setAttribute("aria-label", node.title);
-			svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
-			group.addEventListener("click", () => {
-				if (!this.suppressClick) this.handleGrayClick(node);
-			});
-			group.addEventListener("contextmenu", (event) => this.externalMenu(event, node));
-			group.addEventListener("keydown", (event) => {
-				if (event.key === "Enter" || event.key === " ") {
-					event.preventDefault();
-					this.handleGrayClick(node);
+			if (node.kind === "course") {
+				group.addEventListener("contextmenu", (event) => this.courseMenu(event, node));
+			} else if (node.kind === "item") {
+				group.addEventListener("contextmenu", (event) => this.itemMenu(event, node));
+			} else if (node.kind === "external") {
+				group.addEventListener("contextmenu", (event) => this.externalMenu(event, node));
+			} else if (node.kind === "section") {
+				group.addEventListener("contextmenu", (event) => this.sectionMenu(event, node));
+			}
+		} else {
+			if (node.kind === "course") {
+				group.addEventListener("contextmenu", (event) => this.courseMenu(event, node));
+			}
+			if (node.kind === "item") {
+				group.setAttribute("tabindex", "0");
+				group.setAttribute("role", "button");
+				group.setAttribute("aria-label", tooltip);
+				svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
+				group.addEventListener("click", () => {
+					if (!this.suppressClick) this.select(node);
+				});
+				group.addEventListener("dblclick", () => void this.openNote(node));
+				group.addEventListener("contextmenu", (event) => this.itemMenu(event, node));
+				group.addEventListener("keydown", (event) => {
+					if (event.key === "Enter" || event.key === " ") {
+						event.preventDefault();
+						this.select(node);
+					} else if (event.key === "Delete" || event.key === "Backspace") {
+						event.preventDefault();
+						void this.deleteGraphNode(node);
+					}
+				});
+			}
+			if (node.kind === "external") {
+				group.setAttribute("tabindex", "0");
+				group.setAttribute("role", "button");
+				group.setAttribute("aria-label", node.title);
+				svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
+				group.addEventListener("click", () => {
+					if (!this.suppressClick) this.handleGrayClick(node);
+				});
+				group.addEventListener("contextmenu", (event) => this.externalMenu(event, node));
+				group.addEventListener("keydown", (event) => {
+					if (event.key === "Enter" || event.key === " ") {
+						event.preventDefault();
+						this.handleGrayClick(node);
+					}
+				});
+			}
+			if (node.kind === "section") {
+				group.addEventListener("contextmenu", (event) => this.sectionMenu(event, node));
+				if (node.links !== undefined) {
+					const isPageSectionNode = node.links.hub === null && node.links.page === null && node.links.foundIn !== null;
+					group.setAttribute("tabindex", "0");
+					group.setAttribute("role", "button");
+					group.setAttribute("aria-label", tooltip);
+					svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
+					group.addEventListener("click", () => {
+						if (this.suppressClick) return;
+						if (isPageSectionNode) {
+							this.selectedId = node.id;
+							this.updateClasses();
+						} else {
+							void this.openSection(node, false);
+						}
+					});
+					group.addEventListener("dblclick", () => void this.openSection(node, true));
+					group.addEventListener("keydown", (event) => {
+						if (event.key === "Enter" || event.key === " ") {
+							event.preventDefault();
+							void this.openSection(node, isPageSectionNode);
+						}
+					});
 				}
-			});
-		}
-		if (node.kind === "section" && node.links !== undefined) {
-			const isPageSectionNode = node.links.hub === null && node.links.page === null && node.links.foundIn !== null;
-			group.setAttribute("tabindex", "0");
-			group.setAttribute("role", "button");
-			group.setAttribute("aria-label", this.nodeTooltip(node));
-			svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
-			group.addEventListener("click", () => {
-				if (this.suppressClick) return;
-				if (isPageSectionNode) {
-					this.selectedId = node.id;
-					this.updateClasses();
-				} else {
-					void this.openSection(node, false);
-				}
-			});
-			group.addEventListener("dblclick", () => void this.openSection(node, true));
-			group.addEventListener("contextmenu", (event) => this.sectionMenu(event, node));
-			group.addEventListener("keydown", (event) => {
-				if (event.key === "Enter" || event.key === " ") {
-					event.preventDefault();
-					void this.openSection(node, isPageSectionNode);
-				}
-			});
+			}
 		}
 		group.addEventListener("pointerenter", () => this.setHover(node.id));
 		group.addEventListener("pointerleave", () => {
@@ -2144,6 +2758,19 @@ export class GraphView extends ItemView {
 
 		const shape = node.type === undefined ? null : nodeShape(node.type);
 		if (node.type !== undefined) group.addClass(`is-type-${node.type}`);
+		if (isCluster) {
+			if (node.kind === "section") {
+				const hr = r + 4;
+				svgEl(
+					inner,
+					"rect",
+					{ x: -hr, y: -hr, width: hr * 2, height: hr * 2, rx: SECTION_CORNER + 3 },
+					"fit-graph-cluster-halo",
+				);
+			} else {
+				svgEl(inner, "circle", { r: r + 4.5 }, "fit-graph-cluster-halo");
+			}
+		}
 		if (node.kind === "section") {
 			svgEl(inner, "rect", { x: -r, y: -r, width: r * 2, height: r * 2, rx: SECTION_CORNER }, "fit-graph-body");
 		} else if (shape === "square") {
@@ -2170,8 +2797,23 @@ export class GraphView extends ItemView {
 				svgEl(pill, "text", { y: 0 }, "fit-graph-status-text").textContent = statusText;
 			}
 		}
-		// Subtle new-file indicator dot (shown when `.is-new` is active on the node).
-		if (node.kind === "item" || node.kind === "external") {
+		if (isCluster) {
+			const badgeText = `+${collapsedCount}`;
+			const pillW = Math.max(22, badgeText.length * 7 + 10);
+			const pillH = 16;
+			const bx = r * 0.68;
+			const by = r * 0.68;
+			const pill = svgEl(inner, "g", { transform: `translate(${coord(bx)} ${coord(by)})` }, "fit-graph-cluster-pill");
+			svgEl(
+				pill,
+				"rect",
+				{ x: coord(-pillW / 2), y: coord(-pillH / 2), width: pillW, height: pillH, rx: pillH / 2 },
+				"fit-graph-cluster-bg",
+			);
+			svgEl(pill, "text", { y: 0 }, "fit-graph-cluster-text").textContent = badgeText;
+		}
+		// Subtle new-file indicator dot (only emitted when node is actually new to keep SVG light).
+		if (isNew && (node.kind === "item" || node.kind === "external")) {
 			svgEl(inner, "circle", { cx: coord(-r * 0.72), cy: coord(-r * 0.72), r: 4 }, "fit-graph-new-dot");
 		}
 		if (node.kind === "section" || node.kind === "item" || node.kind === "external") {
@@ -2243,7 +2885,7 @@ export class GraphView extends ItemView {
 		if (drag.weights && drag.weights.size > 0) {
 			applyDragPropagation(this.simNodeById, drag.weights, dx, dy, this.activeSimNodeIds);
 		}
-		this.updatePositions();
+		this.schedulePositionUpdate();
 	}
 
 	private endDrag(event: PointerEvent, sim: SimNode, group: SVGGElement): void {
@@ -2271,12 +2913,14 @@ export class GraphView extends ItemView {
 				}
 			}
 			this.simulation?.velocityDecay(FROZEN_VELOCITY_DECAY).alphaTarget(0).alpha(FROZEN_RELEASE_ALPHA).restart();
+			this.updatePositions(true);
 			this.syncViewportCulling();
 			this.scheduleFreezeInertiaStop(FREEZE_INERTIA_MS);
 		} else {
 			sim.fx = null;
 			sim.fy = null;
 			this.simulation?.alphaTarget(0);
+			this.updatePositions(true);
 			this.syncViewportCulling();
 			this.scheduleSimRebind();
 		}
@@ -2284,12 +2928,16 @@ export class GraphView extends ItemView {
 	}
 
 	private nodeTooltip(node: GraphNode): string {
+		const suffix =
+			(node.collapsedCount ?? 0) > 0
+				? ` (+${node.collapsedCount} grouped — click to expand)`
+				: "";
 		if (node.kind === "section" && node.links?.hub === null && node.links.page === null && node.links.foundIn !== null) {
-			return `${node.title} — double-click to jump to section in ${node.links.foundIn}`;
+			return `${node.title} — double-click to jump to section in ${node.links.foundIn}${suffix}`;
 		}
-		if (node.kind !== "item") return node.title;
+		if (node.kind !== "item") return `${node.title}${suffix}`;
 		const rating = node.rating === null ? "unrated" : `rating ${node.rating}`;
-		return `${node.title} - ${rating}, ${node.state ?? "not done"}`;
+		return `${node.title} - ${rating}, ${node.state ?? "not done"}${suffix}`;
 	}
 
 	private select(node: GraphNode): void {

@@ -138,6 +138,8 @@ export interface GraphNode {
 	subjectGroupLabel?: string;
 	/** Owning subject metadata so multi-subject graphs open notes, scan, import, and delete against the right subject. */
 	subjectContext?: { semester: string; subject: string; folder: string };
+	/** Number of hidden descendant nodes currently collapsed into this parent node. */
+	collapsedCount?: number;
 }
 
 export interface SectionLinks {
@@ -917,6 +919,30 @@ export function boundsOf(nodes: readonly GraphNode[]): GraphBounds {
 		maxX = Math.max(maxX, node.x + halfWidth);
 		minY = Math.min(minY, node.y - node.r);
 		maxY = Math.max(maxY, node.y + node.r + (labelled ? LABEL_HEIGHT : 0));
+	}
+	return { minX, minY, maxX, maxY };
+}
+
+/** Zero-allocation bounding box over live simulation nodes without cloning GraphNode objects. */
+export function boundsOfPositioned(
+	nodes: readonly { x: number; y: number; node: { r: number; kind: GraphNodeKind } }[],
+	sizeMultiplier = 1,
+): GraphBounds {
+	if (nodes.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+	let minX = Infinity;
+	let minY = Infinity;
+	let maxX = -Infinity;
+	let maxY = -Infinity;
+	for (const entry of nodes) {
+		const r = entry.node.r * sizeMultiplier;
+		const kind = entry.node.kind;
+		const labelled = kind === "section" || kind === "item" || kind === "external";
+		const halfWidth = labelled ? Math.max(r, LABEL_HALF_WIDTH) : r;
+		if (entry.x - halfWidth < minX) minX = entry.x - halfWidth;
+		if (entry.x + halfWidth > maxX) maxX = entry.x + halfWidth;
+		if (entry.y - r < minY) minY = entry.y - r;
+		const bottom = entry.y + r + (labelled ? LABEL_HEIGHT : 0);
+		if (bottom > maxY) maxY = bottom;
 	}
 	return { minX, minY, maxX, maxY };
 }

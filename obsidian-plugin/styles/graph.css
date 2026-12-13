@@ -336,7 +336,8 @@
 }
 
 .fit-graph-node.is-item,
-.fit-graph-node.is-section {
+.fit-graph-node.is-section,
+.fit-graph-node.is-cluster {
 	cursor: pointer;
 }
 
@@ -351,6 +352,49 @@
 .fit-graph-body {
 	stroke-width: 1.5px;
 	vector-effect: non-scaling-stroke;
+}
+
+/* Collapsed parent cluster halo + count pill */
+.fit-graph-cluster-halo {
+	fill: none;
+	stroke: var(--fit-graph-primary);
+	stroke-opacity: 0.45;
+	stroke-width: 2px;
+	stroke-dasharray: 4 3;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+
+.fit-graph-node.is-section.is-cluster .fit-graph-cluster-halo {
+	stroke: var(--fit-graph-line-strong);
+	stroke-opacity: 0.7;
+}
+
+.fit-graph-node.is-done.is-cluster .fit-graph-cluster-halo {
+	stroke: var(--fit-graph-done);
+}
+
+.fit-graph-cluster-pill {
+	pointer-events: none;
+}
+
+.fit-graph-cluster-bg {
+	fill: var(--fit-graph-surface);
+	stroke: var(--fit-graph-primary);
+	stroke-width: 1.5px;
+	vector-effect: non-scaling-stroke;
+}
+
+.fit-graph-node.is-section.is-cluster .fit-graph-cluster-bg {
+	stroke: var(--fit-graph-line-strong);
+}
+
+.fit-graph-cluster-text {
+	fill: var(--fit-graph-ink);
+	font-size: 10px;
+	font-weight: var(--font-semibold);
+	text-anchor: middle;
+	dominant-baseline: central;
 }
 
 .fit-graph-node.is-course .fit-graph-body {
@@ -520,13 +564,15 @@
 .fit-graph-node.is-selected .fit-graph-ring,
 .fit-graph-node.is-item:focus-visible .fit-graph-ring,
 .fit-graph-node.is-section:focus-visible .fit-graph-ring,
-.fit-graph-node.is-external:focus-visible .fit-graph-ring {
+.fit-graph-node.is-external:focus-visible .fit-graph-ring,
+.fit-graph-node.is-cluster:focus-visible .fit-graph-ring {
 	opacity: 1;
 }
 
 .fit-graph-node.is-item:hover .fit-graph-ring,
 .fit-graph-node.is-section:hover .fit-graph-ring,
-.fit-graph-node.is-external:hover .fit-graph-ring {
+.fit-graph-node.is-external:hover .fit-graph-ring,
+.fit-graph-node.is-cluster:hover .fit-graph-ring {
 	opacity: 0.6;
 }
 
@@ -552,9 +598,20 @@
 	transition: opacity 120ms ease;
 }
 
+/* Skip rasterizing faded-out stroked SVG labels when zoomed out, keeping hovered/selected/cluster labels visible. */
+.fit-graph-svg.is-labels-hidden .fit-graph-node:not(.is-highlight):not(.is-selected):not(.is-cluster) .fit-graph-label {
+	display: none;
+}
+
+.fit-graph-node.is-cluster .fit-graph-label {
+	opacity: 0.92;
+	font-weight: var(--font-semibold);
+}
+
 .fit-graph-node.is-highlight .fit-graph-label,
 .fit-graph-node.is-selected .fit-graph-label,
-.fit-graph-node.is-item:focus-visible .fit-graph-label {
+.fit-graph-node.is-item:focus-visible .fit-graph-label,
+.fit-graph-node.is-cluster:focus-visible .fit-graph-label {
 	opacity: 1;
 }
 
@@ -635,6 +692,12 @@
 .fit-graph-status-pill.is-frozen {
 	border-color: var(--color-blue, var(--fit-graph-primary));
 	color: var(--color-blue, var(--fit-graph-primary));
+	cursor: pointer;
+}
+
+.fit-graph-status-pill.is-collapsed {
+	border-color: var(--fit-graph-primary);
+	color: var(--fit-graph-primary);
 	cursor: pointer;
 }
 

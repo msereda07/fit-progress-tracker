@@ -127,4 +127,60 @@ describe("graph subject grouping & background zones", () => {
 		expect(isZoneInRect(zones[0]!, rectNearG1)).toBe(true);
 		expect(isZoneInRect(zones[1]!, rectNearG1)).toBe(false);
 	});
+
+	it("marks multi-subject assignments and keeps collapsed parent clusters as substantial branches", () => {
+		const multiSubjectNodes: GraphNode[] = [
+			makeNode({ id: "IAL::course:IAL", kind: "course", title: "IAL", subjectGroup: "IAL" }),
+			makeNode({ id: "IOS::course:IOS", kind: "course", title: "IOS", subjectGroup: "IOS" }),
+		];
+		expect(detectGraphGroups(multiSubjectNodes, []).isMultiSubject).toBe(true);
+
+		// Collapsed section hubs have no visible children but still represent substantial branches.
+		const collapsedSingle: GraphNode[] = [
+			makeNode({ id: "course:IAL", kind: "course", title: "IAL" }),
+			makeNode({ id: "section:s1", kind: "section", title: "Lectures", parent: "course:IAL", collapsedCount: 8, r: 30 }),
+			makeNode({ id: "section:s2", kind: "section", title: "Labs", parent: "course:IAL", collapsedCount: 5, r: 26 }),
+		];
+		const edges: GraphEdge[] = [
+			{ id: "e1", from: "course:IAL", to: "section:s1" },
+			{ id: "e2", from: "course:IAL", to: "section:s2" },
+		];
+		const assigned = detectGraphGroups(collapsedSingle, edges);
+		expect(assigned.isMultiSubject).toBe(false);
+		expect(assigned.groups.map((g) => g.label)).toEqual(["Lectures", "Labs"]);
+	});
+
+	it("computes valid enclosing zone hulls on large groups (> 100 nodes) with interior disk pruning", () => {
+		const count = 140;
+		const nodeIds: string[] = [];
+		const positions = new Map<string, { x: number; y: number }>();
+		const radii = new Map<string, number>();
+		for (let i = 0; i < count; i++) {
+			const id = `n${i}`;
+			nodeIds.push(id);
+			const angle = i * 2.399963229728653;
+			const dist = Math.sqrt(i + 1) * 28;
+			positions.set(id, { x: Math.cos(angle) * dist, y: Math.sin(angle) * dist });
+			radii.set(id, i % 17 === 0 ? 32 : 12);
+		}
+		const zones = computeGroupZones(
+			[{ id: "big", label: "Big Subject", colorIndex: 0, nodeIds }],
+			positions,
+			radii,
+			1,
+		);
+		expect(zones).toHaveLength(1);
+		const zone = zones[0]!;
+		expect(zone.path).toMatch(/^M.*Q.*Z$/);
+		// Every single node's disk lies inside the computed zone bounding box.
+		for (const id of nodeIds) {
+			const p = positions.get(id)!;
+			const r = radii.get(id)!;
+			expect(p.x - r).toBeGreaterThanOrEqual(zone.minX);
+			expect(p.x + r).toBeLessThanOrEqual(zone.maxX);
+			expect(p.y - r).toBeGreaterThanOrEqual(zone.minY);
+			expect(p.y + r).toBeLessThanOrEqual(zone.maxY);
+		}
+	});
 });
+
