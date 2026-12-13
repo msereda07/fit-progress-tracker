@@ -1,9 +1,10 @@
 import { isAbsolute, join } from "path";
-import { App, FileSystemAdapter, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, normalizePath } from "obsidian";
+import { App, FileSystemAdapter, Notice, Plugin, PluginSettingTab, Setting, TFolder, WorkspaceLeaf, normalizePath } from "obsidian";
 import { Backend } from "./backend";
 import { SubjectsView, VIEW_TYPE_SUBJECTS } from "./view";
 import { InspectorView, VIEW_TYPE_INSPECTOR, register as registerInspector } from "./views/inspector";
-import { openGraph, refreshGraphs, register as registerGraph } from "./views/graph";
+import { VIEW_TYPE_GRAPH, focusGraphFolder, openGraph, refreshGraphs, register as registerGraph } from "./views/graph";
+import { type KnownSubjectFolder, normalizeFolderPath, resolveFolderTarget } from "./views/graph-folder";
 import { OBSIDIAN_GRAPH_DEFAULTS, parseGraphConfig } from "./views/graph-forces";
 import type { GraphConfig } from "./views/graph-forces";
 import { toVaultPath } from "./views/graph-layout";
@@ -68,6 +69,8 @@ const TYPE_DESCRIPTIONS: Readonly<Record<FetchType, { name: string; desc: string
 
 export default class FitTrackerPlugin extends Plugin {
 	settings: FitTrackerSettings = { ...DEFAULT_SETTINGS };
+	/** Most recently clicked folder path in Obsidian's left File Explorer (vault-relative, normalized). */
+	private lastSelectedFolder: string | null = null;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -94,7 +97,7 @@ export default class FitTrackerPlugin extends Plugin {
 			const session = withSiteCookies(moodlePayload, await sites.cookies());
 			await this.backend().importNode(session, semester, subject, target.url, target.parentId, () => {}).done;
 			await this.backend().projectNotes(semester, subject);
-			await this.syncVault(semester);
+			await this.syncVault(semester, subject);
 			await this.refreshViews();
 		};
 
@@ -111,17 +114,30 @@ export default class FitTrackerPlugin extends Plugin {
 			deleteNode: async ({ semester, subject }, itemId) => {
 				await this.backend().deleteNode(semester, subject, itemId);
 				await this.backend().projectNotes(semester, subject);
-				await this.syncVault(semester);
+				await this.syncVault(semester, subject);
 			},
 			importLinks: async ({ semester, subject }, urls) => {
 				const moodlePayload = urls.some((url) => url.startsWith(`${MOODLE_ORIGIN}/`)) ? await moodle.payload() : null;
 				const session = withSiteCookies(moodlePayload, await sites.cookies());
 				await this.backend().importLinks(session, semester, subject, urls, () => {}).done;
 				await this.backend().projectNotes(semester, subject);
-				await this.syncVault(semester);
+				await this.syncVault(semester, subject);
 				await this.refreshViews();
 			},
 			context: async () => {
+				const candidateFolder =
+					this.lastSelectedFolder ?? this.app.workspace.getActiveFile()?.parent?.path ?? null;
+				if (candidateFolder !== null) {
+					const subjects = await this.collectKnownSubjectFolders();
+					const target = resolveFolderTarget(candidateFolder, subjects);
+					if (target.kind === "subject") {
+						return { semester: target.semester, subject: target.subject };
+					}
+					if (target.kind === "section") {
+						return { semester: target.semester, subject: target.subject, folder: target.relativeFolder };
+					}
+					if (this.lastSelectedFolder !== null) return null;
+				}
 				const backend = this.backend();
 				const semester = this.settings.semester || (await backend.listSemesters()).at(-1);
 				if (!semester) return null;
@@ -148,6 +164,33 @@ export default class FitTrackerPlugin extends Plugin {
 			},
 		});
 
+		// Hook Obsidian's left File Explorer folder clicks so the study graph shows only the selected folder
+		// and zooms smoothly to clicked subfolders/sections.
+		this.registerDomEvent(document, "click", (event: MouseEvent) => {
+			const target = event.target as HTMLElement | null;
+			const folderEl = target?.closest?.(".nav-folder-title[data-path]") as HTMLElement | null;
+			if (!folderEl) return;
+			if (!folderEl.closest('.workspace-leaf-content[data-type="file-explorer"]')) return;
+			const folderPath = folderEl.getAttribute("data-path");
+			if (folderPath === null) return;
+			void this.handleFolderSelection(folderPath, false);
+		});
+
+		// Right-click any folder in the left File Explorer to open or focus it in the Study Graph.
+		this.registerEvent(
+			this.app.workspace.on("file-menu", (menu, file) => {
+				if (!(file instanceof TFolder)) return;
+				menu.addItem((item) =>
+					item
+						.setTitle("Show folder in Study Graph")
+						.setIcon("network")
+						.onClick(() => {
+							void this.handleFolderSelection(file.path, true);
+						}),
+				);
+			}),
+		);
+
 		const start = registerStart(this, {
 			moodle,
 			signIn: (request, context) => sites.signIn(request, context),
@@ -165,7 +208,7 @@ export default class FitTrackerPlugin extends Plugin {
 			},
 			onImported: async ({ semester, code }) => {
 				await this.backend().projectNotes(semester, code);
-				await this.syncVault(semester);
+				await this.syncVault(semester, code);
 				await this.refreshViews();
 			},
 			browseSubjects: () => { void this.activateView(); },
@@ -193,6 +236,33 @@ export default class FitTrackerPlugin extends Plugin {
 				new Notice(`FIT Tracker: ${error instanceof Error ? error.message : String(error)}`);
 			});
 		});
+	}
+
+	/** Lists all tracked subjects across semesters as vault-relative folder paths. */
+	private async collectKnownSubjectFolders(): Promise<KnownSubjectFolder[]> {
+		const backend = this.backend();
+		const base = this.vaultBasePath();
+		const semesters = await backend.listSemesters().catch(() => [] as string[]);
+		const perSemester = await Promise.all(
+			semesters.map(async (semester) => {
+				const subjects = await backend.listSubjects(semester).catch(() => []);
+				return subjects.map((s) => ({
+					semester,
+					subject: s.code,
+					vaultPath: normalizeFolderPath(toVaultPath(s.folder, base)),
+				}));
+			}),
+		);
+		return perSemester.flat();
+	}
+
+	private async handleFolderSelection(folderPath: string, openIfClosed: boolean): Promise<void> {
+		const norm = normalizeFolderPath(folderPath);
+		this.lastSelectedFolder = norm;
+		if (!openIfClosed && this.app.workspace.getLeavesOfType(VIEW_TYPE_GRAPH).length === 0) return;
+		const subjects = await this.collectKnownSubjectFolders();
+		const target = resolveFolderTarget(norm, subjects);
+		await focusGraphFolder(this, target, openIfClosed);
 	}
 
 	/** Obsidian's own graph view settings (`<configDir>/graph.json`) over its defaults. */
@@ -255,13 +325,21 @@ export default class FitTrackerPlugin extends Plugin {
 		await workspace.revealLeaf(leaf);
 	}
 
-	/** Shows what an import wrote into the semester folder in Obsidian at once (see syncVaultFolder). */
-	async syncVault(semester: string): Promise<void> {
+	/** Shows what an import wrote into the subject (or semester) folder in Obsidian at once (see syncVaultFolder). */
+	async syncVault(semester: string, subject?: string): Promise<void> {
 		const adapter = this.app.vault.adapter;
 		if (!(adapter instanceof FileSystemAdapter)) return;
-		const folder = toVaultPath(join(this.workspaceRoot(), semester), adapter.getBasePath());
-		if (isAbsolute(folder)) return; // the workspace is outside this vault
-		await syncVaultFolder(adapter, folder, this.app.vault.getAllLoadedFiles().map((file) => file.path));
+		const base = adapter.getBasePath();
+		const semesterFolder = toVaultPath(join(this.workspaceRoot(), semester), base);
+		if (isAbsolute(semesterFolder)) return; // the workspace is outside this vault
+		let targetFolder = semesterFolder;
+		if (subject) {
+			const candidate = toVaultPath(join(this.workspaceRoot(), semester, subject), base);
+			if (!isAbsolute(candidate) && (await adapter.exists(candidate))) {
+				targetFolder = candidate;
+			}
+		}
+		await syncVaultFolder(adapter, targetFolder, this.app.vault.getAllLoadedFiles().map((file) => file.path));
 	}
 
 	async refreshViews(): Promise<void> {

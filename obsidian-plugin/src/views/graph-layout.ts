@@ -812,6 +812,85 @@ export function zoomAt(viewport: Viewport, factor: number, cx: number, cy: numbe
 	return { scale, tx: cx - (cx - viewport.tx) * ratio, ty: cy - (cy - viewport.ty) * ratio };
 }
 
+export interface WorldRect {
+	minX: number;
+	minY: number;
+	maxX: number;
+	maxY: number;
+}
+
+/**
+ * Visible world-coordinate rectangle for a viewport on a `width x height` canvas,
+ * expanded by `marginPx` screen pixels on every side so entering nodes/edges mount smoothly.
+ */
+export function viewportWorldRect(viewport: Viewport, width: number, height: number, marginPx = 80): WorldRect {
+	const scale = Math.max(MIN_SCALE, viewport.scale);
+	return {
+		minX: (-marginPx - viewport.tx) / scale,
+		minY: (-marginPx - viewport.ty) / scale,
+		maxX: (width + marginPx - viewport.tx) / scale,
+		maxY: (height + marginPx - viewport.ty) / scale,
+	};
+}
+
+/** True when a node's body or label overlaps `rect`. */
+export function isNodeInRect(
+	point: { x: number; y: number },
+	r: number,
+	kind: GraphNodeKind,
+	rect: WorldRect,
+	sizeMultiplier = 1,
+): boolean {
+	const scaledR = r * sizeMultiplier;
+	const labelled = kind === "section" || kind === "item" || kind === "external";
+	const halfW = labelled ? Math.max(scaledR, LABEL_HALF_WIDTH) : scaledR;
+	const bottomPad = scaledR + (labelled ? LABEL_HEIGHT : 0);
+	return (
+		point.x + halfW >= rect.minX &&
+		point.x - halfW <= rect.maxX &&
+		point.y + bottomPad >= rect.minY &&
+		point.y - scaledR <= rect.maxY
+	);
+}
+
+/** True when the segment from `from` to `to` intersects `rect` (AABB reject + Liang-Barsky). */
+export function isEdgeInRect(
+	from: { x: number; y: number },
+	to: { x: number; y: number },
+	rect: WorldRect,
+): boolean {
+	if (Math.max(from.x, to.x) < rect.minX || Math.min(from.x, to.x) > rect.maxX) return false;
+	if (Math.max(from.y, to.y) < rect.minY || Math.min(from.y, to.y) > rect.maxY) return false;
+	if (
+		(from.x >= rect.minX && from.x <= rect.maxX && from.y >= rect.minY && from.y <= rect.maxY) ||
+		(to.x >= rect.minX && to.x <= rect.maxX && to.y >= rect.minY && to.y <= rect.maxY)
+	) {
+		return true;
+	}
+	const dx = to.x - from.x;
+	const dy = to.y - from.y;
+	let t0 = 0;
+	let t1 = 1;
+	const clip = (p: number, q: number): boolean => {
+		if (p === 0) return q >= 0;
+		const r = q / p;
+		if (p < 0) {
+			if (r > t1) return false;
+			if (r > t0) t0 = r;
+		} else {
+			if (r < t0) return false;
+			if (r < t1) t1 = r;
+		}
+		return true;
+	};
+	return (
+		clip(-dx, from.x - rect.minX) &&
+		clip(dx, rect.maxX - from.x) &&
+		clip(-dy, from.y - rect.minY) &&
+		clip(dy, rect.maxY - from.y)
+	);
+}
+
 /** Convert an absolute path under the vault base into a vault-relative one; otherwise unchanged. */
 export function toVaultPath(absolute: string, vaultBase: string): string {
 	const a = absolute.replace(/\\/g, "/");

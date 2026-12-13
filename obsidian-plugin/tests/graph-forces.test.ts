@@ -2,13 +2,18 @@ import { describe, expect, it } from "vitest";
 import type { ListItemsResult } from "../src/contract";
 import {
 	COLLIDE_PADDING,
+	DRAG_DEPTH_DECAY,
 	OBSIDIAN_GRAPH_DEFAULTS,
 	WARMUP_TICKS,
+	activeSimulationSubset,
+	applyDragPropagation,
 	createSimulation,
+	dragPropagationWeights,
 	edgeSegment,
 	labelOpacity,
 	neighbourMap,
 	parseGraphConfig,
+	rebindSimulation,
 	seedNodes,
 } from "../src/views/graph-forces";
 import type { GraphConfig, SimNode } from "../src/views/graph-forces";
@@ -135,6 +140,63 @@ describe("force simulation", () => {
 		expect(neighbours.get(section.parent!)?.has(section.id)).toBe(true);
 		expect(neighbours.get(section.id)?.size).toBe(1 + 5);
 	});
+
+	it("only simulates on-screen nodes and pinned 1-hop boundary anchors, leaving off-screen nodes untouched", () => {
+		const nodes = seedNodes(layout, visible, new Map());
+		const s0Node = nodes.find((n) => n.id === "section:s0")!;
+		const s2Items = nodes.filter((n) => n.node.section === "s2");
+		expect(s2Items.length).toBeGreaterThan(0);
+
+		// Tight viewport around section s0's items only (excluding course hub at 0,0 and opposite section s2).
+		const s0Item = nodes.find((n) => n.node.section === "s0" && n.node.kind === "item")!;
+		const rect = {
+			minX: s0Item.x - 10,
+			minY: s0Item.y - 10,
+			maxX: s0Item.x + 10,
+			maxY: s0Item.y + 10,
+		};
+
+		const subset = activeSimulationSubset(nodes, layout.edges, rect, 1, null);
+		expect(subset.onScreenIds.has(s0Item.id)).toBe(true);
+		// Opposite section s2 items are completely outside the active simulation subset.
+		for (const far of s2Items) {
+			expect(subset.nodes.some((n) => n.id === far.id)).toBe(false);
+		}
+		// Parent section s0 is either on-screen or pinned as a 1-hop boundary anchor.
+		if (!subset.onScreenIds.has(s0Node.id)) {
+			expect(subset.nodes.some((n) => n.id === s0Node.id)).toBe(true);
+			expect(s0Node.pinnedAnchor).toBe(true);
+			expect(s0Node.fx).toBe(s0Node.x);
+			expect(s0Node.fy).toBe(s0Node.y);
+		}
+
+		const farBefore = s2Items.map((n) => [n.x, n.y]);
+		const anchorBefore = [s0Node.x, s0Node.y];
+		const { simulation } = createSimulation(subset.nodes, subset.links, OBSIDIAN_GRAPH_DEFAULTS);
+		simulation.tick(50);
+
+		// Off-screen nodes did NOT move at all (zero physics calculated on them).
+		expect(s2Items.map((n) => [n.x, n.y])).toEqual(farBefore);
+		// Pinned boundary anchor did NOT move either.
+		if (s0Node.pinnedAnchor) {
+			expect([s0Node.x, s0Node.y]).toEqual(anchorBefore);
+		}
+
+		// Panning viewport to include s0Node unpins it cleanly when rebinding.
+		const panRect = {
+			minX: s0Node.x - 10,
+			minY: s0Node.y - 10,
+			maxX: s0Node.x + 10,
+			maxY: s0Node.y + 10,
+		};
+		const nextSubset = activeSimulationSubset(nodes, layout.edges, panRect, 1, null);
+		expect(nextSubset.onScreenIds.has(s0Node.id)).toBe(true);
+		expect(s0Node.pinnedAnchor).toBe(false);
+		expect(s0Node.fx).toBeNull();
+		expect(s0Node.fy).toBeNull();
+		rebindSimulation(simulation, nextSubset.nodes, nextSubset.links, OBSIDIAN_GRAPH_DEFAULTS);
+		expect(simulation.nodes()).toHaveLength(nextSubset.nodes.length);
+	});
 });
 
 describe("drawing helpers", () => {
@@ -149,5 +211,78 @@ describe("drawing helpers", () => {
 		expect(labelOpacity(0.45, 0)).toBeCloseTo(0.5);
 		expect(labelOpacity(0.9, 1)).toBeCloseTo(0.5);
 		expect(labelOpacity(0.2, -3)).toBe(1);
+	});
+});
+
+describe("drag propagation", () => {
+	it("halves drag force at every BFS depth level, uses shortest path on cycles, and ignores disconnected nodes", () => {
+		// a -- b -- c -- d
+		//  \        |
+		//   +-- e --+   (c is 2 hops via b or e; cycle a-b-c-e-a)
+		// f -- g (disconnected component)
+		const adj = neighbourMap([
+			{ id: "ab", from: "a", to: "b", source: "a", target: "b" },
+			{ id: "bc", from: "b", to: "c", source: "b", target: "c" },
+			{ id: "cd", from: "c", to: "d", source: "c", target: "d" },
+			{ id: "ae", from: "a", to: "e", source: "a", target: "e" },
+			{ id: "ec", from: "e", to: "c", source: "e", target: "c" },
+			{ id: "fg", from: "f", to: "g", source: "f", target: "g" },
+		]);
+
+		const weights = dragPropagationWeights("a", adj);
+		expect(DRAG_DEPTH_DECAY).toBe(0.5);
+		expect(weights.has("a")).toBe(false);
+		expect(weights.get("b")).toBe(0.5);
+		expect(weights.get("e")).toBe(0.5);
+		expect(weights.get("c")).toBe(0.25);
+		expect(weights.get("d")).toBe(0.125);
+		expect(weights.has("f")).toBe(false);
+		expect(weights.has("g")).toBe(false);
+	});
+
+	it("moves connected on-screen nodes by half per depth while respecting viewport culling and pinned anchors", () => {
+		const nodes = seedNodes(layout, visible, new Map());
+		const byId = new Map(nodes.map((n) => [n.id, n]));
+		const { links } = createSimulation(nodes, layout.edges, OBSIDIAN_GRAPH_DEFAULTS);
+		const adj = neighbourMap(links);
+
+		// Dragging section s0:
+		// - depth 1: course hub + s0's items -> 0.5x
+		// - depth 2: other sections (s1, s2, s3) -> 0.25x
+		// - depth 3: other sections' items -> 0.125x
+		const s0 = byId.get("section:s0")!;
+		const s0Item = nodes.find((n) => n.node.section === "s0" && n.node.kind === "item")!;
+		const course = nodes.find((n) => n.node.kind === "course")!;
+		const s1 = byId.get("section:s1")!;
+		const s1Item = nodes.find((n) => n.node.section === "s1" && n.node.kind === "item")!;
+		const s2 = byId.get("section:s2")!;
+		const s3 = byId.get("section:s3")!;
+
+		// Mark s2 as a pinned boundary anchor and exclude s3 from activeIds (off-screen).
+		s2.pinnedAnchor = true;
+		s2.fx = s2.x;
+		s2.fy = s2.y;
+		const activeIds = new Set(nodes.filter((n) => n.id !== s3.id).map((n) => n.id));
+
+		const before = new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
+		const weights = dragPropagationWeights(s0.id, adj);
+		applyDragPropagation(byId, weights, 80, -40, activeIds);
+
+		// Dragged node itself is untouched by propagation (pinned to pointer by caller).
+		expect([s0.x, s0.y]).toEqual([before.get(s0.id)!.x, before.get(s0.id)!.y]);
+		// Depth 1 -> half force (40, -20)
+		expect(s0Item.x - before.get(s0Item.id)!.x).toBeCloseTo(40);
+		expect(s0Item.y - before.get(s0Item.id)!.y).toBeCloseTo(-20);
+		expect(course.x - before.get(course.id)!.x).toBeCloseTo(40);
+		expect(course.y - before.get(course.id)!.y).toBeCloseTo(-20);
+		// Depth 2 -> quarter force (20, -10)
+		expect(s1.x - before.get(s1.id)!.x).toBeCloseTo(20);
+		expect(s1.y - before.get(s1.id)!.y).toBeCloseTo(-10);
+		// Depth 3 -> eighth force (10, -5)
+		expect(s1Item.x - before.get(s1Item.id)!.x).toBeCloseTo(10);
+		expect(s1Item.y - before.get(s1Item.id)!.y).toBeCloseTo(-5);
+		// Pinned boundary anchor & off-screen node stay completely frozen
+		expect([s2.x, s2.y]).toEqual([before.get(s2.id)!.x, before.get(s2.id)!.y]);
+		expect([s3.x, s3.y]).toEqual([before.get(s3.id)!.x, before.get(s3.id)!.y]);
 	});
 });

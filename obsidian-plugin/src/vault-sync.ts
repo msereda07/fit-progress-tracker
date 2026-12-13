@@ -20,11 +20,17 @@ export async function syncVaultFolder(adapter: SyncAdapter, root: string, known:
 	const update = adapter.update?.bind(adapter);
 	if (!update) return;
 	const paths = [root];
-	const folders = [root];
-	for (const folder of folders) {
-		const listed = await adapter.list(folder);
-		paths.push(...listed.folders.filter((p) => !hidden(p)), ...listed.files.filter((p) => !hidden(p)));
-		folders.push(...listed.folders.filter((p) => !hidden(p)));
+	let frontier = [root];
+	while (frontier.length > 0) {
+		const listed = await Promise.all(frontier.map((folder) => adapter.list(folder)));
+		const next: string[] = [];
+		for (const entry of listed) {
+			const subFolders = entry.folders.filter((p) => !hidden(p));
+			const files = entry.files.filter((p) => !hidden(p));
+			paths.push(...subFolders, ...files);
+			next.push(...subFolders);
+		}
+		frontier = next;
 	}
 	paths.push(...known.filter((p) => p.startsWith(`${root}/`)));
 	// The adapter queues updates in order, so a folder is read before what is inside it.

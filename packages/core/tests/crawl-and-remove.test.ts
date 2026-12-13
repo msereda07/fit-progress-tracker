@@ -356,3 +356,98 @@ describe("generic crawler, single-node import, and graph/inspector removal", () 
 		]);
 	});
 });
+
+describe("multithreaded & concurrent fast crawl", () => {
+	it("fetches sibling pages concurrently over a pooled session while preserving deterministic BFS order", async () => {
+		const pageCount = 6;
+		const rootLinks = Array.from({ length: pageCount }, (_, i) => `<a href="/course/p${i + 1}.html">Page ${i + 1}</a>`).join("");
+		let inFlight = 0;
+		let maxInFlight = 0;
+
+		const server = http.createServer((req, res) => {
+			const url = req.url ?? "/";
+			if (url === "/course/") {
+				const body = `<html><head><title>Hub</title></head><body><main><h1>Hub</h1>${rootLinks}</main></body></html>`;
+				res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": String(Buffer.byteLength(body)) });
+				res.end(body);
+				return;
+			}
+			const match = /^\/course\/p(\d+)\.html$/.exec(url);
+			if (match) {
+				const idx = Number(match[1]);
+				inFlight += 1;
+				maxInFlight = Math.max(maxInFlight, inFlight);
+				// Invert delays so p6 returns fastest and p1 slowest, testing deterministic ordering under concurrency.
+				const delayMs = (pageCount - idx + 1) * 20;
+				setTimeout(() => {
+					inFlight -= 1;
+					const body = `<html><head><title>Page ${idx}</title></head><body><main><h1>Page ${idx}</h1><p>Content ${idx}</p></main></body></html>`;
+					res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": String(Buffer.byteLength(body)) });
+					res.end(body);
+				}, delayMs);
+				return;
+			}
+			res.writeHead(404);
+			res.end("not found");
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const port = (server.address() as { port: number }).port;
+		onCleanup(() => new Promise<void>((resolve) => server.close(() => resolve())));
+		const origin = `http://127.0.0.1:${port}`;
+
+		const root = tempWorkspace();
+		const dest = path.join(root, "2026-2027", "winter", "FAST");
+		const s = makeSession(origin, port);
+		const st = stage();
+		const limits = {
+			...newLimits(1, 5n),
+			allowUrls: ["127.0.0.1/course"],
+			concurrency: 6,
+		};
+
+		await crawlGenericWith(s, `${origin}/course/`, dest, "FAST", "Fast Crawl", limits, st, new RecordingSink());
+		expect(maxInFlight).toBeGreaterThanOrEqual(4);
+
+		const engine = new Engine({ root });
+		const snap = await engine.listItems("2026-2027/winter", "FAST");
+		expect(snap.items.map((i) => i.title)).toEqual(["Hub", "Page 1", "Page 2", "Page 3", "Page 4", "Page 5", "Page 6"]);
+	});
+
+	it("runs extractPageLinks and renderCrawlPair across real node:worker_threads when given the bundled CLI", async () => {
+		const { CrawlWorkerPool } = await import("../src/import/worker-pool");
+		const { extractPageLinks, renderCrawlPair } = await import("../src/import/crawl-parse");
+		const cliScript = path.resolve(__dirname, "../../cli/dist/cli.mjs");
+		expect(fs.existsSync(cliScript)).toBe(true);
+
+		const pool = new CrawlWorkerPool({ maxWorkers: 2, workerScript: cliScript });
+		try {
+			expect(pool.isThreaded).toBe(true);
+			const htmlA = `<html><head><title>Alpha</title></head><body><main><h1>Alpha</h1><a href="/doc.pdf">Slides</a></main></body></html>`;
+			const htmlB = `<html><head><title>Beta</title></head><body><main><h1>Beta</h1><img src="/pic.png" alt="Pic" /></main></body></html>`;
+
+			const [parsedA, parsedB] = await Promise.all([
+				pool.extractPageLinks("https://example.org/a", "https://example.org/a", htmlA),
+				pool.extractPageLinks("https://example.org/b", "https://example.org/b", htmlB),
+			]);
+			expect(pool.activeWorkerCount).toBe(2);
+			expect(parsedA).toEqual(extractPageLinks("https://example.org/a", "https://example.org/a", htmlA));
+			expect(parsedB).toEqual(extractPageLinks("https://example.org/b", "https://example.org/b", htmlB));
+
+			const links = new Map<string, string>([["https://example.org/doc.pdf", "crawl/example.org/doc.pdf"]]);
+			const input = {
+				title: parsedA.title,
+				url: parsedA.url,
+				finalUrl: parsedA.base,
+				content: parsedA.content,
+				notePath: "crawl/example.org/a.md",
+			};
+			const threadedPair = await pool.renderCrawlPair(input, links);
+			const localPair = renderCrawlPair(input, links);
+			expect(threadedPair.upstream.equals(localPair.upstream)).toBe(true);
+			expect(threadedPair.rendered.equals(localPair.rendered)).toBe(true);
+		} finally {
+			await pool.close();
+		}
+	});
+});
+

@@ -21,15 +21,20 @@ import {
 	GRAPH_SLIDERS,
 	OBSIDIAN_GRAPH_DEFAULTS,
 	WARMUP_TICKS,
-	configureForces,
+	activeSimulationSubset,
+	applyDragPropagation,
 	createSimulation,
+	dragPropagationWeights,
 	edgeSegment,
 	labelOpacity,
 	neighbourMap,
+	rebindSimulation,
 	seedNodes,
 } from "./graph-forces";
 import type { GraphConfig, GraphSimulation, GraphSliderKey, Point, SimLink, SimNode } from "./graph-forces";
+import { type FolderTarget, nodesForFolder } from "./graph-folder";
 import {
+	GraphEdge,
 	GraphFilter,
 	GraphLayout,
 	GraphNode,
@@ -46,9 +51,12 @@ import {
 	boundsOf,
 	buildGraphLayout,
 	fitViewport,
+	isEdgeInRect,
+	isNodeInRect,
 	matchesFilter,
 	notePath,
 	toVaultPath,
+	viewportWorldRect,
 	zoomAt,
 	zoomPercent,
 } from "./graph-layout";
@@ -65,14 +73,24 @@ const DRAG_THRESHOLD = 4;
 const DRAG_ALPHA_TARGET = 0.3;
 const REHEAT_ALPHA = 0.3;
 const SETTLE_ALPHA = 0.1;
+const PAN_SETTLE_ALPHA = 0.06;
 const WHEEL_ZOOM_SPEED = 0.0015;
 const SAVE_DELAY_MS = 400;
+const VIEWPORT_DOM_MARGIN_PX = 80;
+const VIEWPORT_SIM_MARGIN_PX = 120;
+const SIM_REBIND_DELAY_MS = 120;
+const ZOOM_ANIM_MS = 220;
+const SECTION_ZOOM_PADDING = 48;
+const LARGE_GRAPH_WARMUP_THRESHOLD = 180;
+const LARGE_GRAPH_WARMUP_TICKS = 30;
 
 let arrowCounter = 0;
 
 export interface GraphContext {
 	semester: string;
 	subject: string;
+	/** Optional subject-relative subfolder/section to zoom to upon load. */
+	folder?: string;
 }
 
 /** Payload for the inspector: either an imported item or a gray/unfetched link node. */
@@ -87,7 +105,7 @@ export interface GraphConfigStore {
 
 export interface GraphDeps {
 	backend(): Backend;
-	/** Subject to show when the view carries no state of its own (e.g. the subjects panel selection). */
+	/** Subject to show when the view carries no state of its own (e.g. the selected left-menu folder). */
 	context(): GraphContext | null | Promise<GraphContext | null>;
 	/** Called on a single click of an item or gray link node. */
 	onSelect(selection: GraphSelection): void;
@@ -138,7 +156,7 @@ function svgEl<K extends keyof SVGElementTagNameMap>(
 
 const coord = (n: number): string => n.toFixed(1);
 
-/** Main-pane study map: a force-directed graph of course hub, items, gray links and attachments. */
+/** Main-pane study map: a viewport-culled force-directed graph scoped to the selected folder. */
 export class GraphView extends ItemView {
 	private readonly deps: GraphDeps;
 	private subjectRef: GraphContext | null = null;
@@ -153,20 +171,36 @@ export class GraphView extends ItemView {
 	private importingIds = new Set<string>();
 	private viewport: Viewport = { scale: 1, tx: 0, ty: 0 };
 	private fitPending = true;
+	private focusedFolder: string | null = null;
+	private pendingZoomFolder: string | null = null;
 	private loading = 0;
 
 	private simulation: GraphSimulation | null = null;
 	private simNodes: SimNode[] = [];
-	private links: SimLink[] = [];
+	private simNodeById = new Map<string, SimNode>();
+	private allEdges: GraphEdge[] = [];
+	private edgeById = new Map<string, GraphEdge>();
+	private activeSimNodeIds = new Set<string>();
 	private neighbours = new Map<string, Set<string>>();
 	/** Live simulation nodes by id; their x/y survive a redraw of the same subject. */
 	private positions = new Map<string, Point>();
 	private nodeEls = new Map<string, SVGGElement>();
 	private edgeEls = new Map<string, SVGLineElement>();
 	private hoverId: string | null = null;
-	private drag: { id: string; x: number; y: number; moved: boolean } | null = null;
+	private drag: {
+		id: string;
+		x: number;
+		y: number;
+		offsetX: number;
+		offsetY: number;
+		lastWorld: Point;
+		moved: boolean;
+		weights: Map<string, number> | null;
+	} | null = null;
 	private suppressClick = false;
 	private saveTimer: number | null = null;
+	private simRebindTimer: number | null = null;
+	private zoomAnimFrame: number | null = null;
 	private readonly arrowId = `fit-graph-arrow-${++arrowCounter}`;
 
 	private subtitleEl!: HTMLElement;
@@ -177,6 +211,8 @@ export class GraphView extends ItemView {
 	private settingsEl: HTMLElement | null = null;
 	private svgEl: SVGSVGElement | null = null;
 	private worldEl: SVGGElement | null = null;
+	private edgesLayerEl: SVGGElement | null = null;
+	private nodesLayerEl: SVGGElement | null = null;
 	private zoomLabelEl!: HTMLElement;
 	private overlayEl!: HTMLElement;
 	private resizeObserver: ResizeObserver | null = null;
@@ -206,7 +242,9 @@ export class GraphView extends ItemView {
 		const next = state as Partial<GraphContext> | null;
 		if (next?.semester && next.subject) {
 			this.subjectRef = { semester: next.semester, subject: next.subject };
-			this.fitPending = true;
+			this.focusedFolder = next.folder ?? null;
+			this.pendingZoomFolder = next.folder ?? null;
+			this.fitPending = !next.folder;
 		}
 		await super.setState(state, result);
 		if (this.canvasEl) await this.refresh();
@@ -219,6 +257,8 @@ export class GraphView extends ItemView {
 	}
 
 	async onClose(): Promise<void> {
+		this.cancelZoomAnimation();
+		this.cancelSimRebind();
 		this.stopSimulation();
 		if (this.saveTimer !== null) {
 			window.clearTimeout(this.saveTimer);
@@ -230,14 +270,107 @@ export class GraphView extends ItemView {
 		this.contentEl.empty();
 	}
 
-	/** Show a specific subject; the next load fits the graph into the canvas. */
+	/** Show a specific subject; the next load fits the graph (or zooms to `context.folder`) into the canvas. */
 	async setSubject(context: GraphContext): Promise<void> {
-		this.subjectRef = context;
-		this.fitPending = true;
+		this.cancelZoomAnimation();
+		this.subjectRef = { semester: context.semester, subject: context.subject };
+		this.focusedFolder = context.folder ?? null;
+		this.pendingZoomFolder = context.folder ?? null;
+		this.fitPending = !context.folder;
 		this.selectedId = null;
 		this.positions.clear();
 		await this.refresh();
 		this.app.workspace.requestSaveLayout();
+	}
+
+	/**
+	 * Scope the graph to a left-menu folder selection:
+	 * - Subject folder -> displays only that subject and fits it.
+	 * - Subfolder / section inside a subject -> displays that subject and smoothly zooms to that section.
+	 * - Ancestor folder (e.g. semester) -> shows a quick picker for subjects in that folder.
+	 * - Untracked folder -> clears the graph and explains that the folder has no tracked subject.
+	 */
+	async focusFolder(target: FolderTarget): Promise<void> {
+		if (!this.canvasEl) return;
+		this.cancelZoomAnimation();
+
+		if (target.kind === "outside") {
+			this.loading++;
+			this.subjectRef = null;
+			this.active = null;
+			this.data = null;
+			this.layout = null;
+			this.focusedFolder = null;
+			this.pendingZoomFolder = null;
+			this.subtitleEl.setText(target.folderPath || "Vault");
+			this.typesEl.empty();
+			const label = target.folderPath ? `"${target.folderPath}"` : "the vault root";
+			this.showMessage(`No tracked subject in ${label}. Select a subject folder in the left menu.`);
+			return;
+		}
+
+		if (target.kind === "ancestor") {
+			this.loading++;
+			this.subjectRef = null;
+			this.active = null;
+			this.data = null;
+			this.layout = null;
+			this.focusedFolder = null;
+			this.pendingZoomFolder = null;
+			this.subtitleEl.setText(target.folderPath || "Vault");
+			this.typesEl.empty();
+			this.clearCanvas();
+			const picker = this.overlayEl.createDiv({ cls: "fit-graph-folder-picker" });
+			const label = target.folderPath ? `"${target.folderPath}"` : "this folder";
+			picker.createDiv({
+				text: `Select a subject folder inside ${label} in the left menu:`,
+				cls: "fit-graph-folder-picker-title",
+			});
+			const list = picker.createDiv({ cls: "fit-graph-folder-picker-list" });
+			for (const subj of target.subjects) {
+				const btn = list.createEl("button", {
+					text: subj.subject,
+					cls: "fit-graph-folder-picker-btn",
+					attr: { type: "button", title: subj.vaultPath },
+				});
+				btn.addEventListener("click", () => {
+					void this.setSubject({ semester: subj.semester, subject: subj.subject });
+				});
+			}
+			return;
+		}
+
+		const sameSubject =
+			this.active !== null &&
+			this.active.semester === target.semester &&
+			this.active.subject === target.subject &&
+			this.layout !== null &&
+			this.data !== null;
+
+		if (target.kind === "subject") {
+			this.focusedFolder = null;
+			this.pendingZoomFolder = null;
+			if (sameSubject) {
+				this.updateSubtitle();
+				this.fit(true);
+				return;
+			}
+			await this.setSubject({ semester: target.semester, subject: target.subject });
+			return;
+		}
+
+		// target.kind === "section"
+		this.focusedFolder = target.relativeFolder;
+		if (sameSubject) {
+			this.updateSubtitle();
+			this.zoomToFolder(target.relativeFolder, true);
+			return;
+		}
+		await this.setSubject({
+			semester: target.semester,
+			subject: target.subject,
+			folder: target.relativeFolder,
+		});
 	}
 
 	/** Highlight an item selected elsewhere (e.g. in the inspector) without calling onSelect. */
@@ -245,6 +378,12 @@ export class GraphView extends ItemView {
 		const node = this.layout?.nodes.find((n) => n.kind === "item" && n.section === section && n.address === address);
 		this.selectedId = node?.id ?? null;
 		this.updateClasses();
+	}
+
+	private updateSubtitle(): void {
+		if (!this.data) return;
+		const base = `${this.data.subject.code} / ${this.data.subject.title}`;
+		this.subtitleEl.setText(this.focusedFolder ? `${base} — ${this.focusedFolder}` : base);
 	}
 
 	/** Re-read the TOML-backed snapshot and redraw, keeping zoom, filter, selection and node positions. */
@@ -255,8 +394,13 @@ export class GraphView extends ItemView {
 			const context = this.subjectRef ?? (await this.deps.context());
 			if (token !== this.loading) return;
 			if (!context) {
-				this.showMessage("Choose a subject to see its study map.");
+				this.showMessage("Select a subject folder in the left menu to see its study map.");
 				return;
+			}
+			if (context.folder && this.pendingZoomFolder === null && this.focusedFolder === null) {
+				this.focusedFolder = context.folder;
+				this.pendingZoomFolder = context.folder;
+				this.fitPending = false;
 			}
 			const backend = this.deps.backend();
 			const [subjects, data, links] = await Promise.all([
@@ -269,12 +413,12 @@ export class GraphView extends ItemView {
 			]);
 			if (token !== this.loading) return;
 			if (!this.active || this.active.semester !== context.semester || this.active.subject !== context.subject) {
-				this.fitPending = true;
+				this.fitPending = this.pendingZoomFolder === null;
 				this.selectedId = null;
 				this.positions.clear();
 				this.deps.onSubjectChange?.();
 			}
-			this.active = context;
+			this.active = { semester: context.semester, subject: context.subject };
 			this.subjectDropdown.selectEl.empty();
 			for (const subject of subjects) {
 				this.subjectDropdown.addOption(subject.code, `${subject.code} - ${subject.title}`);
@@ -285,7 +429,7 @@ export class GraphView extends ItemView {
 			this.layout = buildGraphLayout(data, this.noteLinks);
 			this.renderTypeLegend();
 			if (this.selectedId && !this.layout.nodes.some((n) => n.id === this.selectedId)) this.selectedId = null;
-			this.subtitleEl.setText(`${data.subject.code} / ${data.subject.title}`);
+			this.updateSubtitle();
 			this.renderGraph(SETTLE_ALPHA);
 		} catch (error) {
 			if (token !== this.loading) return;
@@ -354,6 +498,7 @@ export class GraphView extends ItemView {
 		const zoom = footer.createDiv({ cls: "fit-graph-zoom" });
 		this.zoomButton(zoom, "−", "Zoom out", () => this.zoomBy(1 / ZOOM_STEP));
 		this.zoomLabelEl = this.zoomButton(zoom, "100%", "Actual size", () => {
+			this.cancelZoomAnimation();
 			const { width, height } = this.canvasSize();
 			this.setViewport(actualSizeViewport(width, height));
 		});
@@ -361,7 +506,19 @@ export class GraphView extends ItemView {
 		this.zoomButton(zoom, "Fit", "Fit graph to view", () => this.fit());
 
 		this.resizeObserver = new ResizeObserver(() => {
-			if (this.fitPending && this.layout) this.fit();
+			if (!this.layout) return;
+			const { width, height } = this.canvasSize();
+			if (width === 0 || height === 0) return;
+			if (this.pendingZoomFolder !== null) {
+				const folder = this.pendingZoomFolder;
+				this.pendingZoomFolder = null;
+				this.zoomToFolder(folder, false);
+			} else if (this.fitPending) {
+				this.fit(false);
+			} else {
+				this.syncViewportCulling();
+				this.scheduleSimRebind();
+			}
 		});
 		this.resizeObserver.observe(this.canvasEl);
 	}
@@ -454,8 +611,7 @@ export class GraphView extends ItemView {
 		}
 		const forcesChanged = FORCE_SLIDERS.some((key) => config[key] !== before[key]);
 		if (forcesChanged && this.simulation) {
-			configureForces(this.simulation, this.links, config);
-			this.simulation.alpha(REHEAT_ALPHA).restart();
+			this.rebuildActiveSimulation(REHEAT_ALPHA, true);
 		}
 	}
 
@@ -552,8 +708,9 @@ export class GraphView extends ItemView {
 		this.updateClasses();
 		new Notice(`Importing ${node.label}…`);
 		try {
+			const loadBefore = this.loading;
 			await importer();
-			await this.refresh();
+			if (this.loading === loadBefore) await this.refresh();
 		} catch (error) {
 			new Notice(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
 		} finally {
@@ -568,10 +725,11 @@ export class GraphView extends ItemView {
 		const targetId = node.itemId ?? node.address;
 		if (!context || !targetId) return;
 		try {
+			const loadBefore = this.loading;
 			if (this.deps.deleteNode) await this.deps.deleteNode(context, targetId);
 			else await this.deps.backend().deleteNode(context.semester, context.subject, targetId);
 			this.selectedId = null;
-			await this.refresh();
+			if (this.loading === loadBefore) await this.refresh();
 		} catch (error) {
 			new Notice(`Delete failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
@@ -635,27 +793,97 @@ export class GraphView extends ItemView {
 		menu.showAtMouseEvent(event);
 	}
 
-	private fit(): void {
+	private fitViewportForNodes(nodes: readonly SimNode[], width: number, height: number, padding?: number): Viewport {
+		const size = this.config.nodeSizeMultiplier;
+		const placed = nodes.map((s) => ({ ...s.node, x: s.x, y: s.y, r: s.node.r * size }));
+		return fitViewport(boundsOf(placed), width, height, padding);
+	}
+
+	private fit(animate = false): void {
 		if (!this.layout) return;
 		const { width, height } = this.canvasSize();
 		if (width === 0 || height === 0) return;
 		this.fitPending = false;
-		const size = this.config.nodeSizeMultiplier;
-		const placed = this.simNodes.map((s) => ({ ...s.node, x: s.x, y: s.y, r: s.node.r * size }));
-		this.setViewport(fitViewport(boundsOf(placed), width, height));
+		const target = this.fitViewportForNodes(this.simNodes, width, height);
+		if (animate) this.animateViewportTo(target);
+		else {
+			this.cancelZoomAnimation();
+			this.setViewport(target, { deferSimRebind: true });
+			this.rebuildActiveSimulation(PAN_SETTLE_ALPHA, false);
+		}
+	}
+
+	private zoomToFolder(relativeFolder: string, animate = true): void {
+		if (!this.layout || !this.data) return;
+		const { width, height } = this.canvasSize();
+		if (width === 0 || height === 0) {
+			this.pendingZoomFolder = relativeFolder;
+			return;
+		}
+		this.fitPending = false;
+		const matchedGraphNodes = nodesForFolder(this.layout, this.data, relativeFolder);
+		const matchedSimNodes = matchedGraphNodes
+			.map((n) => this.simNodeById.get(n.id))
+			.filter((s): s is SimNode => s !== undefined);
+		const target =
+			matchedSimNodes.length > 0
+				? this.fitViewportForNodes(matchedSimNodes, width, height, SECTION_ZOOM_PADDING)
+				: this.fitViewportForNodes(this.simNodes, width, height);
+		if (animate) this.animateViewportTo(target);
+		else {
+			this.cancelZoomAnimation();
+			this.setViewport(target, { deferSimRebind: true });
+			this.rebuildActiveSimulation(SETTLE_ALPHA, false);
+		}
+	}
+
+	private cancelZoomAnimation(): void {
+		if (this.zoomAnimFrame !== null) {
+			cancelAnimationFrame(this.zoomAnimFrame);
+			this.zoomAnimFrame = null;
+		}
+	}
+
+	private animateViewportTo(target: Viewport): void {
+		this.cancelZoomAnimation();
+		this.cancelSimRebind();
+		const start = { ...this.viewport };
+		const startedAt = performance.now();
+		const step = (now: number): void => {
+			const rawT = Math.min(1, (now - startedAt) / ZOOM_ANIM_MS);
+			const t = 1 - (1 - rawT) ** 3;
+			this.setViewport(
+				{
+					scale: start.scale + (target.scale - start.scale) * t,
+					tx: start.tx + (target.tx - start.tx) * t,
+					ty: start.ty + (target.ty - start.ty) * t,
+				},
+				{ deferSimRebind: true },
+			);
+			if (rawT < 1) {
+				this.zoomAnimFrame = requestAnimationFrame(step);
+			} else {
+				this.zoomAnimFrame = null;
+				this.rebuildActiveSimulation(SETTLE_ALPHA, false);
+			}
+		};
+		this.zoomAnimFrame = requestAnimationFrame(step);
 	}
 
 	private zoomBy(factor: number): void {
+		this.cancelZoomAnimation();
 		const { width, height } = this.canvasSize();
 		this.fitPending = false;
 		this.setViewport(zoomAt(this.viewport, factor, width / 2, height / 2));
 	}
 
-	private setViewport(viewport: Viewport): void {
+	private setViewport(viewport: Viewport, options?: { deferSimRebind?: boolean }): void {
 		this.viewport = viewport;
 		this.worldEl?.setAttribute("transform", `translate(${viewport.tx} ${viewport.ty}) scale(${viewport.scale})`);
 		this.zoomLabelEl.setText(`${zoomPercent(viewport)}%`);
 		this.updateLabelOpacity();
+		this.syncViewportCulling();
+		if (!options?.deferSimRebind) this.scheduleSimRebind();
 	}
 
 	private updateLabelOpacity(): void {
@@ -671,17 +899,148 @@ export class GraphView extends ItemView {
 		};
 	}
 
+	private cancelSimRebind(): void {
+		if (this.simRebindTimer !== null) {
+			window.clearTimeout(this.simRebindTimer);
+			this.simRebindTimer = null;
+		}
+	}
+
+	private scheduleSimRebind(): void {
+		if (!this.simulation) return;
+		this.cancelSimRebind();
+		this.simRebindTimer = window.setTimeout(() => {
+			this.simRebindTimer = null;
+			this.rebuildActiveSimulation(PAN_SETTLE_ALPHA, false);
+		}, SIM_REBIND_DELAY_MS);
+	}
+
+	private rebuildActiveSimulation(reheatAlpha?: number, force = false): void {
+		if (!this.simulation) return;
+		const { width, height } = this.canvasSize();
+		if (width === 0 || height === 0) return;
+		const simRect = viewportWorldRect(this.viewport, width, height, VIEWPORT_SIM_MARGIN_PX);
+		const subset = activeSimulationSubset(
+			this.simNodes,
+			this.allEdges,
+			simRect,
+			this.config.nodeSizeMultiplier,
+			this.drag?.id ?? null,
+		);
+
+		let changed = force || subset.onScreenIds.size !== this.activeSimNodeIds.size;
+		if (!changed) {
+			for (const id of subset.onScreenIds) {
+				if (!this.activeSimNodeIds.has(id)) {
+					changed = true;
+					break;
+				}
+			}
+		}
+		if (!changed) return;
+
+		this.activeSimNodeIds = subset.onScreenIds;
+		rebindSimulation(this.simulation, subset.nodes, subset.links, this.config);
+		if (subset.nodes.length === 0) {
+			this.simulation.stop();
+		} else if (reheatAlpha !== undefined && reheatAlpha > this.simulation.alphaMin()) {
+			this.simulation.alpha(reheatAlpha).restart();
+		}
+	}
+
+	/**
+	 * Mounts SVG DOM elements ONLY for nodes and edges intersecting the visible viewport (plus a small margin),
+	 * and unmounts elements that leave the screen so off-screen graph geometry is never rendered.
+	 */
+	private syncViewportCulling(): void {
+		const nodesLayer = this.nodesLayerEl;
+		const edgesLayer = this.edgesLayerEl;
+		if (!nodesLayer || !edgesLayer) return;
+		const { width, height } = this.canvasSize();
+		if (width === 0 || height === 0) return;
+
+		const rect = viewportWorldRect(this.viewport, width, height, VIEWPORT_DOM_MARGIN_PX);
+		const size = this.config.nodeSizeMultiplier;
+		const arrowGap = this.config.showArrow ? 2 : 0;
+		const lit = this.hoverId === null ? null : (this.neighbours.get(this.hoverId) ?? new Set<string>());
+
+		for (const sim of this.simNodes) {
+			const shouldMount =
+				sim.id === this.drag?.id ||
+				sim.id === this.hoverId ||
+				isNodeInRect(sim, sim.node.r, sim.node.kind, rect, size);
+			const existing = this.nodeEls.get(sim.id);
+			if (shouldMount && !existing) {
+				const el = this.renderNode(nodesLayer, sim);
+				el.setAttribute("transform", `translate(${coord(sim.x)} ${coord(sim.y)})`);
+				el.toggleClass("is-dim", !matchesFilter(sim.node, this.filter));
+				el.toggleClass("is-selected", sim.id === this.selectedId);
+				el.toggleClass("is-importing", this.importingIds.has(sim.id));
+				if (this.hoverId !== null) {
+					el.toggleClass("is-highlight", sim.id === this.hoverId || (lit?.has(sim.id) ?? false));
+				}
+				this.nodeEls.set(sim.id, el);
+			} else if (!shouldMount && existing) {
+				existing.remove();
+				this.nodeEls.delete(sim.id);
+			}
+		}
+
+		for (const edge of this.allEdges) {
+			const from = this.simNodeById.get(edge.from);
+			const to = this.simNodeById.get(edge.to);
+			const shouldMount = from !== undefined && to !== undefined && isEdgeInRect(from, to, rect);
+			const existing = this.edgeEls.get(edge.id);
+			if (shouldMount && !existing) {
+				const line = svgEl(edgesLayer, "line", {}, "fit-graph-edge");
+				if (this.config.showArrow) line.setAttribute("marker-end", `url(#${this.arrowId})`);
+				if (this.hoverId !== null) {
+					line.toggleClass("is-highlight", edge.from === this.hoverId || edge.to === this.hoverId);
+				}
+				this.positionEdgeLine(line, from, to, size, arrowGap);
+				this.edgeEls.set(edge.id, line);
+			} else if (!shouldMount && existing) {
+				existing.remove();
+				this.edgeEls.delete(edge.id);
+			}
+		}
+	}
+
+	private positionEdgeLine(
+		line: SVGLineElement,
+		from: SimNode,
+		to: SimNode,
+		size: number,
+		arrowGap: number,
+	): void {
+		const segment = edgeSegment(from, from.node.r * size, to, to.node.r * size + arrowGap);
+		if (!segment) {
+			line.setAttribute("visibility", "hidden");
+			return;
+		}
+		line.setAttribute("visibility", "visible");
+		line.setAttribute("x1", coord(segment.x1));
+		line.setAttribute("y1", coord(segment.y1));
+		line.setAttribute("x2", coord(segment.x2));
+		line.setAttribute("y2", coord(segment.y2));
+	}
+
 	private stopSimulation(): void {
-		this.simulation?.on("tick", null).stop();
+		this.cancelSimRebind();
+		this.simulation?.on("tick", null).on("end", null).stop();
 		this.simulation = null;
+		this.activeSimNodeIds.clear();
 		this.drag = null;
 	}
 
 	private clearCanvas(): void {
+		this.cancelZoomAnimation();
 		this.stopSimulation();
 		this.svgEl?.remove();
 		this.svgEl = null;
 		this.worldEl = null;
+		this.edgesLayerEl = null;
+		this.nodesLayerEl = null;
 		this.nodeEls.clear();
 		this.edgeEls.clear();
 		this.hoverId = null;
@@ -705,9 +1064,8 @@ export class GraphView extends ItemView {
 	}
 
 	/**
-	 * Rebuild the SVG and the simulation. A subject seen for the first time is mostly settled
-	 * synchronously (so Fit sees its shape) and animates the rest; otherwise nodes keep their
-	 * positions and the simulation is reheated by `reheat` (more when nodes were added).
+	 * Rebuild the SVG and the viewport-culled simulation. Only nodes and edges inside the
+	 * visible viewport are mounted in the DOM or calculated by d3-force.
 	 */
 	private renderGraph(reheat: number): void {
 		const layout = this.layout;
@@ -716,11 +1074,15 @@ export class GraphView extends ItemView {
 
 		const nodes = seedNodes(layout, this.visibleNodes(), this.positions);
 		const known = nodes.filter((n) => this.positions.has(n.id)).length;
-		const { simulation, links } = createSimulation(nodes, layout.edges, this.config);
-		this.simulation = simulation;
+		const byId = new Map<string, SimNode>(nodes.map((n) => [n.id, n]));
+		const allEdges = layout.edges.filter((e) => byId.has(e.from) && byId.has(e.to));
+		const allLinks: SimLink[] = allEdges.map((e) => ({ id: e.id, from: e.from, to: e.to, source: e.from, target: e.to }));
+
 		this.simNodes = nodes;
-		this.links = links;
-		this.neighbours = neighbourMap(links);
+		this.simNodeById = byId;
+		this.allEdges = allEdges;
+		this.edgeById = new Map(allEdges.map((e) => [e.id, e]));
+		this.neighbours = neighbourMap(allLinks);
 		for (const node of nodes) this.positions.set(node.id, node);
 
 		const svg = svgEl(this.canvasEl, "svg", { role: "group", "aria-label": "Study graph" }, "fit-graph-svg");
@@ -739,60 +1101,96 @@ export class GraphView extends ItemView {
 			svgEl(marker, "path", { d: "M0,0L10,5L0,10z" }, "fit-graph-arrow");
 		}
 		this.worldEl = svgEl(svg, "g", {}, "fit-graph-world");
-		const edgesLayer = svgEl(this.worldEl, "g", {}, "fit-graph-edges");
-		const nodesLayer = svgEl(this.worldEl, "g", {}, "fit-graph-nodes");
-		for (const link of links) {
-			const line = svgEl(edgesLayer, "line", {}, "fit-graph-edge");
-			if (this.config.showArrow) line.setAttribute("marker-end", `url(#${this.arrowId})`);
-			this.edgeEls.set(link.id, line);
+		this.edgesLayerEl = svgEl(this.worldEl, "g", {}, "fit-graph-edges");
+		this.nodesLayerEl = svgEl(this.worldEl, "g", {}, "fit-graph-nodes");
+
+		const { width, height } = this.canvasSize();
+		const hasSize = width > 0 && height > 0;
+		let didWholeFit = false;
+		if (hasSize) {
+			if (this.pendingZoomFolder !== null && this.data) {
+				const folder = this.pendingZoomFolder;
+				this.pendingZoomFolder = null;
+				this.fitPending = false;
+				const matched = nodesForFolder(layout, this.data, folder)
+					.map((n) => byId.get(n.id))
+					.filter((s): s is SimNode => s !== undefined);
+				this.viewport =
+					matched.length > 0
+						? this.fitViewportForNodes(matched, width, height, SECTION_ZOOM_PADDING)
+						: this.fitViewportForNodes(nodes, width, height);
+			} else if (this.fitPending) {
+				this.fitPending = false;
+				this.viewport = this.fitViewportForNodes(nodes, width, height);
+				didWholeFit = true;
+			}
 		}
-		for (const node of nodes) this.nodeEls.set(node.id, this.renderNode(nodesLayer, node));
+
+		// Create the force simulation ONLY over the viewport-culled active subset.
+		const initialSubset = hasSize
+			? activeSimulationSubset(
+					nodes,
+					allEdges,
+					viewportWorldRect(this.viewport, width, height, VIEWPORT_SIM_MARGIN_PX),
+					this.config.nodeSizeMultiplier,
+					null,
+				)
+			: { nodes: [] as SimNode[], links: [] as SimLink[], onScreenIds: new Set<string>() };
+
+		const { simulation } = createSimulation(initialSubset.nodes, initialSubset.links, this.config);
+		this.simulation = simulation;
+		this.activeSimNodeIds = initialSubset.onScreenIds;
+
+		if (known === 0 && initialSubset.nodes.length > 0) {
+			const ticks =
+				initialSubset.nodes.length > LARGE_GRAPH_WARMUP_THRESHOLD ? LARGE_GRAPH_WARMUP_TICKS : WARMUP_TICKS;
+			simulation.tick(ticks);
+			if (didWholeFit && hasSize) {
+				this.viewport = this.fitViewportForNodes(nodes, width, height);
+			}
+		}
 
 		simulation.on("tick", () => this.updatePositions());
-		if (known === 0) simulation.tick(WARMUP_TICKS);
-		this.updatePositions();
-		this.updateClasses();
+		simulation.on("end", () => this.syncViewportCulling());
 		this.attachPanZoom(svg);
 		if (layout.nodes.length === 1) {
 			this.overlayEl.createDiv({ text: "No sections or items in this subject yet.", cls: "fit-graph-message" });
 		}
-		if (this.fitPending) this.fit();
-		else this.setViewport(this.viewport);
+
+		// Apply viewport transform and mount only the on-screen SVG nodes/edges.
+		this.setViewport(this.viewport, { deferSimRebind: true });
+
 		const alpha = known === 0 ? simulation.alpha() : known < nodes.length ? Math.max(reheat, REHEAT_ALPHA) : reheat;
-		if (alpha > simulation.alphaMin()) simulation.alpha(alpha).restart();
+		if (initialSubset.nodes.length > 0 && alpha > simulation.alphaMin()) {
+			simulation.alpha(alpha).restart();
+		}
 	}
 
+	/** Updates transforms ONLY for currently mounted on-screen nodes and edges. */
 	private updatePositions(): void {
 		const size = this.config.nodeSizeMultiplier;
 		const arrowGap = this.config.showArrow ? 2 : 0;
-		for (const node of this.simNodes) {
-			this.nodeEls.get(node.id)?.setAttribute("transform", `translate(${coord(node.x)} ${coord(node.y)})`);
+		for (const [id, el] of this.nodeEls) {
+			const node = this.simNodeById.get(id);
+			if (node) el.setAttribute("transform", `translate(${coord(node.x)} ${coord(node.y)})`);
 		}
-		for (const link of this.links) {
-			const line = this.edgeEls.get(link.id);
-			if (!line) continue;
-			const from = link.source as SimNode;
-			const to = link.target as SimNode;
-			const segment = edgeSegment(from, from.node.r * size, to, to.node.r * size + arrowGap);
-			if (!segment) {
-				line.setAttribute("visibility", "hidden");
-				continue;
-			}
-			line.setAttribute("visibility", "visible");
-			line.setAttribute("x1", coord(segment.x1));
-			line.setAttribute("y1", coord(segment.y1));
-			line.setAttribute("x2", coord(segment.x2));
-			line.setAttribute("y2", coord(segment.y2));
+		for (const [id, line] of this.edgeEls) {
+			const edge = this.edgeById.get(id);
+			if (!edge) continue;
+			const from = this.simNodeById.get(edge.from);
+			const to = this.simNodeById.get(edge.to);
+			if (!from || !to) continue;
+			this.positionEdgeLine(line, from, to, size, arrowGap);
 		}
 	}
 
 	private updateClasses(): void {
-		for (const sim of this.simNodes) {
-			const el = this.nodeEls.get(sim.id);
-			if (!el) continue;
+		for (const [id, el] of this.nodeEls) {
+			const sim = this.simNodeById.get(id);
+			if (!sim) continue;
 			el.toggleClass("is-dim", !matchesFilter(sim.node, this.filter));
-			el.toggleClass("is-selected", sim.id === this.selectedId);
-			el.toggleClass("is-importing", this.importingIds.has(sim.id));
+			el.toggleClass("is-selected", id === this.selectedId);
+			el.toggleClass("is-importing", this.importingIds.has(id));
 		}
 	}
 
@@ -802,8 +1200,9 @@ export class GraphView extends ItemView {
 		const lit = id === null ? null : (this.neighbours.get(id) ?? new Set<string>());
 		this.svgEl?.toggleClass("is-hovering", id !== null);
 		for (const [nodeId, el] of this.nodeEls) el.toggleClass("is-highlight", nodeId === id || (lit?.has(nodeId) ?? false));
-		for (const link of this.links) {
-			this.edgeEls.get(link.id)?.toggleClass("is-highlight", id !== null && (link.from === id || link.to === id));
+		for (const [edgeId, line] of this.edgeEls) {
+			const edge = this.edgeById.get(edgeId);
+			line.toggleClass("is-highlight", id !== null && edge !== undefined && (edge.from === id || edge.to === id));
 		}
 	}
 
@@ -939,8 +1338,19 @@ export class GraphView extends ItemView {
 		// Keep the canvas from panning while a node is grabbed.
 		event.stopPropagation();
 		if (event.button !== 0) return;
+		this.cancelZoomAnimation();
 		this.suppressClick = false;
-		this.drag = { id: sim.id, x: event.clientX, y: event.clientY, moved: false };
+		const down = this.toWorld(event);
+		this.drag = {
+			id: sim.id,
+			x: event.clientX,
+			y: event.clientY,
+			offsetX: sim.x - down.x,
+			offsetY: sim.y - down.y,
+			lastWorld: { x: sim.x, y: sim.y },
+			moved: false,
+			weights: null,
+		};
 		group.setPointerCapture(event.pointerId);
 	}
 
@@ -950,12 +1360,25 @@ export class GraphView extends ItemView {
 		if (!drag.moved) {
 			if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < DRAG_THRESHOLD) return;
 			drag.moved = true;
+			drag.weights = dragPropagationWeights(sim.id, this.neighbours);
 			group.addClass("is-dragging");
+			if (!this.activeSimNodeIds.has(sim.id)) this.rebuildActiveSimulation(DRAG_ALPHA_TARGET, true);
 			this.simulation?.alphaTarget(DRAG_ALPHA_TARGET).restart();
 		}
 		const point = this.toWorld(event);
-		sim.fx = point.x;
-		sim.fy = point.y;
+		const nextX = point.x + drag.offsetX;
+		const nextY = point.y + drag.offsetY;
+		const dx = nextX - drag.lastWorld.x;
+		const dy = nextY - drag.lastWorld.y;
+		drag.lastWorld = { x: nextX, y: nextY };
+		sim.fx = nextX;
+		sim.fy = nextY;
+		sim.x = nextX;
+		sim.y = nextY;
+		if (drag.weights && drag.weights.size > 0) {
+			applyDragPropagation(this.simNodeById, drag.weights, dx, dy, this.activeSimNodeIds);
+		}
+		this.updatePositions();
 	}
 
 	private endDrag(event: PointerEvent, sim: SimNode, group: SVGGElement): void {
@@ -969,6 +1392,8 @@ export class GraphView extends ItemView {
 		sim.fx = null;
 		sim.fy = null;
 		this.simulation?.alphaTarget(0);
+		this.syncViewportCulling();
+		this.scheduleSimRebind();
 		if (!group.matches(":hover")) this.setHover(null);
 	}
 
@@ -1018,6 +1443,7 @@ export class GraphView extends ItemView {
 	private attachPanZoom(svg: SVGSVGElement): void {
 		let drag: { x: number; y: number; tx: number; ty: number } | null = null;
 		svg.addEventListener("pointerdown", (event) => {
+			this.cancelZoomAnimation();
 			drag = { x: event.clientX, y: event.clientY, tx: this.viewport.tx, ty: this.viewport.ty };
 			svg.setPointerCapture(event.pointerId);
 			svg.addClass("is-panning");
@@ -1042,6 +1468,7 @@ export class GraphView extends ItemView {
 			"wheel",
 			(event) => {
 				event.preventDefault();
+				this.cancelZoomAnimation();
 				const rect = svg.getBoundingClientRect();
 				this.fitPending = false;
 				const factor = Math.exp(-event.deltaY * WHEEL_ZOOM_SPEED);
@@ -1076,6 +1503,32 @@ export async function openGraph(plugin: Plugin, context?: GraphContext): Promise
 		await leaf.view.setSubject(context);
 	}
 	await workspace.revealLeaf(leaf);
+}
+
+/** Scope every open study graph view to the given left-menu folder selection (and zoom to section if applicable). */
+export async function focusGraphFolder(plugin: Plugin, target: FolderTarget, openIfClosed = false): Promise<void> {
+	const { workspace } = plugin.app;
+	let leaves = workspace.getLeavesOfType(VIEW_TYPE_GRAPH);
+	if (leaves.length === 0) {
+		if (!openIfClosed) return;
+		const leaf = workspace.getLeaf("tab");
+		const initialState =
+			target.kind === "subject"
+				? { semester: target.semester, subject: target.subject }
+				: target.kind === "section"
+					? { semester: target.semester, subject: target.subject, folder: target.relativeFolder }
+					: {};
+		await leaf.setViewState({ type: VIEW_TYPE_GRAPH, active: true, state: initialState });
+		await workspace.revealLeaf(leaf);
+		if (leaf.view instanceof GraphView && (target.kind === "outside" || target.kind === "ancestor")) {
+			await leaf.view.focusFolder(target);
+		}
+		return;
+	}
+	for (const leaf of leaves) {
+		if (leaf.view instanceof GraphView) await leaf.view.focusFolder(target);
+	}
+	if (openIfClosed && leaves[0]) await workspace.revealLeaf(leaves[0]);
 }
 
 /** Refresh every open graph (call after rate / done / add-subtask / import). */

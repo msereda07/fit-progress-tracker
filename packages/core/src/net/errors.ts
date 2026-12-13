@@ -35,6 +35,8 @@ export interface Limits {
 	allowUrls?: readonly string[];
 	/** Whitelisted togglable content types (`doc`, `web`, `img`, `code`, `video`); absent allows everything. */
 	allowTypes?: readonly FetchType[];
+	/** Concurrent network requests used during crawling; defaults to a CPU-scaled worker count. */
+	concurrency?: number;
 }
 
 const U64_MAX = 0xffff_ffff_ffff_ffffn;

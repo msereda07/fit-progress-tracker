@@ -9,6 +9,8 @@ import {
 	boundsOf,
 	buildGraphLayout,
 	fitViewport,
+	isEdgeInRect,
+	isNodeInRect,
 	matchesFilter,
 	nodeRadius,
 	type GraphNode,
@@ -22,6 +24,7 @@ import {
 	targetLine,
 	toVaultPath,
 	truncateLabel,
+	viewportWorldRect,
 	zoomAt,
 } from "../src/views/graph-layout";
 import { FPT_BIN } from "./support";
@@ -340,5 +343,28 @@ describe("graph layout edge cases and viewport", () => {
 		expect(notePath("/vault/2026/IAL/", "Lectures/Lists.md")).toBe("/vault/2026/IAL/Lectures/Lists.md");
 		expect(toVaultPath("/vault/2026/IAL/a.md", "/vault")).toBe("2026/IAL/a.md");
 		expect(toVaultPath("/elsewhere/a.md", "/vault")).toBe("/elsewhere/a.md");
+	});
+
+	it("computes viewport world rects and culls off-screen nodes and edges accurately", () => {
+		const rect = viewportWorldRect({ scale: 2, tx: 100, ty: 200 }, 400, 200, 20);
+		// minX = (-20 - 100) / 2 = -60, maxX = (420 - 100) / 2 = 160
+		// minY = (-20 - 200) / 2 = -110, maxY = (220 - 200) / 2 = 10
+		expect(rect).toEqual({ minX: -60, minY: -110, maxX: 160, maxY: 10 });
+
+		// Inside node
+		expect(isNodeInRect({ x: 0, y: -50 }, 12, "item", rect)).toBe(true);
+		// Far outside node
+		expect(isNodeInRect({ x: 500, y: -50 }, 12, "item", rect)).toBe(false);
+		// Unlabelled attachment just outside edge vs overlapping with sizeMultiplier
+		expect(isNodeInRect({ x: 170, y: -50 }, 5, "attachment", rect, 1)).toBe(false);
+		expect(isNodeInRect({ x: 170, y: -50 }, 5, "attachment", rect, 3)).toBe(true);
+
+		// Edge completely inside
+		expect(isEdgeInRect({ x: 0, y: -50 }, { x: 50, y: -50 }, rect)).toBe(true);
+		// Edge with BOTH endpoints outside, crossing straight through rect (Liang-Barsky)
+		expect(isEdgeInRect({ x: -200, y: -50 }, { x: 300, y: -50 }, rect)).toBe(true);
+		// Diagonal edge whose AABB overlaps rect but line misses rect completely
+		expect(isEdgeInRect({ x: -200, y: -200 }, { x: 200, y: -150 }, rect)).toBe(false);
+		expect(isEdgeInRect({ x: -100, y: 100 }, { x: 300, y: 200 }, rect)).toBe(false);
 	});
 });

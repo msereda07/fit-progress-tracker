@@ -215,6 +215,7 @@ class Fetched {
 	private readonly agent: Agent;
 	private readonly idle: number;
 	private readonly op: Operation;
+	private readonly pooled: boolean;
 
 	constructor(
 		status: number,
@@ -224,6 +225,7 @@ class Fetched {
 		agent: Agent,
 		idle: number,
 		op: Operation,
+		pooled = false,
 	) {
 		this.status = status;
 		this.headers = headers;
@@ -232,6 +234,7 @@ class Fetched {
 		this.agent = agent;
 		this.idle = idle;
 		this.op = op;
+		this.pooled = pooled;
 		// An unread body that errors must not become an uncaught exception.
 		(body as unknown as NodeJS.EventEmitter).on("error", () => {});
 		this.iterator = body[Symbol.asyncIterator]();
@@ -322,7 +325,7 @@ class Fetched {
 
 	async close(): Promise<void> {
 		this.body.destroy();
-		await this.agent.destroy().catch(() => {});
+		if (!this.pooled) await this.agent.destroy().catch(() => {});
 	}
 }
 
@@ -378,11 +381,34 @@ export class MoodleSession {
 	private cookies: CookieJar;
 	private fit: CookieJar | null = null;
 	private sites: CookieJar | null = null;
+	private pooling = false;
+	private sharedPlainAgent: Agent | null = null;
+	private readonly publicAgents = new Map<string, Agent>();
+	private readonly dnsCache = new Map<string, string[]>();
 	readonly deadlines: Deadlines;
 
 	constructor(jar: CookieJar, options: MoodleSessionOptions = {}) {
 		this.cookies = jar;
 		this.deadlines = validDeadlines({ ...DEFAULT_DEADLINES, ...options.deadlines });
+	}
+
+	/** Enables keep-alive HTTP connection pooling and per-session DNS caching for fast concurrent crawls. Call `close()` when done. */
+	enablePooling(): void {
+		this.pooling = true;
+	}
+
+	/** Closes all pooled HTTP keep-alive agents and clears cached DNS entries. */
+	async close(): Promise<void> {
+		const agents: Agent[] = [];
+		if (this.sharedPlainAgent !== null) {
+			agents.push(this.sharedPlainAgent);
+			this.sharedPlainAgent = null;
+		}
+		for (const agent of this.publicAgents.values()) agents.push(agent);
+		this.publicAgents.clear();
+		this.dnsCache.clear();
+		this.pooling = false;
+		await Promise.all(agents.map((a) => a.destroy().catch(() => {})));
 	}
 
 	get jar(): CookieJar {
@@ -412,6 +438,16 @@ export class MoodleSession {
 	}
 
 	private plainAgent(): Agent {
+		if (this.pooling) {
+			if (this.sharedPlainAgent === null) {
+				this.sharedPlainAgent = new Agent({
+					connections: 16,
+					keepAliveTimeout: 5_000,
+					connect: { timeout: this.deadlines.connect },
+				});
+			}
+			return this.sharedPlainAgent;
+		}
 		return new Agent({ connect: { timeout: this.deadlines.connect } });
 	}
 
@@ -423,26 +459,48 @@ export class MoodleSession {
 		if (this.fixturePort !== null && host === "127.0.0.1" && url.port === String(this.fixturePort)) {
 			return this.plainAgent();
 		}
-		let timer: NodeJS.Timeout | undefined;
-		const limit = new Promise<"timeout">((resolve) => {
-			timer = setTimeout(() => resolve("timeout"), Math.min(remaining(deadline), this.deadlines.dns));
-		});
-		let found: string[] | "timeout";
-		try {
-			found = await Promise.race([this.lookup(host), limit]);
-		} catch {
-			throw new LiveError("http", "dns-failed");
-		} finally {
-			clearTimeout(timer);
+		if (this.pooling) {
+			const cachedAgent = this.publicAgents.get(host);
+			if (cachedAgent !== undefined) return cachedAgent;
 		}
-		if (found === "timeout") throw new LiveError("http", "dns-timeout");
-		validatePublicAddresses(found);
+		let found: string[] | "timeout";
+		const cachedDns = this.pooling ? this.dnsCache.get(host) : undefined;
+		if (cachedDns !== undefined) {
+			found = cachedDns;
+		} else {
+			let timer: NodeJS.Timeout | undefined;
+			const limit = new Promise<"timeout">((resolve) => {
+				timer = setTimeout(() => resolve("timeout"), Math.min(remaining(deadline), this.deadlines.dns));
+			});
+			try {
+				found = await Promise.race([this.lookup(host), limit]);
+			} catch {
+				throw new LiveError("http", "dns-failed");
+			} finally {
+				clearTimeout(timer);
+			}
+			if (found === "timeout") throw new LiveError("http", "dns-timeout");
+			validatePublicAddresses(found);
+			if (this.pooling) this.dnsCache.set(host, found);
+		}
+		if (this.pooling) {
+			const existing = this.publicAgents.get(host);
+			if (existing !== undefined) return existing;
+			const agent = new Agent({
+				connections: 16,
+				keepAliveTimeout: 5_000,
+				connect: { timeout: this.deadlines.connect, lookup: pinnedLookup(found) },
+			});
+			this.publicAgents.set(host, agent);
+			return agent;
+		}
 		return new Agent({ connect: { timeout: this.deadlines.connect, lookup: pinnedLookup(found) } });
 	}
 
 	private async hop(url: URL, authenticated: boolean, op: Operation): Promise<Fetched> {
 		let jar: CookieJar | null = null;
 		let agent: Agent;
+		const pooled = this.pooling;
 		if (authenticated && this.isMoodle(url)) {
 			remaining(op.deadline);
 			jar = this.cookies;
@@ -459,7 +517,7 @@ export class MoodleSession {
 		try {
 			headersMs = Math.min(remaining(op.deadline), this.deadlines.headers);
 		} catch (error) {
-			await agent.destroy().catch(() => {});
+			if (!pooled) await agent.destroy().catch(() => {});
 			throw error;
 		}
 		const headers: Record<string, string> = {};
@@ -480,7 +538,7 @@ export class MoodleSession {
 				bodyTimeout: this.deadlines.idle,
 			});
 		} catch (error) {
-			await agent.destroy().catch(() => {});
+			if (!pooled) await agent.destroy().catch(() => {});
 			const code = (error as NodeJS.ErrnoException | undefined)?.code;
 			if (headerTimer.signal.aborted || op.signal.aborted || code === "UND_ERR_HEADERS_TIMEOUT") {
 				throw new LiveError("http", "headers-timeout");
@@ -499,7 +557,7 @@ export class MoodleSession {
 				}
 			}
 		}
-		return new Fetched(response.statusCode, response.headers, url, response.body, agent, this.deadlines.idle, op);
+		return new Fetched(response.statusCode, response.headers, url, response.body, agent, this.deadlines.idle, op, pooled);
 	}
 
 	/** Manual redirects: at most 5 hops, every hop re-checked and sent through its own trust zone. */

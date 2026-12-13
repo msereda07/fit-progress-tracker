@@ -16,9 +16,15 @@ if (major < 22 || (major === 22 && minor < 19)) {
 } else if (process.argv.length === 3 && process.argv[2] === "--probe") {
 	process.stdout.write(`${PROBE_OUTPUT}\n`);
 } else {
-	const { run } = await import("./main");
-	process.exitCode = await run(process.argv.slice(2));
-	// A cancelled import abandons its in-flight transfer (Rust drops the future); its socket must not keep the
-	// process alive for up to the 30 minute transfer deadline. The unref'd timer fires only if something lingers.
-	setTimeout(() => process.exit(), 1000).unref();
+	const { isMainThread, workerData } = await import("node:worker_threads");
+	if (!isMainThread && (workerData as { __fptCrawlWorker?: boolean } | null)?.__fptCrawlWorker === true) {
+		const { runCrawlWorker } = await import("@fpt/core/src/import/crawl-worker");
+		runCrawlWorker();
+	} else {
+		const { run } = await import("./main");
+		process.exitCode = await run(process.argv.slice(2));
+		// A cancelled import abandons its in-flight transfer (Rust drops the future); its socket must not keep the
+		// process alive for up to the 30 minute transfer deadline. The unref'd timer fires only if something lingers.
+		setTimeout(() => process.exit(), 1000).unref();
+	}
 }

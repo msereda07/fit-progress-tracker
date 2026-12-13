@@ -4,8 +4,8 @@
 
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force";
 import type { Simulation, SimulationLinkDatum, SimulationNodeDatum } from "d3-force";
-import { NODE_TYPES } from "./graph-layout";
-import type { GraphEdge, GraphLayout, GraphNode, NodeType } from "./graph-layout";
+import { isNodeInRect, NODE_TYPES } from "./graph-layout";
+import type { GraphEdge, GraphLayout, GraphNode, NodeType, WorldRect } from "./graph-layout";
 
 export interface GraphConfig {
 	showAttachments: boolean;
@@ -82,6 +82,8 @@ export interface SimNode extends SimulationNodeDatum {
 	node: GraphNode;
 	x: number;
 	y: number;
+	/** True when temporarily pinned (`fx`/`fy`) solely because this node is an off-screen 1-hop boundary anchor. */
+	pinnedAnchor?: boolean;
 }
 
 export interface SimLink extends SimulationLinkDatum<SimNode> {
@@ -95,6 +97,15 @@ export type GraphSimulation = Simulation<SimNode, SimLink>;
 export interface Point {
 	x: number;
 	y: number;
+}
+
+export interface ActiveSimSubset {
+	/** Nodes passed to d3-force: on-screen nodes plus temporarily pinned 1-hop boundary anchors. */
+	nodes: SimNode[];
+	/** Edges incident to at least one on-screen node. */
+	links: SimLink[];
+	/** Ids of nodes actually inside `rect` (or currently dragged). */
+	onScreenIds: Set<string>;
 }
 
 /**
@@ -126,6 +137,81 @@ export function createSimulation(
 	const simulation = forceSimulation<SimNode, SimLink>(nodes).stop();
 	configureForces(simulation, links, config);
 	return { simulation, links };
+}
+
+/**
+ * Selects only nodes inside `rect` (plus pinned 1-hop boundary anchors so edges stay taut)
+ * for force calculation. Off-screen non-boundary nodes are excluded from d3-force and stay frozen.
+ */
+export function activeSimulationSubset(
+	allNodes: readonly SimNode[],
+	allEdges: readonly GraphEdge[],
+	rect: WorldRect,
+	sizeMultiplier = 1,
+	draggedId: string | null = null,
+): ActiveSimSubset {
+	const onScreenIds = new Set<string>();
+	const byId = new Map<string, SimNode>();
+	for (const node of allNodes) {
+		byId.set(node.id, node);
+		if (node.id === draggedId || isNodeInRect(node, node.node.r, node.node.kind, rect, sizeMultiplier)) {
+			onScreenIds.add(node.id);
+		}
+	}
+
+	const boundaryIds = new Set<string>();
+	const links: SimLink[] = [];
+	for (const edge of allEdges) {
+		if (!byId.has(edge.from) || !byId.has(edge.to)) continue;
+		const fromOn = onScreenIds.has(edge.from);
+		const toOn = onScreenIds.has(edge.to);
+		if (!fromOn && !toOn) continue;
+		if (!fromOn) boundaryIds.add(edge.from);
+		if (!toOn) boundaryIds.add(edge.to);
+		links.push({ id: edge.id, from: edge.from, to: edge.to, source: edge.from, target: edge.to });
+	}
+
+	const nodes: SimNode[] = [];
+	for (const node of allNodes) {
+		if (onScreenIds.has(node.id)) {
+			if (node.pinnedAnchor) {
+				node.pinnedAnchor = false;
+				if (node.id !== draggedId) {
+					node.fx = null;
+					node.fy = null;
+				}
+			}
+			nodes.push(node);
+		} else if (boundaryIds.has(node.id)) {
+			node.pinnedAnchor = true;
+			node.fx = node.x;
+			node.fy = node.y;
+			node.vx = 0;
+			node.vy = 0;
+			nodes.push(node);
+		} else {
+			if (node.pinnedAnchor) {
+				node.pinnedAnchor = false;
+				node.fx = null;
+				node.fy = null;
+			}
+			node.vx = 0;
+			node.vy = 0;
+		}
+	}
+
+	return { nodes, links, onScreenIds };
+}
+
+/** Rebinds an existing simulation to a new viewport-culled active subset without losing node positions. */
+export function rebindSimulation(
+	simulation: GraphSimulation,
+	activeNodes: SimNode[],
+	activeLinks: SimLink[],
+	config: GraphConfig,
+): void {
+	simulation.nodes(activeNodes);
+	configureForces(simulation, activeLinks, config);
 }
 
 /** (Re)apply the Forces and node size of `config`; call restart() afterwards to animate. */
@@ -164,6 +250,66 @@ export function neighbourMap(links: readonly SimLink[]): Map<string, Set<string>
 		add(link.to, link.from);
 	}
 	return map;
+}
+
+/** Force multiplier lost per hop away from a dragged node (depth d receives 0.5^d). */
+export const DRAG_DEPTH_DECAY = 0.5;
+/** Stop propagating drag displacement once the remaining depth factor drops below this threshold. */
+export const DRAG_MIN_WEIGHT = 1e-4;
+
+/**
+ * BFS falloff weights for connected nodes when dragging `startId`:
+ * depth 1 receives `decay` (0.5), depth 2 receives `decay^2` (0.25), depth d receives `decay^d`.
+ * `startId` itself (depth 0, factor 1) is omitted, and disconnected nodes are absent.
+ */
+export function dragPropagationWeights(
+	startId: string,
+	neighbours: ReadonlyMap<string, ReadonlySet<string>>,
+	decay = DRAG_DEPTH_DECAY,
+	minWeight = DRAG_MIN_WEIGHT,
+): Map<string, number> {
+	const weights = new Map<string, number>();
+	if (!(decay > 0) || !Number.isFinite(decay)) return weights;
+	const visited = new Set<string>([startId]);
+	const queue: Array<{ id: string; weight: number }> = [{ id: startId, weight: 1 }];
+	for (let head = 0; head < queue.length; head++) {
+		const { id, weight } = queue[head];
+		const nextWeight = weight * decay;
+		if (nextWeight < minWeight) continue;
+		const adj = neighbours.get(id);
+		if (!adj) continue;
+		for (const nextId of adj) {
+			if (visited.has(nextId)) continue;
+			visited.add(nextId);
+			weights.set(nextId, nextWeight);
+			queue.push({ id: nextId, weight: nextWeight });
+		}
+	}
+	return weights;
+}
+
+/**
+ * Shifts connected nodes in proportion to their depth-decayed drag weight so graph clusters move together.
+ * Respects viewport culling (`activeIds`) and skips pinned nodes / off-screen boundary anchors.
+ */
+export function applyDragPropagation(
+	nodesById: ReadonlyMap<string, SimNode>,
+	weights: ReadonlyMap<string, number>,
+	dx: number,
+	dy: number,
+	activeIds?: ReadonlySet<string>,
+): number {
+	if (dx === 0 && dy === 0) return 0;
+	let moved = 0;
+	for (const [id, weight] of weights) {
+		if (activeIds !== undefined && !activeIds.has(id)) continue;
+		const node = nodesById.get(id);
+		if (!node || node.pinnedAnchor || node.fx != null || node.fy != null) continue;
+		node.x += dx * weight;
+		node.y += dy * weight;
+		moved++;
+	}
+	return moved;
 }
 
 /** Edge drawn between the node outlines (so an arrowhead touches the target); null when they overlap. */
