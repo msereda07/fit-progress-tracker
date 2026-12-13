@@ -132,6 +132,12 @@ export interface GraphNode {
 	isNew?: boolean;
 	/** True for transient preview nodes added by a first-click depth-1 scan before import. */
 	preview?: boolean;
+	/** Optional explicit subject group id (used in multi-subject views for background zones & inter-subject repulsion). */
+	subjectGroup?: string;
+	/** Human-readable group name displayed on the background gradient zone. */
+	subjectGroupLabel?: string;
+	/** Owning subject metadata so multi-subject graphs open notes, scan, import, and delete against the right subject. */
+	subjectContext?: { semester: string; subject: string; folder: string };
 }
 
 export interface SectionLinks {
@@ -637,6 +643,86 @@ export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLink
 	const recordedUrls = addManifestLinks(nodes, edges, data, manifestIdToNodeId, courseId);
 	addExternals(nodes, edges, data, links, courseId, recordedUrls);
 	return { nodes, edges, bounds: boundsOf(nodes) };
+}
+
+export interface MultiSubjectLayoutInput {
+	semester: string;
+	data: ListItemsResult;
+	links?: readonly NoteLinks[];
+}
+
+const MULTI_SUBJECT_GAP = 320;
+
+/**
+ * Composes multiple subjects into a single grouped graph layout with well-spaced initial cluster centers,
+ * namespaced node/edge IDs, and per-node `subjectGroup` + `subjectContext` metadata.
+ */
+export function buildMultiSubjectGraphLayout(subjects: readonly MultiSubjectLayoutInput[]): GraphLayout {
+	if (subjects.length === 0) {
+		return { nodes: [], edges: [], bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
+	}
+	const built = subjects.map((entry) => {
+		const layout = buildGraphLayout(entry.data, entry.links ?? []);
+		const b = layout.bounds;
+		const w = Math.max(220, b.maxX - b.minX);
+		const h = Math.max(220, b.maxY - b.minY);
+		const cx = (b.minX + b.maxX) / 2;
+		const cy = (b.minY + b.maxY) / 2;
+		const radius = Math.hypot(w / 2, h / 2);
+		return { entry, layout, cx, cy, radius };
+	});
+
+	const count = built.length;
+	const maxRadius = Math.max(...built.map((b) => b.radius), 180);
+	const ringRadius =
+		count === 1
+			? 0
+			: count === 2
+				? maxRadius + MULTI_SUBJECT_GAP * 0.65
+				: Math.max(maxRadius * 1.45, (count * (maxRadius * 1.55 + MULTI_SUBJECT_GAP)) / (2 * Math.PI));
+
+	const allNodes: GraphNode[] = [];
+	const allEdges: GraphEdge[] = [];
+
+	built.forEach((item, index) => {
+		const code = item.entry.data.subject.code || `SUBJ-${index + 1}`;
+		const title = item.entry.data.subject.title ?? "";
+		const groupId = `subj:${item.entry.semester}/${code}`;
+		const groupLabel = title && title !== code ? `${code} · ${title}` : code;
+		const prefix = `${groupId}::`;
+		const angle = count === 1 ? 0 : -Math.PI / 2 + (2 * Math.PI * index) / count;
+		const targetX = ringRadius * Math.cos(angle);
+		const targetY = ringRadius * Math.sin(angle);
+		const dx = targetX - item.cx;
+		const dy = targetY - item.cy;
+		const subjectContext = {
+			semester: item.entry.semester,
+			subject: code,
+			folder: item.entry.data.subject.folder,
+		};
+
+		for (const node of item.layout.nodes) {
+			allNodes.push({
+				...node,
+				id: `${prefix}${node.id}`,
+				parent: node.parent === null ? null : `${prefix}${node.parent}`,
+				x: round(node.x + dx),
+				y: round(node.y + dy),
+				subjectGroup: groupId,
+				subjectGroupLabel: groupLabel,
+				subjectContext,
+			});
+		}
+		for (const edge of item.layout.edges) {
+			allEdges.push({
+				id: `${prefix}${edge.id}`,
+				from: `${prefix}${edge.from}`,
+				to: `${prefix}${edge.to}`,
+			});
+		}
+	});
+
+	return { nodes: allNodes, edges: allEdges, bounds: boundsOf(allNodes) };
 }
 
 function linkTooltip(link: GraphLink): string {

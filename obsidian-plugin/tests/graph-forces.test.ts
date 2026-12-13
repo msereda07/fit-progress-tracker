@@ -7,11 +7,15 @@ import {
 	WARMUP_TICKS,
 	activeSimulationSubset,
 	applyDragPropagation,
+	applyFreezeLocks,
+	clampReleaseVelocity,
+	clearFreezeLocks,
 	createSimulation,
 	dragPropagationWeights,
 	edgeSegment,
 	labelOpacity,
 	neighbourMap,
+	oneHopFreeSet,
 	parseGraphConfig,
 	rebindSimulation,
 	seedNodes,
@@ -325,3 +329,95 @@ describe("parent-outward growth and partial-subset zoom stability", () => {
 		expect(Math.hypot(fullNode.x, fullNode.y)).toBeLessThan(Math.hypot(1000, 800) - 100);
 	});
 });
+
+describe("subject cluster repulsion and Freeze mode", () => {
+	it("parses and clamps groupRepelStrength in graph config", () => {
+		expect(OBSIDIAN_GRAPH_DEFAULTS.groupRepelStrength).toBeGreaterThan(0);
+		expect(parseGraphConfig({ groupRepelStrength: 2.5 })).toEqual({ groupRepelStrength: 2.5 });
+		expect(parseGraphConfig({ groupRepelStrength: 99 })).toEqual({ groupRepelStrength: 3 });
+		expect(parseGraphConfig({ groupRepelStrength: -5 })).toEqual({ groupRepelStrength: 0 });
+	});
+
+	it("repels different subject groups into separated blobs when groupRepelStrength > 0", () => {
+		const makeClusterNodes = (): SimNode[] => [
+			{ id: "a1", node: { ...visible[0], id: "a1", x: -10, y: 0 }, x: -10, y: 0 },
+			{ id: "a2", node: { ...visible[1], id: "a2", x: -5, y: 12 }, x: -5, y: 12 },
+			{ id: "b1", node: { ...visible[2], id: "b1", x: 10, y: 0 }, x: 10, y: 0 },
+			{ id: "b2", node: { ...visible[3], id: "b2", x: 5, y: -12 }, x: 5, y: -12 },
+		];
+		const edges = [
+			{ id: "ea", from: "a1", to: "a2" },
+			{ id: "eb", from: "b1", to: "b2" },
+		];
+		const nodeGroup = new Map([
+			["a1", "IAL"],
+			["a2", "IAL"],
+			["b1", "IOS"],
+			["b2", "IOS"],
+		]);
+		const centroidDistance = (ns: SimNode[]) => {
+			const ax = (ns[0]!.x + ns[1]!.x) / 2;
+			const ay = (ns[0]!.y + ns[1]!.y) / 2;
+			const bx = (ns[2]!.x + ns[3]!.x) / 2;
+			const by = (ns[2]!.y + ns[3]!.y) / 2;
+			return Math.hypot(ax - bx, ay - by);
+		};
+
+		const withoutGroup = makeClusterNodes();
+		createSimulation(withoutGroup, edges, { ...OBSIDIAN_GRAPH_DEFAULTS, groupRepelStrength: 0 }, false, nodeGroup).simulation.tick(120);
+
+		const withGroup = makeClusterNodes();
+		createSimulation(withGroup, edges, { ...OBSIDIAN_GRAPH_DEFAULTS, groupRepelStrength: 2.0 }, false, nodeGroup).simulation.tick(120);
+
+		expect(centroidDistance(withGroup)).toBeGreaterThan(centroidDistance(withoutGroup) + 40);
+	});
+
+	it("freezes all nodes except the interacted node + its 1st-level children and preserves frozen pins across rebinds", () => {
+		const nodes = seedNodes(layout, visible, new Map());
+		const { simulation, links } = createSimulation(nodes, layout.edges, OBSIDIAN_GRAPH_DEFAULTS);
+		const adj = neighbourMap(links);
+
+		const s0 = nodes.find((n) => n.id === "section:s0")!;
+		const s1 = nodes.find((n) => n.id === "section:s1")!;
+		const s2 = nodes.find((n) => n.id === "section:s2")!;
+		const free = oneHopFreeSet(s0.id, adj);
+		expect(free.has(s0.id)).toBe(true);
+		expect(free.has("course:IAL")).toBe(true);
+		expect(free.has(s1.id)).toBe(false);
+		expect(free.has(s2.id)).toBe(false);
+
+		applyFreezeLocks(nodes, free);
+		const lockedBefore = new Map(nodes.filter((n) => !free.has(n.id)).map((n) => [n.id, { x: n.x, y: n.y }]));
+
+		// Give the interacted node + 1-level neighbor a kick, run ticks, and verify all other nodes stay completely fixed.
+		s0.vx = 10;
+		s0.vy = -8;
+		simulation.alpha(0.3).tick(25);
+
+		for (const [id, pos] of lockedBefore) {
+			const node = nodes.find((n) => n.id === id)!;
+			expect(node.frozenPin).toBe(true);
+			expect(node.x).toBe(pos.x);
+			expect(node.y).toBe(pos.y);
+		}
+
+		// Viewport rebinding must not clear frozen pins.
+		const rect = { minX: -2000, minY: -2000, maxX: 2000, maxY: 2000 };
+		activeSimulationSubset(nodes, layout.edges, rect, 1, null);
+		expect(s1.frozenPin).toBe(true);
+		expect(s1.fx).toBe(s1.x);
+
+		// Clearing freeze unlocks every node cleanly.
+		clearFreezeLocks(nodes);
+		expect(s1.frozenPin).toBe(false);
+		expect(s1.fx).toBeNull();
+		expect(s1.fy).toBeNull();
+
+		// Release velocity clamp caps excessive pointer flicks while preserving direction.
+		const clamped = clampReleaseVelocity(100, 0, 16);
+		expect(clamped.x).toBeCloseTo(16);
+		expect(clamped.y).toBeCloseTo(0);
+		expect(clampReleaseVelocity(3, 4, 16)).toEqual({ x: 3, y: 4 });
+	});
+});
+

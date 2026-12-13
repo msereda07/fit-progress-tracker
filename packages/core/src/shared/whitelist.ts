@@ -22,6 +22,15 @@ export type GraphContentType = (typeof CONTENT_TYPES)[number];
 /** All togglable types enabled by default. */
 export const DEFAULT_ALLOWED_TYPES: readonly FetchType[] = [...FETCH_TYPES];
 
+/** UI metadata for each fetch type (label and description). */
+export const TYPE_META: Readonly<Record<FetchType, { label: string; desc: string }>> = {
+	doc: { label: "Docs", desc: "PDF, DOCX, PPTX, ODT, TXT, and spreadsheets" },
+	web: { label: "Web", desc: "HTML pages and linked articles" },
+	img: { label: "Images", desc: "PNG, JPG, SVG, WEBP, GIF, and diagrams" },
+	code: { label: "Code", desc: "Source files, scripts, notebooks, configs, and archives" },
+	video: { label: "Video", desc: "MP4, WEBM, MKV, and YouTube / Vimeo links" },
+};
+
 /** Legacy Moodle activity whitelist kept for backwards compatibility. */
 export const FETCHED_ACTIVITIES: readonly string[] = ["page", "folder", "assign", "url"];
 

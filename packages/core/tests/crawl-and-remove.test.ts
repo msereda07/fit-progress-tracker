@@ -593,6 +593,86 @@ describe("tree layout, multi-link HTML sections, and depth-1 scanNodeWith", () =
 		expect(fs.existsSync(path.join(dest, "Lectures", "Week 1 Notes", "Exercises", "ex1.pdf"))).toBe(false);
 		expect(fs.existsSync(path.join(dest, "Course Home.md"))).toBe(false);
 	});
+
+	it("extracts real Moodle and HTML section names for folders instead of bare 1-2-3 headings", async () => {
+		const moodleRoutes: Record<string, RouteReply> = {
+			"/course/view.php?id=42": {
+				contentType: "text/html; charset=utf-8",
+				body: `<html><head><title>Course: Algorithms (IAL)</title></head><body>
+					<header class="page-header-headings"><h1>Algorithms (IAL)</h1></header>
+					<div id="region-main">
+						<ul class="topics">
+							<li class="section course-section main" data-for="section" data-sectionname="Obecné informace">
+								<div class="content">
+									<ul class="section">
+										<li class="activity"><h3>Inner activity heading should not rename section</h3><a href="/course/sylabus.pdf">Sylabus</a></li>
+										<li class="activity"><a href="/course/rules.pdf">Rules</a></li>
+									</ul>
+								</div>
+							</li>
+							<li class="section course-section main" data-for="section" data-sectionname="2">
+								<h3 class="sectionname">2 <span class="accesshide">Section</span></h3>
+								<div class="summarytext"><p>Dynamic Programming &amp; Trees</p></div>
+								<div class="content">
+									<a href="/course/dp1.pdf">DP Slides</a>
+									<a href="/course/dp2.pdf">Tree Notes</a>
+								</div>
+							</li>
+							<section>
+								<h2>3</h2>
+								<p>Graph Algorithms</p>
+								<a href="/course/bfs.pdf">BFS</a>
+								<a href="/course/dfs.pdf">DFS</a>
+							</section>
+						</ul>
+					</div>
+				</body></html>`,
+			},
+			"/course/sylabus.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%syl\n" },
+			"/course/rules.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%rul\n" },
+			"/course/dp1.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%dp1\n" },
+			"/course/dp2.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%dp2\n" },
+			"/course/bfs.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%bfs\n" },
+			"/course/dfs.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%dfs\n" },
+		};
+		const { origin, port } = await startRouteServer(moodleRoutes);
+		const root = tempWorkspace();
+		const dest = path.join(root, "2026-2027", "winter", "IAL");
+		const limits = {
+			...newLimits(1, 5n),
+			allowUrls: ["127.0.0.1/course"],
+			allowTypes: ["doc", "web"] as ("doc" | "web")[],
+		};
+
+		await crawlGenericWith(makeSession(origin, port), `${origin}/course/view.php?id=42`, dest, "IAL", "Algorithms", limits, stage(), new RecordingSink());
+
+		const engine = new Engine({ root });
+		const snap = await engine.listItems("2026-2027/winter", "IAL");
+		const rootItem = snap.items.find((i) => i.source_url === `${origin}/course/view.php?id=42`)!;
+		// Page title came from `.page-header-headings h1`, NOT from inner `<h2>3</h2>`.
+		expect(rootItem.title).toBe("Algorithms (IAL)");
+
+		const pageSections = snap.sections.filter((sec) => sec.id.startsWith("page-section-"));
+		const titles = pageSections.map((s) => s.title);
+		expect(titles).toEqual([
+			"Obecné informace",
+			"2 - Dynamic Programming & Trees",
+			"3 - Graph Algorithms",
+		]);
+		// None of the folders are bare numeric "1", "2", or "3".
+		for (const sec of pageSections) {
+			expect(sec.path).not.toMatch(/^\d+$/);
+		}
+		const sylabus = snap.items.find((i) => i.source_url === `${origin}/course/sylabus.pdf`)!;
+		const dp1 = snap.items.find((i) => i.source_url === `${origin}/course/dp1.pdf`)!;
+		const bfs = snap.items.find((i) => i.source_url === `${origin}/course/bfs.pdf`)!;
+		expect(sylabus.path).toBe("Obecné informace/sylabus.pdf");
+		expect(dp1.path).toBe("2 - Dynamic Programming & Trees/dp1.pdf");
+		expect(bfs.path).toBe("3 - Graph Algorithms/bfs.pdf");
+		expect(fs.existsSync(path.join(dest, sylabus.path!))).toBe(true);
+		expect(fs.existsSync(path.join(dest, dp1.path!))).toBe(true);
+		expect(fs.existsSync(path.join(dest, bfs.path!))).toBe(true);
+	});
 });
 
 

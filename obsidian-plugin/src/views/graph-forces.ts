@@ -17,6 +17,7 @@ export interface GraphConfig {
 	lineSizeMultiplier: number;
 	centerStrength: number;
 	repelStrength: number;
+	groupRepelStrength: number;
 	linkStrength: number;
 	linkDistance: number;
 }
@@ -32,6 +33,7 @@ export const OBSIDIAN_GRAPH_DEFAULTS: GraphConfig = {
 	lineSizeMultiplier: 1,
 	centerStrength: 0.518713248970312,
 	repelStrength: 10,
+	groupRepelStrength: 1.2,
 	linkStrength: 1,
 	linkDistance: 250,
 };
@@ -42,12 +44,19 @@ export const GRAPH_SLIDERS: Record<GraphSliderKey, { label: string; min: number;
 	lineSizeMultiplier: { label: "Link thickness", min: 0.1, max: 5, step: 0.01 },
 	centerStrength: { label: "Center force", min: 0, max: 1, step: 0.01 },
 	repelStrength: { label: "Repel force", min: 0, max: 20, step: 0.01 },
+	groupRepelStrength: { label: "Subject separation", min: 0, max: 3, step: 0.05 },
 	linkStrength: { label: "Link force", min: 0, max: 1, step: 0.01 },
 	linkDistance: { label: "Link distance", min: 30, max: 500, step: 1 },
 };
 
 export const DISPLAY_SLIDERS: readonly GraphSliderKey[] = ["textFadeMultiplier", "nodeSizeMultiplier", "lineSizeMultiplier"];
-export const FORCE_SLIDERS: readonly GraphSliderKey[] = ["centerStrength", "repelStrength", "linkStrength", "linkDistance"];
+export const FORCE_SLIDERS: readonly GraphSliderKey[] = [
+	"centerStrength",
+	"repelStrength",
+	"groupRepelStrength",
+	"linkStrength",
+	"linkDistance",
+];
 
 /** Keep the known keys of a graph.json (or saved settings) object, clamped to the slider ranges. */
 export function parseGraphConfig(raw: unknown): Partial<GraphConfig> {
@@ -76,6 +85,13 @@ export const CENTER_SCALE = 0.1;
 export const COLLIDE_PADDING = 6;
 /** Ticks run before the first paint: the shape is then within ~1% of settled, so Fit holds while the rest animates. */
 export const WARMUP_TICKS = 120;
+const GROUP_GAP = 140;
+const GROUP_COHESION_SCALE = 0.065;
+const GROUP_OVERLAP_PUSH = 26;
+const GROUP_SOFT_PUSH = 7;
+const CROSS_NODE_RANGE = 260;
+const CROSS_NODE_REPEL = 420;
+const CROSS_NODE_MAX_COUNT = 450;
 
 export interface SimNode extends SimulationNodeDatum {
 	id: string;
@@ -84,6 +100,8 @@ export interface SimNode extends SimulationNodeDatum {
 	y: number;
 	/** True when temporarily pinned (`fx`/`fy`) solely because this node is an off-screen 1-hop boundary anchor. */
 	pinnedAnchor?: boolean;
+	/** True when pinned in place by Freeze mode (unfrozen only when directly interacted or 1-level child). */
+	frozenPin?: boolean;
 }
 
 export interface SimLink extends SimulationLinkDatum<SimNode> {
@@ -156,7 +174,7 @@ export function seedNodes(
 				const dx = node.x - hit.ancestor.x;
 				const dy = node.y - hit.ancestor.y;
 				const dist = Math.hypot(dx, dy);
-				const angle = dist > 1e-3 ? Math.atan2(dy, dx) : (index * 2.399963229728653); // golden angle fallback
+				const angle = dist > 1e-3 ? Math.atan2(dy, dx) : index * 2.399963229728653; // golden angle fallback
 				return {
 					id: node.id,
 					node,
@@ -178,13 +196,14 @@ export function createSimulation(
 	edges: readonly GraphEdge[],
 	config: GraphConfig,
 	isPartialSubset = false,
+	nodeGroup?: ReadonlyMap<string, string>,
 ): { simulation: GraphSimulation; links: SimLink[] } {
 	const ids = new Set(nodes.map((n) => n.id));
 	const links: SimLink[] = edges
 		.filter((e) => ids.has(e.from) && ids.has(e.to))
 		.map((e) => ({ id: e.id, from: e.from, to: e.to, source: e.from, target: e.to }));
 	const simulation = forceSimulation<SimNode, SimLink>(nodes).stop();
-	configureForces(simulation, links, config, isPartialSubset);
+	configureForces(simulation, links, config, isPartialSubset, nodeGroup);
 	return { simulation, links };
 }
 
@@ -225,24 +244,28 @@ export function activeSimulationSubset(
 		if (onScreenIds.has(node.id)) {
 			if (node.pinnedAnchor) {
 				node.pinnedAnchor = false;
-				if (node.id !== draggedId) {
+				if (node.id !== draggedId && !node.frozenPin) {
 					node.fx = null;
 					node.fy = null;
 				}
 			}
 			nodes.push(node);
 		} else if (boundaryIds.has(node.id)) {
-			node.pinnedAnchor = true;
-			node.fx = node.x;
-			node.fy = node.y;
+			if (!node.frozenPin) {
+				node.pinnedAnchor = true;
+				node.fx = node.x;
+				node.fy = node.y;
+			}
 			node.vx = 0;
 			node.vy = 0;
 			nodes.push(node);
 		} else {
 			if (node.pinnedAnchor) {
 				node.pinnedAnchor = false;
-				node.fx = null;
-				node.fy = null;
+				if (!node.frozenPin) {
+					node.fx = null;
+					node.fy = null;
+				}
 			}
 			node.vx = 0;
 			node.vy = 0;
@@ -259,9 +282,154 @@ export function rebindSimulation(
 	activeLinks: SimLink[],
 	config: GraphConfig,
 	isPartialSubset = false,
+	nodeGroup?: ReadonlyMap<string, string>,
 ): void {
 	simulation.nodes(activeNodes);
-	configureForces(simulation, activeLinks, config, isPartialSubset);
+	configureForces(simulation, activeLinks, config, isPartialSubset, nodeGroup);
+}
+
+/**
+ * Custom force that keeps each subject/branch cohesive while strongly repelling nodes and centroids
+ * of *different* subjects so the graph naturally separates into clean, readable blobs.
+ */
+function createSubjectClusterForce(
+	nodeGroup: ReadonlyMap<string, string>,
+	strength: number,
+	sizeMultiplier: number,
+	isPartialSubset: boolean,
+) {
+	let simNodes: SimNode[] = [];
+
+	const force = (alpha: number): void => {
+		if (strength <= 0 || simNodes.length < 2) return;
+		const buckets = new Map<string, SimNode[]>();
+		for (const node of simNodes) {
+			const gid = nodeGroup.get(node.id);
+			if (!gid) continue;
+			const list = buckets.get(gid) ?? [];
+			list.push(node);
+			buckets.set(gid, list);
+		}
+		if (buckets.size < 2) return;
+
+		interface ClusterStats {
+			id: string;
+			nodes: SimNode[];
+			cx: number;
+			cy: number;
+			radius: number;
+		}
+		const clusters: ClusterStats[] = [];
+		for (const [id, list] of buckets) {
+			let sumX = 0;
+			let sumY = 0;
+			for (const n of list) {
+				sumX += n.x;
+				sumY += n.y;
+			}
+			const cx = sumX / list.length;
+			const cy = sumY / list.length;
+			let radius = 48;
+			for (const n of list) {
+				radius = Math.max(radius, Math.hypot(n.x - cx, n.y - cy) + n.node.r * sizeMultiplier + 24);
+			}
+			clusters.push({ id, nodes: list, cx, cy, radius });
+		}
+
+		// 1. Gentle intra-group cohesion so sibling nodes stay grouped as a blob (disabled when zoomed into a partial subset).
+		if (!isPartialSubset) {
+			const pull = GROUP_COHESION_SCALE * strength * alpha;
+			for (const c of clusters) {
+				if (c.nodes.length <= 1) continue;
+				for (const n of c.nodes) {
+					if (n.fx != null || n.fy != null) continue;
+					n.vx = (n.vx ?? 0) + (c.cx - n.x) * pull;
+					n.vy = (n.vy ?? 0) + (c.cy - n.y) * pull;
+				}
+			}
+		}
+
+		// 2. Strong blob-to-blob separation between distinct subjects.
+		for (let i = 0; i < clusters.length; i++) {
+			const a = clusters[i]!;
+			for (let j = i + 1; j < clusters.length; j++) {
+				const b = clusters[j]!;
+				let dx = b.cx - a.cx;
+				let dy = b.cy - a.cy;
+				let dist = Math.hypot(dx, dy);
+				if (dist < 1e-3) {
+					const angle = (i * 1.61803398875 + j * 2.399963229728653) % (2 * Math.PI);
+					dx = Math.cos(angle);
+					dy = Math.sin(angle);
+					dist = 1;
+				}
+				const ux = dx / dist;
+				const uy = dy / dist;
+				const minDist = a.radius + b.radius + GROUP_GAP;
+				const softLimit = minDist * 2.2;
+				let push = 0;
+				if (dist < minDist) {
+					push += ((minDist - dist) / minDist) * GROUP_OVERLAP_PUSH * strength * alpha;
+				}
+				if (dist < softLimit) {
+					push += (1 - dist / softLimit) * GROUP_SOFT_PUSH * strength * alpha;
+				}
+				if (push <= 0) continue;
+				const fx = ux * push;
+				const fy = uy * push;
+				for (const n of a.nodes) {
+					if (n.fx != null || n.fy != null) continue;
+					n.vx = (n.vx ?? 0) - fx;
+					n.vy = (n.vy ?? 0) - fy;
+				}
+				for (const n of b.nodes) {
+					if (n.fx != null || n.fy != null) continue;
+					n.vx = (n.vx ?? 0) + fx;
+					n.vy = (n.vy ?? 0) + fy;
+				}
+			}
+		}
+
+		// 3. Extra cross-group node repulsion so branches from one subject never poke into another subject's zone.
+		if (simNodes.length <= CROSS_NODE_MAX_COUNT) {
+			const crossRangeSq = CROSS_NODE_RANGE * CROSS_NODE_RANGE;
+			const factor = CROSS_NODE_REPEL * strength * alpha;
+			for (let i = 0; i < simNodes.length; i++) {
+				const a = simNodes[i]!;
+				const ga = nodeGroup.get(a.id);
+				if (!ga) continue;
+				const aPinned = a.fx != null || a.fy != null;
+				for (let j = i + 1; j < simNodes.length; j++) {
+					const b = simNodes[j]!;
+					const gb = nodeGroup.get(b.id);
+					if (!gb || ga === gb) continue;
+					const bPinned = b.fx != null || b.fy != null;
+					if (aPinned && bPinned) continue;
+					const dx = b.x - a.x;
+					const dy = b.y - a.y;
+					const distSq = dx * dx + dy * dy;
+					if (distSq >= crossRangeSq) continue;
+					const dist = Math.sqrt(distSq) || 1;
+					const impulse = (factor * (1 - dist / CROSS_NODE_RANGE)) / Math.max(dist, 24);
+					const fx = (dx / dist) * impulse;
+					const fy = (dy / dist) * impulse;
+					if (!aPinned) {
+						a.vx = (a.vx ?? 0) - fx;
+						a.vy = (a.vy ?? 0) - fy;
+					}
+					if (!bPinned) {
+						b.vx = (b.vx ?? 0) + fx;
+						b.vy = (b.vy ?? 0) + fy;
+					}
+				}
+			}
+		}
+	};
+
+	force.initialize = (nodes: SimNode[]) => {
+		simNodes = nodes;
+	};
+	return force;
 }
 
 /**
@@ -275,6 +443,7 @@ export function configureForces(
 	links: SimLink[],
 	config: GraphConfig,
 	isPartialSubset = false,
+	nodeGroup?: ReadonlyMap<string, string>,
 ): void {
 	const degree = new Map<string, number>();
 	for (const link of links) {
@@ -285,6 +454,7 @@ export function configureForces(
 	const linkStrength = (link: SimLink) =>
 		config.linkStrength / Math.max(1, Math.min(degree.get(link.from) ?? 1, degree.get(link.to) ?? 1));
 	const centerPull = isPartialSubset ? 0 : config.centerStrength * CENTER_SCALE;
+	const groupRepel = config.groupRepelStrength ?? OBSIDIAN_GRAPH_DEFAULTS.groupRepelStrength;
 	simulation
 		.force(
 			"link",
@@ -296,7 +466,70 @@ export function configureForces(
 		.force("charge", forceManyBody<SimNode>().strength(-config.repelStrength * REPEL_SCALE))
 		.force("x", forceX<SimNode>(0).strength(centerPull))
 		.force("y", forceY<SimNode>(0).strength(centerPull))
-		.force("collide", forceCollide<SimNode>((n) => n.node.r * config.nodeSizeMultiplier + COLLIDE_PADDING));
+		.force("collide", forceCollide<SimNode>((n) => n.node.r * config.nodeSizeMultiplier + COLLIDE_PADDING))
+		.force(
+			"subjectCluster",
+			nodeGroup && nodeGroup.size > 0 && groupRepel > 0
+				? createSubjectClusterForce(nodeGroup, groupRepel, config.nodeSizeMultiplier, isPartialSubset)
+				: null,
+		);
+}
+
+/**
+ * Freeze mode helper: pins every node in place (`fx = x`, `fy = y`, zero velocity) EXCEPT nodes listed in `freeIds`
+ * (typically the interacted node + its 1st-level connected neighbors).
+ */
+export function applyFreezeLocks(nodes: readonly SimNode[], freeIds?: ReadonlySet<string>): void {
+	for (const node of nodes) {
+		if (freeIds?.has(node.id)) {
+			if (node.frozenPin) {
+				node.frozenPin = false;
+				if (!node.pinnedAnchor) {
+					node.fx = null;
+					node.fy = null;
+				}
+			}
+		} else {
+			node.frozenPin = true;
+			node.fx = node.x;
+			node.fy = node.y;
+			node.vx = 0;
+			node.vy = 0;
+		}
+	}
+}
+
+/** Releases all Freeze-mode pins while keeping off-screen boundary anchors untouched. */
+export function clearFreezeLocks(nodes: readonly SimNode[]): void {
+	for (const node of nodes) {
+		if (!node.frozenPin) continue;
+		node.frozenPin = false;
+		if (!node.pinnedAnchor) {
+			node.fx = null;
+			node.fy = null;
+		}
+		node.vx = 0;
+		node.vy = 0;
+	}
+}
+
+/** Returns the set containing `centerId` and its direct 1-level connected neighbors. */
+export function oneHopFreeSet(centerId: string, neighbours: ReadonlyMap<string, ReadonlySet<string>>): Set<string> {
+	const set = new Set<string>([centerId]);
+	const adj = neighbours.get(centerId);
+	if (adj) {
+		for (const id of adj) set.add(id);
+	}
+	return set;
+}
+
+/** Clamps a pointer release velocity vector to a safe upper speed so inertia feels crisp without flinging nodes away. */
+export function clampReleaseVelocity(vx: number, vy: number, maxSpeed = 16): Point {
+	const speed = Math.hypot(vx, vy);
+	if (!Number.isFinite(speed) || speed === 0) return { x: 0, y: 0 };
+	if (speed <= maxSpeed) return { x: vx, y: vy };
+	const scale = maxSpeed / speed;
+	return { x: vx * scale, y: vy * scale };
 }
 
 export function neighbourMap(links: readonly SimLink[]): Map<string, Set<string>> {

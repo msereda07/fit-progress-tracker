@@ -872,7 +872,49 @@ export class MoodleSession {
 			await response.close();
 		}
 	}
+
+	/**
+	 * Lightweight HTML probe for start-page structure detection.
+	 * Uses available session cookies (Moodle/FIT/site) without failing hard on login redirects or 401/403.
+	 */
+	async probeHtml(inputUrl: URL): Promise<ProbeHtmlResult> {
+		const start = new URL(inputUrl.href);
+		start.hash = "";
+		const op = startOperation(Math.min(this.deadlines.total, 20_000));
+		let response: Fetched;
+		try {
+			response = await this.fetch(start, true, false, op);
+		} catch (error) {
+			if (error instanceof LiveError && (error.stage === "session" || error.code === "login-page")) {
+				return { kind: "auth_required", finalUrl: start.href };
+			}
+			throw error;
+		}
+		try {
+			if (response.status === 401 || response.status === 403) {
+				return { kind: "auth_required", finalUrl: response.url.href };
+			}
+			if (!response.ok) throw new LiveError("page", "http-status");
+			const isHtmlPage = HTML_MIMES.includes(response.mime) && !response.attachment;
+			if (!isHtmlPage) {
+				return { kind: "non_html", finalUrl: response.url.href };
+			}
+			const bytes = await response.collect(PAGE_BYTES, new LiveError("page", "page-limit"));
+			const html = decodePublicPage(bytes, response.charset);
+			if (isSignInUrl(response.url) || loginHtml(html)) {
+				return { kind: "auth_required", finalUrl: response.url.href };
+			}
+			return { kind: "html", finalUrl: response.url.href, html };
+		} finally {
+			await response.close();
+		}
+	}
 }
+
+export type ProbeHtmlResult =
+	| { kind: "html"; finalUrl: string; html: string }
+	| { kind: "auth_required"; finalUrl: string }
+	| { kind: "non_html"; finalUrl: string };
 
 export type FetchedResource =
 	| { kind: "web"; url: string; finalUrl: string; html: string; mime: string }

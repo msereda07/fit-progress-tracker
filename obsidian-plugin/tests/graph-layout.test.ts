@@ -8,6 +8,7 @@ import {
 	actualSizeViewport,
 	boundsOf,
 	buildGraphLayout,
+	buildMultiSubjectGraphLayout,
 	fitViewport,
 	isEdgeInRect,
 	isNodeInRect,
@@ -454,4 +455,36 @@ describe("graph layout edge cases and viewport", () => {
 		expect(isEdgeInRect({ x: -200, y: -200 }, { x: 200, y: -150 }, rect)).toBe(false);
 		expect(isEdgeInRect({ x: -100, y: 100 }, { x: 300, y: 200 }, rect)).toBe(false);
 	});
+
+	it("builds a multi-subject grouped layout with namespaced IDs, separated cluster centers, and subjectContext", () => {
+		const ial: ListItemsResult = {
+			...empty,
+			subject: { code: "IAL", title: "Algorithms", manifest: "/x/IAL/IAL.toml", folder: "/x/IAL" },
+			sections: [{ id: "s1", title: "Lectures", path: "Lectures", source_url: null }],
+			items: [],
+		};
+		const ios: ListItemsResult = {
+			...empty,
+			subject: { code: "IOS", title: "Operating Systems", manifest: "/x/IOS/IOS.toml", folder: "/x/IOS" },
+			sections: [{ id: "s1", title: "Labs", path: "Labs", source_url: null }],
+			items: [],
+		};
+
+		const multi = buildMultiSubjectGraphLayout([
+			{ semester: SEMESTER, data: ial, links: [] },
+			{ semester: SEMESTER, data: ios, links: [] },
+		]);
+
+		expect(new Set(multi.nodes.map((n) => n.id)).size).toBe(multi.nodes.length);
+		const ialCourse = multi.nodes.find((n) => n.subjectGroup === `subj:${SEMESTER}/IAL` && n.kind === "course")!;
+		const iosCourse = multi.nodes.find((n) => n.subjectGroup === `subj:${SEMESTER}/IOS` && n.kind === "course")!;
+		expect(ialCourse).toBeDefined();
+		expect(iosCourse).toBeDefined();
+		expect(ialCourse.subjectGroupLabel).toBe("IAL · Algorithms");
+		expect(iosCourse.subjectGroupLabel).toBe("IOS · Operating Systems");
+		expect(ialCourse.subjectContext).toEqual({ semester: SEMESTER, subject: "IAL", folder: "/x/IAL" });
+		expect(iosCourse.subjectContext).toEqual({ semester: SEMESTER, subject: "IOS", folder: "/x/IOS" });
+		expect(Math.hypot(ialCourse.x - iosCourse.x, ialCourse.y - iosCourse.y)).toBeGreaterThan(200);
+	});
 });
+

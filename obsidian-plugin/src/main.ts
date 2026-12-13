@@ -13,12 +13,12 @@ import { MOODLE_ORIGIN, withSiteCookies } from "./session-model";
 import { SiteSignIn } from "./views/sign-in";
 import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
 import { MoodleConnection } from "./session";
-import { tagInput } from "./tag-input";
 import {
 	DEFAULT_ALLOWED_TYPES,
 	DEFAULT_ALLOWED_URLS,
 	DEFAULT_START_PAGE,
 	FETCH_TYPES,
+	TYPE_META,
 	normalizeStartPage,
 	normalizeType,
 	normalizeUrlRule,
@@ -57,14 +57,6 @@ const DEFAULT_SETTINGS: FitTrackerSettings = {
 	workspaceRoot: "",
 	semester: "",
 	rememberDevice: true,
-};
-
-const TYPE_DESCRIPTIONS: Readonly<Record<FetchType, { name: string; desc: string }>> = {
-	doc: { name: "Documents (doc)", desc: "PDF, DOCX, PPTX, ODT, TXT, and spreadsheets." },
-	web: { name: "Web pages (web)", desc: "HTML pages and linked articles." },
-	img: { name: "Images (img)", desc: "PNG, JPG, SVG, WEBP, GIF, and diagrams." },
-	code: { name: "Code (code)", desc: "Source files, scripts, notebooks, configs, and archives." },
-	video: { name: "Video (video)", desc: "MP4, WEBM, MKV, and YouTube / Vimeo links." },
 };
 
 export default class FitTrackerPlugin extends Plugin {
@@ -207,6 +199,19 @@ export default class FitTrackerPlugin extends Plugin {
 			siteCookies: () => sites.cookies(),
 			rememberDevice: () => this.settings.rememberDevice,
 			startPage: () => this.settings.startPage,
+			crawlSettings: () => ({
+				depth: this.settings.depth,
+				allowUrls: [...this.settings.allowUrls],
+				allowTypes: [...this.settings.allowTypes],
+			}),
+			updateCrawlSettings: async (patch) => {
+				if (typeof patch.depth === "number" && Number.isInteger(patch.depth)) {
+					this.settings.depth = Math.max(0, Math.min(MAX_DEPTH, patch.depth));
+				}
+				if (patch.allowUrls !== undefined) this.settings.allowUrls = [...patch.allowUrls];
+				if (patch.allowTypes !== undefined) this.settings.allowTypes = [...patch.allowTypes];
+				await this.saveSettings();
+			},
 			openSettings,
 			backend: () => this.backend(),
 			workspaceRoot: () => this.workspaceRoot(),
@@ -432,7 +437,7 @@ class FitTrackerSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Crawl depth")
-			.setDesc("How many link levels the crawler follows from the start page. 0 imports the start page only; 1 (default) also imports direct links. Out-of-range links appear gray in the graph.")
+			.setDesc("Link levels a crawl follows from the start page (0 = start page only).")
 			.addSlider((slider) =>
 				slider
 					.setLimits(0, MAX_DEPTH, 1)
@@ -444,37 +449,38 @@ class FitTrackerSettingTab extends PluginSettingTab {
 					}),
 			);
 
-		const urlsSetting = new Setting(containerEl)
-			.setName("Allowed page URLs")
-			.setDesc("Whitelist of hosts (with subdomains) or host/path prefixes the crawler may follow. Links outside this list appear as gray nodes in the graph.");
-		tagInput(urlsSetting.controlEl, {
-			values: this.plugin.settings.allowUrls,
-			noun: "URL rule",
-			normalize: normalizeUrlRule,
-			onChange: async (values) => {
-				this.plugin.settings.allowUrls = values;
-				await this.plugin.saveSettings();
-			},
-		});
-		urlsSetting.addExtraButton((button) =>
-			button
-				.setIcon("rotate-ccw")
-				.setTooltip("Restore defaults")
-				.onClick(async () => {
-					this.plugin.settings.allowUrls = [...DEFAULT_ALLOWED_URLS];
-					await this.plugin.saveSettings();
-					this.display();
-				}),
-		);
-
 		new Setting(containerEl)
-			.setName("Allowed content types")
-			.setDesc("Toggle which content types the crawler imports. Disabled types stay as gray link nodes (click twice in the graph to import anyway). Deleting a node in the graph turns it into a link node.")
-			.setHeading()
+			.setName("Allowed page URLs")
+			.setDesc("Comma-separated hosts or host/path prefixes (e.g. moodle.vut.cz, fit.vut.cz/course). Subdomains are included.")
+			.addTextArea((text) =>
+				text
+					.setPlaceholder(DEFAULT_ALLOWED_URLS.join(", "))
+					.setValue(this.plugin.settings.allowUrls.join(", "))
+					.onChange(async (value) => {
+						const urls = value.split(",").map((u) => u.trim()).filter((u) => u !== "");
+						const normalized = urls.map((u) => normalizeUrlRule(u)).filter((u): u is string => u !== undefined);
+						this.plugin.settings.allowUrls = [...new Set(normalized)];
+						await this.plugin.saveSettings();
+					}),
+			)
 			.addExtraButton((button) =>
 				button
 					.setIcon("rotate-ccw")
-					.setTooltip("Enable all types")
+					.setTooltip("Reset to defaults")
+					.onClick(async () => {
+						this.plugin.settings.allowUrls = [...DEFAULT_ALLOWED_URLS];
+						await this.plugin.saveSettings();
+						this.display();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Allowed content types")
+			.setDesc("Toggle which resource types the crawler fetches automatically.")
+			.addExtraButton((button) =>
+				button
+					.setIcon("check-square")
+					.setTooltip("Enable all")
 					.onClick(async () => {
 						this.plugin.settings.allowTypes = [...DEFAULT_ALLOWED_TYPES];
 						await this.plugin.saveSettings();
@@ -482,19 +488,25 @@ class FitTrackerSettingTab extends PluginSettingTab {
 					}),
 			);
 
+		// Add checkboxes for each fetch type
 		for (const type of FETCH_TYPES) {
-			const meta = TYPE_DESCRIPTIONS[type];
+			const meta = TYPE_META[type];
 			new Setting(containerEl)
-				.setName(meta.name)
+				.setName(meta.label)
 				.setDesc(meta.desc)
 				.addToggle((toggle) =>
-					toggle.setValue(this.plugin.settings.allowTypes.includes(type)).onChange(async (enabled) => {
-						const set = new Set(this.plugin.settings.allowTypes);
-						if (enabled) set.add(type);
-						else set.delete(type);
-						this.plugin.settings.allowTypes = FETCH_TYPES.filter((t) => set.has(t));
-						await this.plugin.saveSettings();
-					}),
+					toggle
+						.setValue(this.plugin.settings.allowTypes.includes(type))
+						.onChange(async (value) => {
+							if (value) {
+								if (!this.plugin.settings.allowTypes.includes(type)) {
+									this.plugin.settings.allowTypes.push(type);
+								}
+							} else {
+								this.plugin.settings.allowTypes = this.plugin.settings.allowTypes.filter((t) => t !== type);
+							}
+							await this.plugin.saveSettings();
+						}),
 				);
 		}
 

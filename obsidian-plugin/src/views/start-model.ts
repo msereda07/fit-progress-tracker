@@ -2,7 +2,17 @@
 // model, import result model. Must not import "obsidian": it is unit-tested in Node.
 
 import { isAbsolute, join, relative, sep } from "path";
-import type { AdoptNeed, AdoptResult, Attachment, ImportEvent, Item, ListItemsResult, NoteLinks } from "../contract";
+import type {
+	AdoptNeed,
+	AdoptResult,
+	Attachment,
+	CatalogSemester,
+	ImportEvent,
+	Item,
+	ListItemsResult,
+	NoteLinks,
+	StartPageCatalog,
+} from "../contract";
 
 // ---- semesters and counts ----
 
@@ -542,6 +552,106 @@ export function crawlDestination(
 		: "";
 	const folder = slug ? `${code}-${slug}` : code;
 	return { ok: true, code, title, destination: join(workspaceRoot, ...semester.split("/"), folder) };
+}
+
+// ---- start-page semester/subject catalog selection ----
+
+export type SemesterCheckState = "none" | "some" | "all";
+
+export interface CatalogCrawlTarget {
+	semester: string;
+	code: string;
+	title: string;
+	url: string;
+	destination: string;
+}
+
+/** Stable selection key for a subject inside a detected catalog semester. */
+export function catalogSubjectKey(semesterId: string, subjectUrl: string): string {
+	return `${semesterId}\0${subjectUrl}`;
+}
+
+/** Returns whether none, some, or all subjects in `semester` are currently selected. */
+export function semesterCheckState(semester: CatalogSemester, selected: ReadonlySet<string>): SemesterCheckState {
+	if (semester.subjects.length === 0) return "none";
+	let count = 0;
+	for (const subject of semester.subjects) {
+		if (selected.has(catalogSubjectKey(semester.id, subject.url))) count += 1;
+	}
+	if (count === 0) return "none";
+	return count === semester.subjects.length ? "all" : "some";
+}
+
+/**
+ * Toggles all subjects in a detected semester. Checking a semester selects all of its
+ * subjects and expands its subject list so the user can review or fine-tune individual picks.
+ */
+export function toggleSemesterSelection(
+	semester: CatalogSemester,
+	selected: ReadonlySet<string>,
+	expanded: ReadonlySet<string>,
+	checked: boolean,
+): { selected: Set<string>; expanded: Set<string> } {
+	const nextSelected = new Set(selected);
+	const nextExpanded = new Set(expanded);
+	if (checked) {
+		for (const subject of semester.subjects) {
+			nextSelected.add(catalogSubjectKey(semester.id, subject.url));
+		}
+		nextExpanded.add(semester.id);
+	} else {
+		for (const subject of semester.subjects) {
+			nextSelected.delete(catalogSubjectKey(semester.id, subject.url));
+		}
+	}
+	return { selected: nextSelected, expanded: nextExpanded };
+}
+
+/** Resolves all selected catalog subjects into crawl destinations (using each semester's normalized key when valid). */
+export function selectedCatalogTargets(
+	catalog: StartPageCatalog,
+	selected: ReadonlySet<string>,
+	workspaceRoot: string,
+	fallbackSemester: string,
+): { ok: true; targets: CatalogCrawlTarget[] } | { ok: false; message: string } {
+	if (!workspaceRoot) return { ok: false, message: "No workspace root configured." };
+	const targets: CatalogCrawlTarget[] = [];
+	const usedCodes = new Map<string, Set<string>>();
+
+	for (const semester of catalog.semesters) {
+		const semKey = semester.semester_key && isSemester(semester.semester_key) ? semester.semester_key : fallbackSemester;
+		for (const subject of semester.subjects) {
+			if (!selected.has(catalogSubjectKey(semester.id, subject.url))) continue;
+			if (!isSemester(semKey)) {
+				return { ok: false, message: "Choose or add a semester first." };
+			}
+			const baseCode = (subject.code?.replace(/[^A-Za-z0-9]/g, "").toUpperCase() || defaultCrawlCode(subject.url)).slice(0, 12);
+			let code = /^[A-Z0-9]+$/.test(baseCode) ? baseCode : defaultCrawlCode(subject.url);
+			const seen = usedCodes.get(semKey) ?? new Set<string>();
+			if (seen.has(code)) {
+				let n = 2;
+				while (seen.has(`${code}${n}`)) n += 1;
+				code = `${code}${n}`;
+			}
+			seen.add(code);
+			usedCodes.set(semKey, seen);
+
+			const dest = crawlDestination(workspaceRoot, semKey, code, subject.title, subject.url);
+			if (!dest.ok) return dest;
+			targets.push({
+				semester: semKey,
+				code: dest.code,
+				title: subject.title,
+				url: subject.url,
+				destination: dest.destination,
+			});
+		}
+	}
+
+	if (targets.length === 0) {
+		return { ok: false, message: "Select at least one subject to fetch." };
+	}
+	return { ok: true, targets };
 }
 
 // ---- errors ----

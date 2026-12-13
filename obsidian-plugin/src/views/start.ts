@@ -3,10 +3,20 @@
 
 import { DropdownComponent, FuzzySuggestModal, ItemView, Modal, Notice, TFolder, ToggleComponent, setIcon } from "obsidian";
 import type { App, Plugin, WorkspaceLeaf } from "obsidian";
-import { DEFAULT_ALLOWED_TYPES, DEFAULT_ALLOWED_URLS, DEFAULT_START_PAGE, normalizeStartPage } from "../../../packages/core/src/shared/whitelist";
+import {
+	DEFAULT_ALLOWED_TYPES,
+	DEFAULT_ALLOWED_URLS,
+	DEFAULT_START_PAGE,
+	FETCH_TYPES,
+	TYPE_META,
+	normalizeStartPage,
+	normalizeUrlRule,
+	type FetchType,
+} from "../../../packages/core/src/shared/whitelist";
 import { BackendError } from "../backend";
 import type { Backend, EventRun } from "../backend";
-import type { AdoptResult, ImportEvent, NoteLinks } from "../contract";
+import type { AdoptResult, ImportEvent, NoteLinks, StartPageCatalog } from "../contract";
+import { tagInput } from "../tag-input";
 import { filterLinks, importMoreLabel, linkCount, linksNeedSession } from "./start-model";
 import type { MoodleConnection } from "../session";
 import { MOODLE_ORIGIN, signInRequests, withSiteCookies } from "../session-model";
@@ -15,6 +25,7 @@ import {
 	activitySubject,
 	adoptRows,
 	adoptSummary,
+	catalogSubjectKey,
 	checkCodeTitle,
 	countLabel,
 	crawlDestination,
@@ -34,9 +45,12 @@ import {
 	progressFraction,
 	reduceEvent,
 	savedImportDestination,
+	selectedCatalogTargets,
+	semesterCheckState,
 	semesterLabel,
 	semesterOptions,
 	startActivity,
+	toggleSemesterSelection,
 	vaultFolderChoices,
 	visibleRows,
 	type Activity,
@@ -52,6 +66,14 @@ export const VIEW_TYPE = "fit-tracker-start";
 export type { ImportedSubject } from "./start-model";
 
 const ADD_SEMESTER = "__add-semester__";
+const MAX_CRAWL_DEPTH = 5;
+const PROBE_DEBOUNCE_MS = 550;
+
+export interface CrawlSettingsState {
+	depth: number;
+	allowUrls: string[];
+	allowTypes: FetchType[];
+}
 
 export interface StartDeps {
 	backend(): Backend;
@@ -59,6 +81,10 @@ export interface StartDeps {
 	rememberDevice(): boolean;
 	/** Default start page URL from plugin settings (defaults to FIT Moodle). */
 	startPage?(): string;
+	/** Live crawl settings (depth + URL/type whitelists) edited in Fetch -> Additional settings. */
+	crawlSettings?(): CrawlSettingsState;
+	/** Persists changes made in Fetch -> Additional settings. */
+	updateCrawlSettings?(patch: Partial<CrawlSettingsState>): void | Promise<void>;
 	/** Open plugin settings tab. */
 	openSettings?(): void;
 	/** Folder holding the semester folders (`--root`). */
@@ -135,6 +161,21 @@ export class StartView extends ItemView {
 	private crawlUrlEdited = false;
 	private crawlCode = "";
 	private crawlTitle = "";
+	private probeTimer: number | null = null;
+	private probeSeq = 0;
+	private probedUrl: string | null = null;
+	private probing = false;
+	private probeError: string | null = null;
+	private catalog: StartPageCatalog | null = null;
+	private catalogSelected = new Set<string>();
+	private catalogExpanded = new Set<string>();
+	private catalogEl: HTMLElement | null = null;
+	private metaFieldsEl: HTMLElement | null = null;
+	private crawlBtnEl: HTMLButtonElement | null = null;
+	private additionalOpen = false;
+	private additionalSummaryEl: HTMLElement | null = null;
+	private cancelBatch = false;
+	private lastMoodleState = "";
 
 	constructor(leaf: WorkspaceLeaf, deps: StartDeps) {
 		super(leaf);
@@ -157,28 +198,129 @@ export class StartView extends ItemView {
 		return this.deps.startPage?.() || DEFAULT_START_PAGE;
 	}
 
+	private currentCrawlSettings(): CrawlSettingsState {
+		if (this.deps.crawlSettings) return this.deps.crawlSettings();
+		const backend = this.deps.backend();
+		return {
+			depth: backend.depth ?? 1,
+			allowUrls: [...(backend.allowUrls ?? DEFAULT_ALLOWED_URLS)],
+			allowTypes: [...(backend.allowTypes ?? DEFAULT_ALLOWED_TYPES)],
+		};
+	}
+
+	private async saveCrawlSettings(patch: Partial<CrawlSettingsState>): Promise<void> {
+		if (this.deps.updateCrawlSettings) {
+			await this.deps.updateCrawlSettings(patch);
+		}
+		this.updateAdditionalSummary();
+	}
+
 	async onOpen(): Promise<void> {
 		this.contentEl.addClass("fit-tracker", "fit-start");
 		this.remember = this.deps.rememberDevice();
 		this.crawlUrl = this.configuredStartPage();
 		this.crawlUrlEdited = false;
+		this.lastMoodleState = this.deps.moodle.state;
 		this.register(
 			this.deps.moodle.subscribe(() => {
+				const prev = this.lastMoodleState;
+				this.lastMoodleState = this.deps.moodle.state;
 				this.render();
+				if (prev !== this.lastMoodleState && (this.lastMoodleState === "connected" || this.lastMoodleState === "disconnected")) {
+					this.scheduleProbeStartPage(0, true);
+				}
 			}),
 		);
 		this.render();
 		await this.refresh();
+		this.scheduleProbeStartPage(0, true);
 	}
 
 	async onClose(): Promise<void> {
 		if (this.frame) window.cancelAnimationFrame(this.frame);
+		this.clearProbeTimer();
+		this.probeSeq++;
+		this.cancelBatch = true;
 		this.run?.cancel();
 		this.contentEl.empty();
 	}
 
+	private clearProbeTimer(): void {
+		if (this.probeTimer !== null) {
+			window.clearTimeout(this.probeTimer);
+			this.probeTimer = null;
+		}
+	}
+
+	/**
+	 * Debounced probe of the start page URL to check whether it exposes a semester -> subject structure.
+	 * Updates only the catalog section & CTA button in place so typing in the URL field never loses focus.
+	 */
+	private scheduleProbeStartPage(delayMs = PROBE_DEBOUNCE_MS, force = false): void {
+		this.clearProbeTimer();
+		const normalized = normalizeStartPage(this.crawlUrl);
+		if (!normalized) {
+			this.probeSeq++;
+			this.probing = false;
+			this.probedUrl = null;
+			this.probeError = null;
+			this.catalog = null;
+			this.catalogSelected.clear();
+			this.catalogExpanded.clear();
+			this.renderCatalogSection();
+			return;
+		}
+		if (!force && normalized === this.probedUrl && !this.probing) return;
+		if (normalized !== this.probedUrl) {
+			this.catalog = null;
+			this.catalogSelected.clear();
+			this.catalogExpanded.clear();
+			this.probeError = null;
+		}
+		if (delayMs <= 0) {
+			void this.runProbeStartPage(normalized);
+			return;
+		}
+		this.probeTimer = window.setTimeout(() => {
+			this.probeTimer = null;
+			void this.runProbeStartPage(normalized);
+		}, delayMs);
+	}
+
+	private async runProbeStartPage(url: string): Promise<void> {
+		const seq = ++this.probeSeq;
+		this.probing = true;
+		this.probeError = null;
+		this.renderCatalogSection();
+		try {
+			const moodle = this.deps.moodle.state === "connected" ? await this.deps.moodle.payload().catch(() => null) : null;
+			const session = withSiteCookies(moodle, await this.siteCookies());
+			const result = await this.deps.backend().probeStartPage(session, url);
+			if (seq !== this.probeSeq) return;
+			const changed = this.probedUrl !== url || !this.catalog?.structured;
+			this.probedUrl = url;
+			this.probing = false;
+			this.catalog = result;
+			if (changed) {
+				this.catalogSelected.clear();
+				this.catalogExpanded.clear();
+			}
+			this.renderCatalogSection();
+		} catch (error) {
+			if (seq !== this.probeSeq) return;
+			this.probing = false;
+			this.probedUrl = url;
+			this.catalog = null;
+			this.catalogSelected.clear();
+			this.catalogExpanded.clear();
+			this.probeError = error instanceof Error ? error.message : String(error);
+			this.renderCatalogSection();
+		}
+	}
+
 	/** Re-read semesters and the local subject count. */
 	async refresh(): Promise<void> {
+		const prevUrl = this.crawlUrl;
 		if (!this.crawlUrlEdited) this.crawlUrl = this.configuredStartPage();
 		try {
 			const backend = this.deps.backend();
@@ -191,14 +333,23 @@ export class StartView extends ItemView {
 			this.error = describeError(error);
 		}
 		this.render();
+		if (this.crawlUrl !== prevUrl) {
+			this.scheduleProbeStartPage(0, true);
+		}
 	}
 
-	/** Generic BFS crawl from the configured or entered start page URL, respecting depth and whitelists. */
+	/** Generic BFS crawl from the start page URL — or batch-fetches every selected subject from a detected catalog. */
 	async startCrawl(): Promise<void> {
 		if (isActive(this.activity)) return;
 		this.error = null;
 		this.plan = null;
 		this.result = null;
+		this.cancelBatch = false;
+
+		if (this.catalog?.structured && this.catalogSelected.size > 0) {
+			await this.startCatalogCrawl();
+			return;
+		}
 
 		const url = normalizeStartPage(this.crawlUrl);
 		if (!url) {
@@ -253,6 +404,84 @@ export class StartView extends ItemView {
 		await this.refreshCount();
 		await this.notifyImported(subject);
 		this.render();
+	}
+
+	/** Sequentially crawls every subject selected in the detected semester/subject catalog. */
+	private async startCatalogCrawl(): Promise<void> {
+		if (!this.catalog) return;
+		const resolved = selectedCatalogTargets(this.catalog, this.catalogSelected, this.deps.workspaceRoot(), this.semester);
+		if (!resolved.ok) {
+			this.error = { code: "usage", title: "Cannot fetch selected subjects", message: resolved.message };
+			this.render();
+			return;
+		}
+
+		const targets = resolved.targets;
+		const moodle = this.deps.moodle.state === "connected" ? await this.deps.moodle.payload().catch(() => null) : null;
+		const session = withSiteCookies(moodle, await this.siteCookies());
+		let lastSubject: ImportedSubject | null = null;
+		let lastSnapshot = null;
+		let importedCount = 0;
+
+		for (let i = 0; i < targets.length; i++) {
+			if (this.cancelBatch) {
+				const base = this.activity ?? startActivity("crawl");
+				this.activity = finishActivity(base, "cancelled");
+				this.render();
+				return;
+			}
+			const target = targets[i]!;
+			const prefix = targets.length > 1 ? `[${i + 1}/${targets.length}] ` : "";
+			this.activity = startActivity("crawl", `${prefix}${activitySubject(target.code, target.title) ?? target.code}`);
+			this.render();
+
+			try {
+				const run = this.begin(
+					this.deps.backend().crawl(session, target.url, target.destination, target.code, target.title, (e) => this.onEvent(e)),
+				);
+				await run.done;
+			} catch (error) {
+				if (!(error instanceof BackendError && error.code === "partial")) {
+					if (error instanceof BackendError && error.code === "auth_expired") this.deps.moodle.expired();
+					this.failActivity(error);
+					this.run = null;
+					this.render();
+					return;
+				}
+			}
+			this.run = null;
+			if (!(await this.retrySignIns(target.semester, target.code, target.code))) {
+				this.render();
+				return;
+			}
+			const snapshot = await this.deps
+				.backend()
+				.listItems(target.semester, target.code)
+				.catch(() => null);
+			const subject: ImportedSubject = {
+				semester: target.semester,
+				code: target.code,
+				manifest: snapshot?.subject.manifest ?? `${target.destination}/${target.code}.toml`,
+				source: "import",
+			};
+			lastSubject = subject;
+			lastSnapshot = snapshot;
+			importedCount += 1;
+			await this.notifyImported(subject);
+		}
+
+		if (lastSubject) {
+			const outcome = importOutcome(lastSnapshot);
+			if (importedCount > 1) {
+				outcome.headline = `${importedCount} subjects imported`;
+			}
+			this.result = { outcome, subject: lastSubject };
+		}
+		const base = this.activity ?? startActivity("crawl");
+		this.activity = finishActivity(base, "done", {
+			summary: importedCount > 1 ? `${importedCount} subjects fetched` : undefined,
+		});
+		await this.refresh();
 	}
 
 	private async refreshCount(): Promise<void> {
@@ -336,6 +565,7 @@ export class StartView extends ItemView {
 	}
 
 	private cancelRun(): void {
+		this.cancelBatch = true;
 		if (!this.run || !this.activity) return;
 		this.run.cancel();
 		this.activity = markCancelling(this.activity);
@@ -582,13 +812,12 @@ export class StartView extends ItemView {
 
 	private renderCrawl(parent: HTMLElement): void {
 		const moodle = this.deps.moodle;
-		const backend = this.deps.backend();
 		const card = parent.createDiv({ cls: "fit-start-card fit-start-moodle" });
 
 		const head = card.createDiv({ cls: "fit-start-card-head" });
 		const titleWrap = head.createDiv({ cls: "fit-start-card-head is-start" });
 		setIcon(titleWrap.createSpan({ cls: "fit-start-card-icon" }), "globe");
-		titleWrap.createEl("h3", { text: "Web & Moodle crawl", cls: "fit-start-card-title" });
+		titleWrap.createEl("h3", { text: "Fetch", cls: "fit-start-card-title" });
 
 		if (moodle.state === "connected") {
 			const status = head.createDiv({ cls: "fit-start-connection" });
@@ -612,6 +841,7 @@ export class StartView extends ItemView {
 					this.crawlUrl = this.configuredStartPage();
 					this.crawlUrlEdited = false;
 					this.render();
+					this.scheduleProbeStartPage(0, true);
 				});
 		}
 		const urlInput = urlField.createEl("input", {
@@ -623,12 +853,19 @@ export class StartView extends ItemView {
 		urlInput.addEventListener("input", () => {
 			this.crawlUrl = urlInput.value;
 			this.crawlUrlEdited = true;
+			this.scheduleProbeStartPage(PROBE_DEBOUNCE_MS);
+		});
+		urlInput.addEventListener("change", () => {
+			this.scheduleProbeStartPage(0);
 		});
 		urlInput.addEventListener("keydown", (event) => {
 			if (event.key === "Enter") void this.startCrawl();
 		});
 
+		this.catalogEl = form.createDiv({ cls: "fit-start-catalog-host" });
+
 		const metaFields = form.createDiv({ cls: "fit-start-fields-row" });
+		this.metaFieldsEl = metaFields;
 		const codeField = metaFields.createEl("label", { cls: "fit-start-field" });
 		codeField.createSpan({ text: "Subject code", cls: "fit-start-small fit-start-strong" });
 		const codeInput = codeField.createEl("input", {
@@ -659,24 +896,13 @@ export class StartView extends ItemView {
 			if (event.key === "Enter") void this.startCrawl();
 		});
 
-		const depth = backend.depth ?? 1;
-		const urlsCount = (backend.allowUrls ?? DEFAULT_ALLOWED_URLS).length;
-		const types = backend.allowTypes ?? DEFAULT_ALLOWED_TYPES;
-		const summaryRow = card.createDiv({ cls: "fit-start-row" });
-		summaryRow.createSpan({
-			text: `Depth ${depth} \u00b7 ${urlsCount} URL rule${urlsCount === 1 ? "" : "s"} \u00b7 Types: ${types.length > 0 ? types.join(", ") : "none"}`,
-			cls: "fit-start-small fit-start-muted",
-		});
-		if (this.deps.openSettings) {
-			summaryRow
-				.createEl("button", { text: "Crawl settings", cls: "fit-start-link is-small", attr: { type: "button" } })
-				.addEventListener("click", () => this.deps.openSettings?.());
-		}
+		this.renderAdditionalSettings(card);
 
 		const actions = card.createDiv({ cls: "fit-start-actions" });
-		const crawlBtn = actions.createEl("button", { text: "Crawl & Import", cls: "mod-cta" });
+		const crawlBtn = actions.createEl("button", { text: "Fetch", cls: "mod-cta" });
 		crawlBtn.disabled = isActive(this.activity);
 		crawlBtn.addEventListener("click", () => void this.startCrawl());
+		this.crawlBtnEl = crawlBtn;
 
 		if (moodle.state !== "connected") {
 			const login = actions.createEl("button", {
@@ -700,6 +926,272 @@ export class StartView extends ItemView {
 				cls: "fit-start-small fit-start-muted",
 			});
 		}
+
+		this.renderCatalogSection();
+	}
+
+	private updateCrawlButton(): void {
+		const count = this.catalog?.structured ? this.catalogSelected.size : 0;
+		if (this.crawlBtnEl) {
+			if (count > 0) {
+				this.crawlBtnEl.setText(`Fetch ${count} ${count === 1 ? "subject" : "subjects"}`);
+			} else {
+				this.crawlBtnEl.setText("Crawl & Import");
+			}
+		}
+		if (this.metaFieldsEl) {
+			this.metaFieldsEl.toggleClass("is-hidden", count > 0);
+		}
+	}
+
+	private renderCatalogSection(): void {
+		const host = this.catalogEl;
+		if (!host) return;
+		host.empty();
+		this.updateCrawlButton();
+
+		if (this.probing) {
+			const row = host.createDiv({ cls: "fit-start-catalog-status fit-start-small fit-start-muted" });
+			row.createSpan({ text: "Checking start page for semesters and subjects\u2026" });
+			return;
+		}
+
+		if (this.catalog?.requires_auth) {
+			const row = host.createDiv({ cls: "fit-start-catalog-status fit-start-row" });
+			row.createSpan({
+				text:
+					this.deps.moodle.state === "connected"
+						? "Start page requested sign-in."
+						: "Sign in to VUT Moodle to detect semesters and subjects from this page.",
+				cls: "fit-start-small fit-start-muted",
+			});
+			row
+				.createEl("button", { text: "Re-check", cls: "fit-start-link is-small", attr: { type: "button" } })
+				.addEventListener("click", () => this.scheduleProbeStartPage(0, true));
+			return;
+		}
+
+		if (this.probeError) {
+			return;
+		}
+
+		if (!this.catalog?.structured || this.catalog.semesters.length === 0) {
+			return;
+		}
+
+		const box = host.createDiv({ cls: "fit-start-catalog" });
+		const header = box.createDiv({ cls: "fit-start-catalog-head" });
+		const totalSubjects = this.catalog.semesters.reduce((sum, s) => sum + s.subjects.length, 0);
+		const selectedCount = this.catalogSelected.size;
+		header.createSpan({
+			text:
+				selectedCount > 0
+					? `Select material (${selectedCount} of ${totalSubjects} selected)`
+					: `Select material (${this.catalog.semesters.length} ${this.catalog.semesters.length === 1 ? "semester" : "semesters"})`,
+			cls: "fit-start-small fit-start-strong",
+		});
+		const headerActions = header.createDiv({ cls: "fit-start-catalog-actions" });
+		if (selectedCount > 0) {
+			headerActions
+				.createEl("button", { text: "Clear", cls: "fit-start-link is-small", attr: { type: "button" } })
+				.addEventListener("click", () => {
+					this.catalogSelected.clear();
+					this.renderCatalogSection();
+				});
+		}
+		headerActions
+			.createEl("button", { text: "Refresh", cls: "fit-start-link is-small", attr: { type: "button" } })
+			.addEventListener("click", () => this.scheduleProbeStartPage(0, true));
+
+		const list = box.createDiv({ cls: "fit-start-catalog-list" });
+		const disabled = isActive(this.activity);
+
+		for (const sem of this.catalog.semesters) {
+			const state = semesterCheckState(sem, this.catalogSelected);
+			const expanded = this.catalogExpanded.has(sem.id);
+			const semEl = list.createDiv({ cls: `fit-start-catalog-semester${expanded ? " is-expanded" : ""}` });
+			const semHead = semEl.createDiv({ cls: "fit-start-catalog-sem-head" });
+
+			const semCheck = semHead.createEl("input", {
+				type: "checkbox",
+				cls: "fit-start-catalog-check",
+				attr: { "aria-label": `Select all subjects in ${sem.title}` },
+			});
+			semCheck.checked = state === "all";
+			semCheck.indeterminate = state === "some";
+			semCheck.disabled = disabled;
+			semCheck.addEventListener("change", () => {
+				const next = toggleSemesterSelection(sem, this.catalogSelected, this.catalogExpanded, semCheck.checked);
+				this.catalogSelected = next.selected;
+				this.catalogExpanded = next.expanded;
+				this.renderCatalogSection();
+			});
+
+			const toggleBtn = semHead.createEl("button", {
+				cls: "fit-start-catalog-sem-toggle",
+				attr: { type: "button", "aria-expanded": String(expanded) },
+			});
+			setIcon(toggleBtn.createSpan({ cls: "fit-start-catalog-chevron" }), expanded ? "chevron-down" : "chevron-right");
+			toggleBtn.createSpan({ text: sem.title, cls: "fit-start-catalog-sem-title" });
+			const pickedInSem = sem.subjects.filter((s) => this.catalogSelected.has(catalogSubjectKey(sem.id, s.url))).length;
+			toggleBtn.createSpan({
+				text: pickedInSem > 0 ? `${pickedInSem}/${sem.subjects.length}` : String(sem.subjects.length),
+				cls: `fit-start-catalog-count${pickedInSem > 0 ? " is-selected" : ""}`,
+			});
+			toggleBtn.addEventListener("click", () => {
+				if (this.catalogExpanded.has(sem.id)) this.catalogExpanded.delete(sem.id);
+				else this.catalogExpanded.add(sem.id);
+				this.renderCatalogSection();
+			});
+
+			if (expanded) {
+				const subjectsEl = semEl.createDiv({ cls: "fit-start-catalog-subjects" });
+				for (const subj of sem.subjects) {
+					const key = catalogSubjectKey(sem.id, subj.url);
+					const row = subjectsEl.createEl("label", { cls: "fit-start-catalog-subject" });
+					const boxEl = row.createEl("input", { type: "checkbox", cls: "fit-start-catalog-check" });
+					boxEl.checked = this.catalogSelected.has(key);
+					boxEl.disabled = disabled;
+					boxEl.addEventListener("change", () => {
+						if (boxEl.checked) this.catalogSelected.add(key);
+						else this.catalogSelected.delete(key);
+						this.renderCatalogSection();
+					});
+					if (subj.code) {
+						row.createSpan({ text: subj.code, cls: "fit-start-catalog-code" });
+					}
+					row.createSpan({ text: subj.title, cls: "fit-start-catalog-subject-title" });
+				}
+			}
+		}
+	}
+
+	private additionalSummaryText(): string {
+		const s = this.currentCrawlSettings();
+		const urlsCount = s.allowUrls.length;
+		const typesCount = s.allowTypes.length;
+		return `Depth ${s.depth} \u00b7 ${urlsCount} URL ${urlsCount === 1 ? "rule" : "rules"} \u00b7 ${typesCount} ${typesCount === 1 ? "type" : "types"}`;
+	}
+
+	private updateAdditionalSummary(): void {
+		if (this.additionalSummaryEl) {
+			this.additionalSummaryEl.setText(this.additionalSummaryText());
+		}
+	}
+
+	private renderAdditionalSettings(card: HTMLElement): void {
+		const settings = this.currentCrawlSettings();
+		const details = card.createEl("details", { cls: "fit-start-additional" });
+		details.open = this.additionalOpen;
+		details.addEventListener("toggle", () => {
+			this.additionalOpen = details.open;
+		});
+
+		const summary = details.createEl("summary", { cls: "fit-start-additional-summary" });
+		const summaryLeft = summary.createSpan({ cls: "fit-start-additional-label" });
+		setIcon(summaryLeft.createSpan({ cls: "fit-start-additional-icon" }), "sliders-horizontal");
+		summaryLeft.createSpan({ text: "Additional settings" });
+		this.additionalSummaryEl = summary.createSpan({
+			text: this.additionalSummaryText(),
+			cls: "fit-start-small fit-start-muted fit-start-additional-meta",
+		});
+
+		const body = details.createDiv({ cls: "fit-start-additional-body" });
+		const disabled = isActive(this.activity);
+
+		// 1. Crawl depth
+		const depthSection = body.createDiv({ cls: "fit-start-additional-group" });
+		const depthHead = depthSection.createDiv({ cls: "fit-start-row" });
+		depthHead.createSpan({ text: "Crawl depth", cls: "fit-start-small fit-start-strong" });
+		const depthValue = depthHead.createSpan({ text: String(settings.depth), cls: "fit-start-depth-badge" });
+		const depthSlider = depthSection.createEl("input", {
+			type: "range",
+			cls: "fit-start-depth-slider",
+			attr: { min: "0", max: String(MAX_CRAWL_DEPTH), step: "1", "aria-label": "Crawl depth" },
+		});
+		depthSlider.value = String(settings.depth);
+		depthSlider.disabled = disabled;
+		depthSlider.addEventListener("input", () => {
+			const next = Number(depthSlider.value);
+			depthValue.setText(String(next));
+			void this.saveCrawlSettings({ depth: next });
+		});
+		depthSection.createDiv({
+			text: "0 imports the start page only; 1 also imports direct links. Out-of-range links stay as gray nodes.",
+			cls: "fit-start-small fit-start-muted",
+		});
+
+		// 2. Allowed page URLs whitelist
+		const urlSection = body.createDiv({ cls: "fit-start-additional-group" });
+		const urlHead = urlSection.createDiv({ cls: "fit-start-row" });
+		urlHead.createSpan({ text: "Allowed page URLs", cls: "fit-start-small fit-start-strong" });
+		const resetUrlsBtn = urlHead.createEl("button", {
+			text: "Reset",
+			cls: "fit-start-link is-small",
+			attr: { type: "button" },
+		});
+		resetUrlsBtn.disabled = disabled;
+		const urlHost = urlSection.createDiv({ cls: "fit-start-additional-tags" });
+		const mountUrlTags = (values: string[]) => {
+			urlHost.empty();
+			tagInput(urlHost, {
+				values,
+				noun: "URL rule",
+				normalize: normalizeUrlRule,
+				onChange: async (next) => {
+					await this.saveCrawlSettings({ allowUrls: next });
+				},
+			});
+		};
+		mountUrlTags(settings.allowUrls);
+		resetUrlsBtn.addEventListener("click", () => {
+			const defaults = [...DEFAULT_ALLOWED_URLS];
+			void this.saveCrawlSettings({ allowUrls: defaults });
+			mountUrlTags(defaults);
+		});
+
+		// 3. Allowed content types whitelist
+		const typeSection = body.createDiv({ cls: "fit-start-additional-group" });
+		const typeHead = typeSection.createDiv({ cls: "fit-start-row" });
+		typeHead.createSpan({ text: "Allowed content types", cls: "fit-start-small fit-start-strong" });
+		const resetTypesBtn = typeHead.createEl("button", {
+			text: "Enable all",
+			cls: "fit-start-link is-small",
+			attr: { type: "button" },
+		});
+		resetTypesBtn.disabled = disabled;
+		const typeList = typeSection.createDiv({ cls: "fit-start-type-toggles" });
+		const activeTypes = new Set<FetchType>(settings.allowTypes);
+		const checkboxes = new Map<FetchType, HTMLInputElement>();
+		for (const type of FETCH_TYPES) {
+			const meta = TYPE_META[type];
+			const chip = typeList.createEl("label", {
+				cls: `fit-start-type-toggle${activeTypes.has(type) ? " is-checked" : ""}`,
+				attr: { title: meta.desc },
+			});
+			const cb = chip.createEl("input", { type: "checkbox" });
+			cb.checked = activeTypes.has(type);
+			cb.disabled = disabled;
+			checkboxes.set(type, cb);
+			chip.createSpan({ text: meta.label });
+			cb.addEventListener("change", () => {
+				if (cb.checked) activeTypes.add(type);
+				else activeTypes.delete(type);
+				chip.toggleClass("is-checked", cb.checked);
+				void this.saveCrawlSettings({ allowTypes: FETCH_TYPES.filter((t) => activeTypes.has(t)) });
+			});
+		}
+		resetTypesBtn.addEventListener("click", () => {
+			for (const type of FETCH_TYPES) {
+				activeTypes.add(type);
+				const cb = checkboxes.get(type);
+				if (cb) {
+					cb.checked = true;
+					cb.parentElement?.toggleClass("is-checked", true);
+				}
+			}
+			void this.saveCrawlSettings({ allowTypes: [...DEFAULT_ALLOWED_TYPES] });
+		});
 	}
 
 	private renderLocal(parent: HTMLElement): void {

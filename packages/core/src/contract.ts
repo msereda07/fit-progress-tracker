@@ -192,6 +192,31 @@ export interface MoodleCoursesResult {
 	terms: MoodleTerm[];
 }
 
+export interface CatalogSubject {
+	url: string;
+	title: string;
+	code: string | null;
+}
+
+export interface CatalogSemester {
+	id: string;
+	title: string;
+	/** Normalized `YYYY-YYYY/winter|summer` key when recognizable from the heading, else null. */
+	semester_key: string | null;
+	subjects: CatalogSubject[];
+}
+
+export interface StartPageCatalog {
+	url: string;
+	final_url: string;
+	/** True when the page has a recognized semester -> subject structure (Moodle or generic academic catalog). */
+	structured: boolean;
+	/** True when the page requires authentication (login form, sign-in redirect, or HTTP 401/403). */
+	requires_auth: boolean;
+	kind: "moodle-frontpage" | "moodle-courses" | "semester-page" | "plain";
+	semesters: CatalogSemester[];
+}
+
 export interface CourseCheckResult {
 	status: "not_local" | "changed" | "unchanged";
 	changed: boolean;

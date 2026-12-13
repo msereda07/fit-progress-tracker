@@ -121,7 +121,7 @@ it("loads subject choices and switches the graph's data and saved state", async 
 	});
 	await graph.onOpen();
 	const dropdown = host.dropdowns[0];
-	expect(dropdown.selectEl.children.map(option => option.attrs.value)).toEqual(["IAL", "IFJ"]);
+	expect(dropdown.selectEl.children.map(option => option.attrs.value)).toEqual(["__all__", "IAL", "IFJ"]);
 	expect(dropdown.selectEl.value).toBe("IAL");
 	await dropdown.change("IFJ");
 	expect(listItems).toHaveBeenLastCalledWith(semester, "IFJ");

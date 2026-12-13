@@ -178,6 +178,98 @@
 	font-weight: var(--font-semibold);
 }
 
+/* Subject / branch background gradient zones */
+.fit-graph-zones {
+	pointer-events: none;
+}
+
+.fit-graph-zone-grad.is-color-0 .fit-graph-zone-stop {
+	stop-color: var(--color-blue, var(--interactive-accent));
+}
+
+.fit-graph-zone-grad.is-color-1 .fit-graph-zone-stop {
+	stop-color: var(--color-purple, var(--interactive-accent));
+}
+
+.fit-graph-zone-grad.is-color-2 .fit-graph-zone-stop {
+	stop-color: var(--color-cyan, var(--color-green));
+}
+
+.fit-graph-zone-grad.is-color-3 .fit-graph-zone-stop {
+	stop-color: var(--color-green);
+}
+
+.fit-graph-zone-grad.is-color-4 .fit-graph-zone-stop {
+	stop-color: var(--color-orange);
+}
+
+.fit-graph-zone-grad.is-color-5 .fit-graph-zone-stop {
+	stop-color: var(--color-pink, var(--interactive-accent));
+}
+
+.fit-graph-zone-grad.is-color-6 .fit-graph-zone-stop {
+	stop-color: var(--color-yellow, var(--color-orange));
+}
+
+.fit-graph-zone-grad.is-color-7 .fit-graph-zone-stop {
+	stop-color: var(--color-red, var(--color-orange));
+}
+
+.fit-graph-zone.is-color-0 {
+	--fit-graph-zone-color: var(--color-blue, var(--interactive-accent));
+}
+
+.fit-graph-zone.is-color-1 {
+	--fit-graph-zone-color: var(--color-purple, var(--interactive-accent));
+}
+
+.fit-graph-zone.is-color-2 {
+	--fit-graph-zone-color: var(--color-cyan, var(--color-green));
+}
+
+.fit-graph-zone.is-color-3 {
+	--fit-graph-zone-color: var(--color-green);
+}
+
+.fit-graph-zone.is-color-4 {
+	--fit-graph-zone-color: var(--color-orange);
+}
+
+.fit-graph-zone.is-color-5 {
+	--fit-graph-zone-color: var(--color-pink, var(--interactive-accent));
+}
+
+.fit-graph-zone.is-color-6 {
+	--fit-graph-zone-color: var(--color-yellow, var(--color-orange));
+}
+
+.fit-graph-zone.is-color-7 {
+	--fit-graph-zone-color: var(--color-red, var(--color-orange));
+}
+
+.fit-graph-zone-fill {
+	stroke: var(--fit-graph-zone-color, var(--fit-graph-primary));
+	stroke-opacity: 0.24;
+	stroke-width: 1.5px;
+	vector-effect: non-scaling-stroke;
+}
+
+.fit-graph-zone-label {
+	fill: var(--fit-graph-zone-color, var(--fit-graph-muted));
+	paint-order: stroke;
+	stroke: var(--fit-graph-surface);
+	stroke-width: 4px;
+	stroke-linejoin: round;
+	font-size: 13px;
+	font-weight: var(--font-semibold);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	text-anchor: middle;
+	dominant-baseline: auto;
+	opacity: 0.88;
+	pointer-events: none;
+}
+
 /* Edges */
 .fit-graph-edge {
 	stroke: var(--fit-graph-edge);
@@ -519,6 +611,7 @@
 .fit-graph-status {
 	display: flex;
 	align-items: center;
+	gap: var(--size-4-1);
 }
 
 .fit-graph-status-pill {
@@ -537,6 +630,23 @@
 	border-color: var(--color-cyan, var(--fit-graph-done));
 	color: var(--color-cyan, var(--fit-graph-done));
 	cursor: pointer;
+}
+
+.fit-graph-status-pill.is-frozen {
+	border-color: var(--color-blue, var(--fit-graph-primary));
+	color: var(--color-blue, var(--fit-graph-primary));
+	cursor: pointer;
+}
+
+.fit-graph-status-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.fit-graph-status-icon .svg-icon {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
 }
 
 .fit-graph-status-clear {
@@ -620,6 +730,16 @@
 	gap: var(--size-4-1);
 }
 
+.fit-graph-tool-button.is-active {
+	background: var(--fit-graph-primary);
+	color: var(--fit-graph-on-primary);
+}
+
+.fit-graph-tool-button.is-active:hover {
+	background: var(--interactive-accent-hover, var(--fit-graph-primary));
+	color: var(--fit-graph-on-primary);
+}
+
 .fit-graph-popover {
 	position: absolute;
 	top: calc(var(--size-4-3) + 34px);
@@ -675,6 +795,115 @@
 
 .fit-graph-settings .slider {
 	width: 100%;
+}
+
+/* Subjects dropdown: each subject button centers its zone on screen. */
+.fit-graph-subjects-button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	height: 28px;
+	padding: 0 var(--size-4-2);
+	border: 1px solid var(--fit-graph-line);
+	border-radius: var(--radius-s);
+	background: var(--fit-graph-surface);
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	box-shadow: var(--shadow-s);
+}
+
+.fit-graph-subjects-button:hover {
+	background: var(--fit-graph-selected);
+}
+
+.fit-graph-subjects-button-icon {
+	display: inline-flex;
+	color: var(--text-muted);
+}
+
+.fit-graph-subjects-button-icon svg {
+	width: 14px;
+	height: 14px;
+}
+
+.fit-graph-subjects-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: var(--size-4-1) 0;
+}
+
+.fit-graph-subject-item {
+	--fit-graph-zone-color: var(--fit-graph-muted);
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	width: 100%;
+	height: auto;
+	padding: var(--size-2-3) var(--size-4-2);
+	border: none;
+	border-radius: var(--radius-s);
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	text-align: left;
+	cursor: pointer;
+}
+
+.fit-graph-subject-item:hover {
+	background: var(--fit-graph-selected);
+}
+
+.fit-graph-subject-item.is-color-0 { --fit-graph-zone-color: var(--color-blue, var(--interactive-accent)); }
+.fit-graph-subject-item.is-color-1 { --fit-graph-zone-color: var(--color-purple, var(--interactive-accent)); }
+.fit-graph-subject-item.is-color-2 { --fit-graph-zone-color: var(--color-green, var(--interactive-accent)); }
+.fit-graph-subject-item.is-color-3 { --fit-graph-zone-color: var(--color-orange, var(--interactive-accent)); }
+.fit-graph-subject-item.is-color-4 { --fit-graph-zone-color: var(--color-cyan, var(--color-blue)); }
+.fit-graph-subject-item.is-color-5 { --fit-graph-zone-color: var(--color-pink, var(--color-purple)); }
+.fit-graph-subject-item.is-color-6 { --fit-graph-zone-color: var(--color-yellow, var(--color-orange)); }
+.fit-graph-subject-item.is-color-7 { --fit-graph-zone-color: var(--color-red, var(--color-orange)); }
+
+.fit-graph-subject-dot {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--fit-graph-zone-color);
+}
+
+.fit-graph-subject-item.is-other .fit-graph-subject-dot {
+	background: transparent;
+	border: 1.5px dashed var(--fit-graph-muted);
+}
+
+.fit-graph-subject-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fit-graph-subject-count {
+	flex: none;
+	padding: 0 var(--size-4-1);
+	border-radius: var(--radius-s);
+	background: var(--fit-graph-selected);
+	color: var(--fit-graph-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.fit-graph-subjects-fit {
+	width: 100%;
+	margin: var(--size-4-1) 0 var(--size-4-2);
+	font-size: var(--font-ui-small);
+}
+
+.fit-graph-subjects-empty {
+	padding: var(--size-4-2) 0;
+	color: var(--fit-graph-muted);
+	font-size: var(--font-ui-smaller);
 }
 
 @media (prefers-reduced-motion: reduce) {

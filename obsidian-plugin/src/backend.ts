@@ -35,6 +35,7 @@ import type {
 	RegisterResult,
 	RemoveItemResult,
 	ScanNodeResult,
+	StartPageCatalog,
 	Warning,
 } from "./contract";
 import { CONTRACT_VERSION } from "./contract";
@@ -545,6 +546,19 @@ export class Backend {
 	): Promise<ScanNodeResult> {
 		const args = ["--semester", semester, "--subject", code, "--url", url, ...this.crawlLimitArgs(false)];
 		return (await this.runEvents<ScanNodeResult>("scan-node", args, () => {}, session ? { session } : {}).done).result;
+	}
+
+	/** Probe a start page URL to detect semester -> subject structure (Moodle or generic academic catalog). */
+	async probeStartPage(session: SessionPayload | null, url: string): Promise<StartPageCatalog> {
+		const args = ["--url", url];
+		return (
+			await this.runEvents<StartPageCatalog>(
+				"probe-start-page",
+				args,
+				() => {},
+				session ? { session, timeoutMs: 20_000 } : { timeoutMs: 20_000 },
+			).done
+		).result;
 	}
 
 	private limitArgs(): string[] {

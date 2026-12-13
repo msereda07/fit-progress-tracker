@@ -6,6 +6,7 @@ import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import { errorCode } from "@fpt/core/src/errors";
 import { runCrawl, runImportNode, runScanNode, sessionFromPayload } from "@fpt/core/src/import/crawl";
+import { probeStartPage } from "@fpt/core/src/import/start-page";
 import { runExplicit, runSelection } from "@fpt/core/src/import/live";
 import { endpointId } from "@fpt/core/src/import/moodle";
 import { countEvent, type ImportReport, type ImportSink, importSaved } from "@fpt/core/src/import/saved";
@@ -154,7 +155,15 @@ async function shell(root: string): Promise<void> {
 	}
 }
 
-const NO_SEMESTER_FALLBACK = new Set(["list-semesters", "import-moodle", "import-web", "crawl", "session-check", "check-moodle"]);
+const NO_SEMESTER_FALLBACK = new Set([
+	"list-semesters",
+	"import-moodle",
+	"import-web",
+	"crawl",
+	"probe-start-page",
+	"session-check",
+	"check-moodle",
+]);
 
 export async function dispatch(root: string, args: readonly string[], active: string | null, out: Out): Promise<void> {
 	const command = args[0] ?? "--help";
@@ -244,6 +253,30 @@ export async function execute(root: string, command: string, options: Options, o
 			const session = out.sessionStdin ? sessionFromPayload(await out.sessionPayload(command), url) : null;
 			const result = await runScanNode(session, url, nodePath.dirname(path), limits, out);
 			out.line(`Scanned ${result.title} (${result.children.length} links, ${result.children.filter((c) => c.is_new).length} new)`);
+			out.result = result;
+			return;
+		}
+		case "probe-start-page": {
+			allowed(options, ["--url"]);
+			const url = need(options, "--url");
+			let session = null;
+			if (out.sessionStdin) {
+				const payload = await out.sessionPayload(command);
+				try {
+					session = sessionFromPayload(payload, url);
+				} catch {
+					// No Moodle cookies in payload yet; probe anonymously so requires_auth can be detected cleanly.
+					session = null;
+				}
+			}
+			const result = await probeStartPage(session, url);
+			out.line(
+				result.structured
+					? `Structured start page (${result.kind}): ${result.semesters.length} semester(s)`
+					: result.requires_auth
+						? `Start page requires sign-in: ${result.url}`
+						: `Plain start page: ${result.url}`,
+			);
 			out.result = result;
 			return;
 		}
