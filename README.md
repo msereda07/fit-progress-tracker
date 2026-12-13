@@ -58,6 +58,9 @@ Click the graduation-cap icon in the ribbon, or run **FIT Tracker: Open study wo
 
 The plugin does not store your password.
 
+![Study workspace with probed VUT Moodle catalog and crawl settings](docs/screenshots/study-workspace.png)
+*Study workspace: pick subjects from a probed semester catalog, configure crawl depth, URL whitelists, and content types, or adopt a local folder.*
+
 ### Study Graph
 
 - **Folder scoping & subject zones**: Click any folder in Obsidian's left File Explorer (or right-click → **Show folder in Study Graph**) to scope the graph to that semester, subject, or section. Multi-subject views group each subject into a tinted zone with a **Subjects** toolbar menu to center any subject.
@@ -65,6 +68,12 @@ The plugin does not store your password.
 - **Quick navigation**: Double-click a note or section hub to jump straight to that file or section.
 - **Freeze mode**: Click the snowflake button in the graph toolbar to pin the layout; dragging a node still gives it and its direct children brief local inertia before settling.
 - **Auto-collapse groups & fast forces**: Powered by a spatial-hash force engine. Large graphs stay responsive by folding deeper or off-screen groups into proportionally larger `+N` parent nodes to stay near **Max nodes on screen** (configurable in the graph's Settings popover or by clicking the `N shown · M grouped` footer pill). Zoom in or click any `+N` parent node to expand it.
+
+![Multi-subject Study Graph with color-tinted subject zones and auto-collapsed clusters](docs/screenshots/study-graph-zones.png)
+*Semester-wide Study Graph showing tinted subject zones (`IAL`, `IFJ`, `INP`) and auto-collapsed `+N` clusters within the on-screen node budget.*
+
+![Single-subject Study Graph alongside the FIT Tracker inspector](docs/screenshots/study-graph-inspector.png)
+*Single-subject view (`IAL · Algorithms`) with complexity-sized nodes, gray unfetched links, and the FIT Tracker inspector for ratings, subtasks, and study notes.*
 
 ### Settings
 
