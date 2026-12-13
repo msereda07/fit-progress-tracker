@@ -1,17 +1,20 @@
 # FIT Learning Tracker
 
 A local study tracker for FIT VUT courses. It has an Obsidian desktop plugin and a command-line tool (CLI).
-It imports course material from Moodle and tracks your progress per semester and subject.
+It crawls and imports course material from Moodle or public course websites and tracks your progress per semester and subject.
 Your study state stays in plain TOML files next to your notes and course files.
 
 ## Features
 
-- Import a course from Moodle through the VUT sign-in, or from a saved Moodle HTML page.
-- Import public course web pages and the files that they link.
+- Crawl course material from FIT Moodle (through VUT sign-in), public course websites, or a saved Moodle HTML page.
+- Probe a start page into a semester and subject catalog, or fetch any course URL directly with configurable crawl depth, URL whitelists, and content-type filters (`doc`, `web`, `img`, `code`, `video`).
 - Add a folder that you already have on disk as a subject.
-- Rate each item from 1 to 10 for complexity, and mark it as done.
-- Show each subject as a graph: node size is complexity, node color is completion.
-- Open notes and course files from the graph and the item inspector.
+- Rate each item from 1 to 10 for complexity, add subtasks, and mark items as done.
+- Explore subjects in an interactive Study Graph:
+  - Node size reflects complexity, color reflects completion, and icons distinguish content types (`doc`, `web`, `img`, `code`, `video`, and unfetched links).
+  - Unfetched or out-of-range links appear as gray nodes: click once to run a read-only depth-1 preview scan, click again to import, or press `Delete` / right-click a node to convert it back to a link.
+  - Scope the graph to any folder from Obsidian's File Explorer, view multi-subject tinted zones, freeze the layout, and auto-collapse dense subtrees within an adjustable on-screen node budget.
+- Open notes and course files directly from the graph and the item inspector.
 
 Progress is weighted by complexity. Unrated items show separately and do not count.
 
@@ -45,21 +48,32 @@ The plugin contains its own copy of the CLI (`fpt-cli.mjs`). It runs the CLI wit
 Click the graduation-cap icon in the ribbon, or run **FIT Tracker: Open study workspace**.
 
 - Select a semester, or add one with **Add semester…**.
-- Connect Moodle in the VUT sign-in window. Then select courses and click **Import**.
-- Turn on **Remember this device** to keep the Moodle session until it expires. **Disconnect** deletes the session.
+- In **Fetch**, use the default FIT Moodle **Start page URL** or enter any course URL. Click **Sign in to VUT Moodle** when authentication is needed.
+  - When a start page exposes a semester/subject catalog, pick one or more subjects from the probed list; otherwise enter a **Subject code** (and optional title).
+  - Expand **Additional settings** to adjust **Crawl depth**, **Allowed page URLs**, or **Allowed content types** right before clicking **Fetch**.
+- Turn on **Remember this device** to keep the VUT session until it expires. **Disconnect** deletes the session.
 - Click **Choose local folder** to add material that you already have.
 - Run **FIT Tracker: Import saved Moodle page** to import an HTML page that you saved from Moodle.
-- Open a course to see its study graph. Select an item to rate it or mark it as done.
+- Open a course to see its Study Graph. Select an item to rate it, add subtasks, or mark it as done in the inspector.
 
 The plugin does not store your password.
+
+### Study Graph
+
+- **Folder scoping & subject zones**: Click any folder in Obsidian's left File Explorer (or right-click → **Show folder in Study Graph**) to scope the graph to that semester, subject, or section. Multi-subject views group each subject into a tinted zone with a **Subjects** toolbar menu to center any subject.
+- **Gray nodes & depth-1 preview scan**: Unfetched links appear as gray nodes. Click a gray node once to scan its depth-1 children (highlighting newly discovered links without downloading files); click again to import. Press `Delete` or right-click a fetched node to remove its local file and turn it back into a link.
+- **Quick navigation**: Double-click a note or section hub to jump straight to that file or section.
+- **Freeze mode**: Click the snowflake button in the graph toolbar to pin the layout; dragging a node still gives it and its direct children brief local inertia before settling.
+- **Auto-collapse groups & fast forces**: Powered by a spatial-hash force engine. Large graphs stay responsive by folding deeper or off-screen groups into proportionally larger `+N` parent nodes to stay near **Max nodes on screen** (configurable in the graph's Settings popover or by clicking the `N shown · M grouped` footer pill). Zoom in or click any `+N` parent node to expand it.
 
 ### Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Crawl depth | 1 | How many link levels a Moodle import follows from the course page (0–5). 0 imports the course page only. |
-| Allowed hosts | `moodle.vut.cz`, `fit.vut.cz`, `fit.vutbr.cz` | Hosts that an import fetches linked pages from, with their subdomains. |
-| Allowed activity types | `page`, `folder`, `assign`, `url` | Moodle activities that an import opens. Files on the course page download in all cases. |
+| Start page | `https://moodle.vut.cz/local/customfrontpage/index.php` | Default URL where a new crawl begins. |
+| Crawl depth | `1` | Link levels a crawl follows from the start page (`0–5`). `0` imports the start page only; out-of-range links stay as gray nodes. |
+| Allowed page URLs | `moodle.vut.cz`, `fit.vut.cz`, `fit.vutbr.cz` | Comma-separated hosts or `host/path` prefixes fetched automatically (subdomains included). |
+| Allowed content types | `Docs`, `Web`, `Images`, `Code`, `Video` (all enabled) | Resource types (`doc`, `web`, `img`, `code`, `video`) fetched automatically. |
 | Workspace root | the vault folder | The folder that contains the year folders, for example `2026-2027/`. |
 | Semester | the latest semester | `YEAR/TERM`, for example `2026-2027/winter`. |
 
@@ -94,9 +108,10 @@ fit-progress-tracker --root "$VAULT" import-moodle --html /path/to/course.html \
 # Select a live Moodle course in the browser and import it.
 fit-progress-tracker --root "$VAULT" import-moodle --live select --semester 2026-2027/winter
 
-# Import a public course site. Run it again without --url to refresh it.
-fit-progress-tracker import-web --url https://www.fit.vut.cz/study/course/IFJ/public/materials/ \
-  --destination "$VAULT/2026-2027/winter/IFJ-Compilers" --code IFJ --depth 1
+# Crawl a course URL using URL and content-type whitelists (run again without --url to refresh).
+fit-progress-tracker crawl --url https://www.fit.vut.cz/study/course/IFJ/public/materials/ \
+  --destination "$VAULT/2026-2027/winter/IFJ-Compilers" --code IFJ \
+  --depth 1 --allow-urls fit.vut.cz --allow-types doc,web,code
 
 # List the items with their IDs. Then rate one item and mark it as done.
 fit-progress-tracker --root "$VAULT" list-items --semester 2026-2027/winter --subject IAL
@@ -111,7 +126,7 @@ Notes:
 
 - `--destination` does not depend on `--root`. Give an absolute path.
 - A live import opens Chrome or Chromium for the sign-in. To use a different browser, add `--browser /path/to/browser`.
-- `import-web` does not sign in. It follows same-site links up to `--depth` and saves pages as Markdown under `web/`. Links to other sites and to files behind the FIT login stay as links.
+- `crawl` (and `import-web`) follows whitelisted links up to `--depth` and saves pages as Markdown alongside downloaded files; links outside the whitelist or depth limit remain recorded as links.
 - A re-import keeps your note edits, ratings, and completion. If the source page changed, the new version goes into a separate copy.
 - Run `fit-progress-tracker` without a command to start the interactive shell.
 - Run `fit-progress-tracker --help` for all commands, including subtasks and folder adoption.
@@ -136,7 +151,7 @@ Notes and downloaded files are ordinary files.
 
 | Folder | Contents |
 | --- | --- |
-| `packages/core` | Import, storage, and study logic. The plugin and the CLI both use it. |
+| `packages/core` | Crawl, import, storage, and study logic. The plugin and the CLI both use it. |
 | `packages/cli` | The `fit-progress-tracker` CLI. |
 | `packages/harness` | End-to-end tests that run the CLI. |
 | `obsidian-plugin` | The Obsidian plugin. |
