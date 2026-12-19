@@ -123,4 +123,18 @@ describe("loadSettings", () => {
 		expect("allowActivities" in legacy.settings).toBe(false);
 		expect(legacy.settings.allowTypes).toEqual(["doc", "web", "img", "code", "video"]);
 	});
+
+	it("defaults cleanNames to false and loads saved boolean values", async () => {
+		const fresh = plugin();
+		await fresh.loadSettings();
+		expect(fresh.settings.cleanNames).toBe(false);
+
+		const enabled = plugin({ data: { cleanNames: true } });
+		await enabled.loadSettings();
+		expect(enabled.settings.cleanNames).toBe(true);
+
+		const bad = plugin({ data: { cleanNames: "yes" } });
+		await bad.loadSettings();
+		expect(bad.settings.cleanNames).toBe(false);
+	});
 });

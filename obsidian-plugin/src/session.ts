@@ -2,7 +2,7 @@ import { Modal } from "obsidian";
 import type { App } from "obsidian";
 import { BackendError } from "./backend";
 import type { Backend } from "./backend";
-import { allowedLoginUrl, FIT_LOGIN_URL, FIT_ORIGIN, MOODLE_ORIGIN, persistentCookie, sessionPayload } from "./session-model";
+import { allowedLoginUrl, FIT_LOGIN_URL, FIT_ORIGIN, moodleCookies, MOODLE_ORIGIN, persistentCookie, sessionPayload } from "./session-model";
 import type { CookieDetails, ElectronCookie, SessionPayload } from "./session-model";
 
 interface ElectronSession {
@@ -26,6 +26,7 @@ export class MoodleConnection {
 	state: ConnectionState = "disconnected";
 	message = "Not connected";
 	private readonly listeners = new Set<() => void>();
+	private readonly disconnectListeners = new Set<() => Promise<void> | void>();
 	private modal: Modal | null = null;
 	private remember: boolean;
 
@@ -41,6 +42,11 @@ export class MoodleConnection {
 	subscribe(listener: () => void): () => void {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
+	}
+
+	onDisconnect(listener: () => Promise<void> | void): () => void {
+		this.disconnectListeners.add(listener);
+		return () => this.disconnectListeners.delete(listener);
 	}
 
 	private update(state: ConnectionState, message: string): void {
@@ -59,6 +65,16 @@ export class MoodleConnection {
 
 	async payload(): Promise<SessionPayload> {
 		return sessionPayload(await this.cookies(this.session()));
+	}
+
+	/** Presaved Moodle and FIT website cookies for authenticated browsing, or empty when expired. */
+	async authCookies(): Promise<ElectronCookie[]> {
+		if (this.state === "expired") return [];
+		try {
+			return moodleCookies(await this.session().cookies.get({}));
+		} catch {
+			return [];
+		}
 	}
 
 	/** Moodle and FIT website cookies of the login partition. */
@@ -208,6 +224,13 @@ export class MoodleConnection {
 					throw new BackendError("failed", "Moodle session could not be cleared", "disconnect");
 				}
 			}
+			for (const listener of this.disconnectListeners) {
+				try {
+					await listener();
+				} catch {
+					// Best-effort cleanup of synced browser cookies must not block disconnect.
+				}
+			}
 			this.update("disconnected", "Disconnected; local Moodle session cleared");
 		} catch (error) {
 			this.failed(error);
@@ -217,5 +240,6 @@ export class MoodleConnection {
 	dispose(): void {
 		this.modal?.close();
 		this.listeners.clear();
+		this.disconnectListeners.clear();
 	}
 }

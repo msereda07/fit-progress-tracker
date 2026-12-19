@@ -1,6 +1,7 @@
 import { FileSystemAdapter, ItemView, Notice, normalizePath, setIcon, SliderComponent, TFile, ToggleComponent } from "obsidian";
 import type { Plugin, WorkspaceLeaf } from "obsidian";
 import type { Backend } from "../backend";
+import { openInObsidianBrowser } from "./browser";
 import {
 	addSubtaskMutation,
 	applyMutation,
@@ -27,8 +28,8 @@ export interface InspectorDeps {
 	openGraph?(semester: string, subject: string): Promise<void> | void;
 	/** Open a subject-relative file (study note or PDF). Default: open it in the vault if it lives there. */
 	openFile?(subjectFolder: string, path: string): Promise<void> | void;
-	/** Open an external URL. Default: window.open. */
-	openUrl?(url: string): void;
+	/** Open an external URL in Obsidian's browser. Default: Obsidian Web Viewer or window.open. */
+	openUrl?(url: string): void | Promise<void>;
 	/** Shown as the settings icon in the header when provided. */
 	openSettings?(): void;
 	/** Import a gray/unfetched link node and update its children. */
@@ -498,8 +499,8 @@ export class InspectorView extends ItemView {
 	}
 
 	private openUrl(url: string): void {
-		if (this.deps.openUrl) this.deps.openUrl(url);
-		else window.open(url);
+		if (this.deps.openUrl) void this.deps.openUrl(url);
+		else void openInObsidianBrowser(this.app, url);
 	}
 }
 

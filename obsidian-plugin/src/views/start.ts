@@ -19,6 +19,7 @@ import type { AdoptResult, ImportEvent, NoteLinks, StartPageCatalog } from "../c
 import { tagInput } from "../tag-input";
 import { filterLinks, importMoreLabel, linkCount, linksNeedSession } from "./start-model";
 import type { MoodleConnection } from "../session";
+import { openInObsidianBrowser } from "./browser";
 import { MOODLE_ORIGIN, signInRequests, withSiteCookies } from "../session-model";
 import type { ElectronCookie, SignInRequest } from "../session-model";
 import {
@@ -73,6 +74,7 @@ export interface CrawlSettingsState {
 	depth: number;
 	allowUrls: string[];
 	allowTypes: FetchType[];
+	cleanNames?: boolean;
 }
 
 export interface StartDeps {
@@ -101,8 +103,8 @@ export interface StartDeps {
 	browseSubjects?(): void;
 	/** "Open course" button of the import result. */
 	openCourse?(subject: ImportedSubject): void;
-	/** Open an external source link. Default: window.open. */
-	openUrl?(url: string): void;
+	/** Open an external source link in Obsidian's browser. Default: Obsidian Web Viewer or window.open. */
+	openUrl?(url: string): void | Promise<void>;
 	/** Opens a sign-in tab for links a third-party login blocked; true once the user signed in. */
 	signIn?(request: SignInRequest, context: string): Promise<boolean>;
 	/** Cookies collected by sign-in tabs; sent with imports so signed-in sites keep working. */
@@ -205,6 +207,7 @@ export class StartView extends ItemView {
 			depth: backend.depth ?? 1,
 			allowUrls: [...(backend.allowUrls ?? DEFAULT_ALLOWED_URLS)],
 			allowTypes: [...(backend.allowTypes ?? DEFAULT_ALLOWED_TYPES)],
+			cleanNames: backend.cleanNames,
 		};
 	}
 
@@ -1082,7 +1085,8 @@ export class StartView extends ItemView {
 		const s = this.currentCrawlSettings();
 		const urlsCount = s.allowUrls.length;
 		const typesCount = s.allowTypes.length;
-		return `Depth ${s.depth} \u00b7 ${urlsCount} URL ${urlsCount === 1 ? "rule" : "rules"} \u00b7 ${typesCount} ${typesCount === 1 ? "type" : "types"}`;
+		const suffix = s.cleanNames ? " \u00b7 Clean names" : "";
+		return `Depth ${s.depth} \u00b7 ${urlsCount} URL ${urlsCount === 1 ? "rule" : "rules"} \u00b7 ${typesCount} ${typesCount === 1 ? "type" : "types"}${suffix}`;
 	}
 
 	private updateAdditionalSummary(): void {
@@ -1203,6 +1207,22 @@ export class StartView extends ItemView {
 				}
 			}
 			void this.saveCrawlSettings({ allowTypes: [...DEFAULT_ALLOWED_TYPES] });
+		});
+
+		// 4. Clean names on fetch
+		const cleanSection = body.createDiv({ cls: "fit-start-additional-group" });
+		const cleanRow = cleanSection.createDiv({ cls: "fit-start-row" });
+		cleanRow.createSpan({ text: "Clean names on fetch", cls: "fit-start-small fit-start-strong" });
+		const cleanToggle = new ToggleComponent(cleanRow)
+			.setValue(Boolean(settings.cleanNames))
+			.setDisabled(disabled)
+			.onChange((value) => {
+				void this.saveCrawlSettings({ cleanNames: value });
+			});
+		cleanToggle.toggleEl.setAttr("aria-label", "Clean names on fetch");
+		cleanSection.createDiv({
+			text: "Tidy fetched file, page, and section names (decode URL escapes, replace underscores with spaces, remove Moodle boilerplate).",
+			cls: "fit-start-small fit-start-muted",
 		});
 	}
 
@@ -1617,8 +1637,8 @@ export class StartView extends ItemView {
 	}
 
 	private openUrl(url: string): void {
-		if (this.deps.openUrl) this.deps.openUrl(url);
-		else window.open(url);
+		if (this.deps.openUrl) void this.deps.openUrl(url);
+		else void openInObsidianBrowser(this.app, url);
 	}
 }
 

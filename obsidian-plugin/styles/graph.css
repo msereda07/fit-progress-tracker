@@ -283,10 +283,6 @@
 	opacity: 0.7;
 }
 
-.fit-graph-arrow {
-	fill: var(--fit-graph-edge);
-}
-
 /* Hover focus (as in Obsidian's graph): the node and its neighbours stay lit. */
 .fit-graph-svg.is-hovering .fit-graph-node:not(.is-highlight) {
 	opacity: 0.2;
@@ -842,6 +838,50 @@
 	margin-top: var(--size-4-2);
 	font-weight: var(--font-semibold);
 	color: var(--fit-graph-muted);
+}
+
+.fit-graph-settings-group {
+	border-bottom: 1px solid var(--fit-graph-line);
+	padding: var(--size-4-1) 0;
+}
+
+.fit-graph-settings-group:last-of-type {
+	border-bottom: none;
+}
+
+.fit-graph-settings-group-summary {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	padding: var(--size-2-2) 0;
+	font-weight: var(--font-semibold);
+	color: var(--fit-graph-ink);
+	list-style: none;
+	cursor: pointer;
+	user-select: none;
+}
+
+.fit-graph-settings-group-summary::-webkit-details-marker {
+	display: none;
+}
+
+.fit-graph-settings-group-chevron {
+	display: inline-flex;
+	color: var(--fit-graph-muted);
+	transition: transform 140ms ease;
+}
+
+.fit-graph-settings-group-chevron svg {
+	width: 14px;
+	height: 14px;
+}
+
+.fit-graph-settings-group[open] > .fit-graph-settings-group-summary .fit-graph-settings-group-chevron {
+	transform: rotate(90deg);
+}
+
+.fit-graph-settings-group-body {
+	padding: 0 0 var(--size-4-1) var(--size-4-2);
 }
 
 .fit-graph-settings .setting-item {

@@ -13,8 +13,9 @@ export interface GraphConfig {
 	maxVisibleNodes: number;
 	/** Node types hidden by the legend's type chips (study graph only; not part of Obsidian's graph.json). */
 	hiddenTypes: readonly NodeType[];
-	showArrow: boolean;
 	textFadeMultiplier: number;
+	/** Maximum visual width (in px) for node text labels before truncating with an ellipsis. */
+	maxTextWidth: number;
 	nodeSizeMultiplier: number;
 	lineSizeMultiplier: number;
 	centerStrength: number;
@@ -26,7 +27,7 @@ export interface GraphConfig {
 
 export type GraphSliderKey = Exclude<
 	keyof GraphConfig,
-	"showAttachments" | "autoCollapseGroups" | "showArrow" | "hiddenTypes"
+	"showAttachments" | "autoCollapseGroups" | "hiddenTypes"
 >;
 
 export const OBSIDIAN_GRAPH_DEFAULTS: GraphConfig = {
@@ -34,8 +35,8 @@ export const OBSIDIAN_GRAPH_DEFAULTS: GraphConfig = {
 	autoCollapseGroups: true,
 	maxVisibleNodes: 80,
 	hiddenTypes: [],
-	showArrow: false,
 	textFadeMultiplier: 0,
+	maxTextWidth: 140,
 	nodeSizeMultiplier: 1,
 	lineSizeMultiplier: 1,
 	centerStrength: 0.518713248970312,
@@ -48,6 +49,7 @@ export const OBSIDIAN_GRAPH_DEFAULTS: GraphConfig = {
 export const GRAPH_SLIDERS: Record<GraphSliderKey, { label: string; min: number; max: number; step: number }> = {
 	maxVisibleNodes: { label: "Max nodes on screen", min: 10, max: 400, step: 5 },
 	textFadeMultiplier: { label: "Text fade threshold", min: -3, max: 3, step: 0.1 },
+	maxTextWidth: { label: "Max text width", min: 60, max: 480, step: 10 },
 	nodeSizeMultiplier: { label: "Node size", min: 0.1, max: 5, step: 0.01 },
 	lineSizeMultiplier: { label: "Link thickness", min: 0.1, max: 5, step: 0.01 },
 	centerStrength: { label: "Center force", min: 0, max: 1, step: 0.01 },
@@ -59,9 +61,12 @@ export const GRAPH_SLIDERS: Record<GraphSliderKey, { label: string; min: number;
 
 export const DISPLAY_SLIDERS: readonly GraphSliderKey[] = [
 	"maxVisibleNodes",
-	"textFadeMultiplier",
 	"nodeSizeMultiplier",
 	"lineSizeMultiplier",
+];
+export const TEXT_SLIDERS: readonly GraphSliderKey[] = [
+	"textFadeMultiplier",
+	"maxTextWidth",
 ];
 export const FORCE_SLIDERS: readonly GraphSliderKey[] = [
 	"centerStrength",
@@ -71,12 +76,17 @@ export const FORCE_SLIDERS: readonly GraphSliderKey[] = [
 	"linkDistance",
 ];
 
+/** Approximate character budget for a label constrained to `maxTextWidth` pixels. */
+export function maxCharsForTextWidth(maxTextWidth: number): number {
+	return Math.max(4, Math.round(maxTextWidth / 7.5));
+}
+
 /** Keep the known keys of a graph.json (or saved settings) object, clamped to the slider ranges. */
 export function parseGraphConfig(raw: unknown): Partial<GraphConfig> {
 	if (typeof raw !== "object" || raw === null) return {};
 	const source = raw as Record<string, unknown>;
 	const config: Partial<GraphConfig> = {};
-	for (const key of ["showAttachments", "autoCollapseGroups", "showArrow"] as const) {
+	for (const key of ["showAttachments", "autoCollapseGroups"] as const) {
 		const value = source[key];
 		if (typeof value === "boolean") config[key] = value;
 	}

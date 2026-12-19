@@ -30,6 +30,7 @@ import {
 	type UnknownReason,
 	validate,
 } from "../import/refresh";
+import { hasSyntheticIdSuffix } from "../shared/names";
 import { cleanUrl, urlKey } from "../shared/url";
 import type { Table, TomlDocument, TomlValue } from "../toml/document";
 import { relativeFile } from "./discovery";
@@ -236,7 +237,17 @@ export function upsertWork(doc: TomlDocument, source: Source, sectionId: string,
 		const t = list[index] as Table;
 		const personal = get(t, "title");
 		if (personal === undefined) throw new Error("item missing title");
-		if (list.some((other, i) => i !== index && get(other, "section") === sectionId && get(other, "title") === personal)) {
+		const titleTaken = (candidate: string): boolean =>
+			list.some((other, i) => i !== index && get(other, "section") === sectionId && get(other, "title") === candidate);
+		if (source.id.startsWith("crawl:") && hasSyntheticIdSuffix(personal) && !hasSyntheticIdSuffix(title)) {
+			let upgraded = title;
+			if (titleTaken(upgraded)) {
+				let n = 2;
+				while (titleTaken(`${title} (${n})`)) n++;
+				upgraded = `${title} (${n})`;
+			}
+			set(doc, t, "title", upgraded);
+		} else if (titleTaken(personal)) {
 			throw new Error("imported item title conflicts in new section");
 		}
 		set(doc, t, "source_id", source.id);
@@ -277,7 +288,17 @@ export function upsertWork(doc: TomlDocument, source: Source, sectionId: string,
 		id = first((n) => (n === 1 ? base : `${base}-${n}`));
 	}
 	let label = title;
-	if (list.some((t) => get(t, "section") === sectionId && get(t, "title") === label)) label = `${title} (${id})`;
+	const titleTaken = (candidate: string): boolean =>
+		list.some((t) => get(t, "section") === sectionId && get(t, "title") === candidate);
+	if (titleTaken(label)) {
+		if (source.id.startsWith("crawl:")) {
+			let n = 2;
+			while (titleTaken(`${title} (${n})`)) n++;
+			label = `${title} (${n})`;
+		} else {
+			label = `${title} (${id})`;
+		}
+	}
 	const row: [string, TomlValue][] = [
 		["id", id],
 		["section", sectionId],

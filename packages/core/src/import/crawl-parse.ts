@@ -518,8 +518,7 @@ function stripMarkdownHeadingText(raw: string): string {
 	return normalizeText(
 		raw
 			.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-			.replace(/[*_`~]/g, "")
-			.replace(/\\([[\]()*_`~#])/g, "$1"),
+			.replace(/\\([[\]()*_`~#\\])|[*_`~]/g, (_match, escaped?: string) => escaped ?? ""),
 	).toLowerCase();
 }
 

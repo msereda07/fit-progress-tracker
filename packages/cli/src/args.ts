@@ -92,14 +92,15 @@ export function allowed(options: Options, names: readonly string[]): void {
 	}
 }
 
-export function expandSwitches(args: readonly string[]): string[] {
+/** Expands one bare boolean switch (like `--clean-names`) to `flag "true"` when followed by another flag or end of args. */
+export function expandSwitch(args: readonly string[], flag: string): string[] {
 	const expanded = [args[0] as string];
 	let i = 1;
 	while (i < args.length) {
 		const arg = args[i] as string;
 		expanded.push(arg);
 		const next = args[i + 1];
-		if (arg === "--apply" && (next === undefined || next.startsWith("--"))) {
+		if (arg === flag && (next === undefined || next.startsWith("--"))) {
 			expanded.push("true");
 			i += 1;
 		} else {
@@ -108,6 +109,10 @@ export function expandSwitches(args: readonly string[]): string[] {
 		}
 	}
 	return expanded;
+}
+
+export function expandSwitches(args: readonly string[]): string[] {
+	return expandSwitch(args, "--apply");
 }
 
 const WS = "\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
@@ -167,6 +172,16 @@ export interface Limits {
 	activities?: readonly string[];
 	allowUrls?: readonly string[];
 	allowTypes?: readonly FetchType[];
+	cleanNames?: boolean;
+}
+
+function parseBoolOption(options: Options, name: string): boolean | undefined {
+	const raw = options.get(name);
+	if (raw === undefined) return undefined;
+	const lower = raw.trim().toLowerCase();
+	if (lower === "true" || lower === "1" || lower === "yes") return true;
+	if (lower === "false" || lower === "0" || lower === "no") return false;
+	throw new Error(`${name} must be true or false`);
 }
 
 export function liveLimits(options: Options): Limits {
@@ -184,6 +199,8 @@ export function liveLimits(options: Options): Limits {
 	if (allowUrls !== undefined) limits.allowUrls = allowUrls;
 	const allowTypes = whitelist(options, "--allow-types", normalizeType, "content type");
 	if (allowTypes !== undefined) limits.allowTypes = allowTypes as FetchType[];
+	const cleanNames = parseBoolOption(options, "--clean-names");
+	if (cleanNames !== undefined) limits.cleanNames = cleanNames;
 	return limits;
 }
 

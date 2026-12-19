@@ -94,11 +94,16 @@ function payloadCookie(cookie: ElectronCookie): SessionPayload["cookies"][number
 	};
 }
 
+/** Moodle and FIT website cookies only (never id.vut.cz or other VUT hosts). */
+export function moodleCookies(cookies: readonly ElectronCookie[]): ElectronCookie[] {
+	return cookies.filter((cookie) => cookieOrigin(cookie.domain) !== null);
+}
+
 export function sessionPayload(cookies: readonly ElectronCookie[]): SessionPayload {
 	return {
 		v: 1,
 		origin: MOODLE_ORIGIN,
-		cookies: cookies.filter((cookie) => cookieOrigin(cookie.domain) !== null).map(payloadCookie),
+		cookies: moodleCookies(cookies).map(payloadCookie),
 	};
 }
 

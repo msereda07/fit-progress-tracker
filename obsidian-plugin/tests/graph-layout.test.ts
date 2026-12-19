@@ -486,5 +486,99 @@ describe("graph layout edge cases and viewport", () => {
 		expect(iosCourse.subjectContext).toEqual({ semester: SEMESTER, subject: "IOS", folder: "/x/IOS" });
 		expect(Math.hypot(ialCourse.x - iosCourse.x, ialCourse.y - iosCourse.y)).toBeGreaterThan(200);
 	});
+
+	it("uses actual filenames for file items and replaces legacy crawl-file titles and generic file link labels", () => {
+		const data: ListItemsResult = {
+			...empty,
+			sections: [{ id: "crawl-section-1", title: "IAL", path: ".", source_url: "https://moodle.vut.cz/course/view.php?id=1" }],
+			items: [
+				{
+					id: "crawl-file-1",
+					address: "crawl-file-1",
+					number: "1",
+					section: "crawl-section-1",
+					kind: "file",
+					title: "pdf",
+					path: "Lectures/01_2026_Uvod.pdf",
+					status: "TRACKED",
+					rating: null,
+					done: false,
+					state: "not done",
+					progress: null,
+					source_url: "https://moodle.vut.cz/pluginfile.php/1/01_2026_Uvod.pdf",
+					node_type: "doc",
+					attachments: [],
+					subtasks: [],
+				},
+				{
+					id: "crawl-file-2",
+					address: "crawl-file-2",
+					number: "2",
+					section: "crawl-section-1",
+					kind: "file",
+					title: "pdf (crawl-file-2)",
+					path: "Lectures/02_2026_ADT_seznamy.pdf",
+					status: "TRACKED",
+					rating: null,
+					done: false,
+					state: "not done",
+					progress: null,
+					source_url: "https://moodle.vut.cz/pluginfile.php/1/02_2026_ADT_seznamy.pdf",
+					node_type: "doc",
+					attachments: [],
+					subtasks: [],
+				},
+				{
+					id: "crawl-file-3",
+					address: "crawl-file-3",
+					number: "3",
+					section: "crawl-section-1",
+					kind: "file",
+					title: "03 2026 Zasobnik",
+					path: "Lectures/03 2026 Zasobnik.pdf",
+					status: "TRACKED",
+					rating: null,
+					done: false,
+					state: "not done",
+					progress: null,
+					source_url: "https://moodle.vut.cz/pluginfile.php/1/03_2026_Zasobnik.pdf",
+					node_type: "doc",
+					attachments: [],
+					subtasks: [],
+				},
+			],
+			links: [
+				{
+					id: "link-1",
+					url: "https://moodle.vut.cz/pluginfile.php/1/04_2026_Stromy.pdf",
+					title: "pdf",
+					type: "doc",
+					parent: null,
+					reason: "out_of_range",
+				},
+				{
+					id: "link-2",
+					url: "https://moodle.vut.cz/pluginfile.php/1/05_2026_Grafy.pdf",
+					title: "pdf (crawl-file-5)",
+					type: "link",
+					parent: null,
+					reason: "deleted",
+				},
+			],
+		};
+
+		const layout = buildGraphLayout(data);
+		const itemTitles = layout.nodes.filter((n) => n.kind === "item").map((n) => n.title);
+		expect(itemTitles).toEqual([
+			"01_2026_Uvod.pdf",
+			"02_2026_ADT_seznamy.pdf",
+			"03 2026 Zasobnik",
+		]);
+		const extLabels = layout.nodes.filter((n) => n.kind === "external").map((n) => n.label);
+		expect(extLabels).toEqual([
+			truncateLabel("04_2026_Stromy.pdf"),
+			truncateLabel("05_2026_Grafy.pdf"),
+		]);
+	});
 });
 

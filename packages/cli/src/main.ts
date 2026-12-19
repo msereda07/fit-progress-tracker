@@ -36,6 +36,7 @@ import { checkCode, comparePaths, ensureDir, ioError, lastSemester, rustJoin, sa
 import type { Table } from "@fpt/core/src/toml/document";
 import {
 	allowed,
+	expandSwitch,
 	expandSwitches,
 	flags,
 	isHelp,
@@ -173,6 +174,9 @@ export async function dispatch(root: string, args: readonly string[], active: st
 	}
 	let resolved = [...args];
 	if (command === "adopt") resolved = expandSwitches(resolved);
+	if (command === "crawl" || command === "import-node" || command === "scan-node") {
+		resolved = expandSwitch(resolved, "--clean-names");
+	}
 	let options = flags(resolved.slice(1));
 	const wantsFallback = !NO_SEMESTER_FALLBACK.has(command) || (command === "import-moodle" && options.get("--live") === "select");
 	if (wantsFallback && !options.has("--semester")) {
@@ -227,7 +231,7 @@ export async function execute(root: string, command: string, options: Options, o
 			return reportImport(out, report, "web");
 		}
 		case "crawl": {
-			allowed(options, ["--url", "--destination", "--code", "--title", "--depth", "--max-file-mib", "--allow-urls", "--allow-types"]);
+			allowed(options, ["--url", "--destination", "--code", "--title", "--depth", "--max-file-mib", "--allow-urls", "--allow-types", "--clean-names"]);
 			const limits = liveLimits(options);
 			const destination = need(options, "--destination");
 			const url = options.get("--url") ?? null;
@@ -236,7 +240,7 @@ export async function execute(root: string, command: string, options: Options, o
 			return reportImport(out, report, "crawl");
 		}
 		case "import-node": {
-			allowed(options, ["--semester", "--subject", "--url", "--parent", "--max-file-mib", "--allow-urls", "--allow-types"]);
+			allowed(options, ["--semester", "--subject", "--url", "--parent", "--max-file-mib", "--allow-urls", "--allow-types", "--clean-names"]);
 			const path = selected(root, options);
 			const url = need(options, "--url");
 			const parentId = options.get("--parent") ?? null;
@@ -246,7 +250,7 @@ export async function execute(root: string, command: string, options: Options, o
 			return reportImport(out, report, "crawl");
 		}
 		case "scan-node": {
-			allowed(options, ["--semester", "--subject", "--url", "--max-file-mib", "--allow-urls", "--allow-types"]);
+			allowed(options, ["--semester", "--subject", "--url", "--max-file-mib", "--allow-urls", "--allow-types", "--clean-names"]);
 			const path = selected(root, options);
 			const url = need(options, "--url");
 			const limits = liveLimits(options);

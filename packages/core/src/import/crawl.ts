@@ -12,6 +12,12 @@ import { LiveError, type Limits } from "../net/errors";
 import { type FetchedResource, MoodleSession } from "../net/http";
 import type { SessionPayload } from "../net/session-payload";
 import { OwnedStage, sweepDeadSessions } from "../net/stage";
+import {
+	cleanDisplayName,
+	cleanFileNameForDisk,
+	realFileNameOf,
+	resolveFileTitle,
+} from "../shared/names";
 import { rsplitOnce } from "../shared/text";
 import { decodeSegment, parseUrl, pathOf, queryPairs } from "../shared/url";
 import {
@@ -194,10 +200,45 @@ function treeNotePath(parentDir: string, url: string, title: string): string {
 	return joinRel(parentDir, `${pageNoteStem(url, title)}.md`);
 }
 
-function treeFilePath(parentDir: string, url: string, filename: string | null, title: string): string {
-	const rawName = filename ?? fileNameOfUrl(url) ?? `${name(title, "file")}.bin`;
-	const safeName = name(rawName, "file");
+function treeFilePath(
+	parentDir: string,
+	url: string,
+	filename: string | null,
+	title: string,
+	cleanNames = false,
+): string {
+	const realName = realFileNameOf(filename, url, url);
+	const rawName = realName ?? fileNameOfUrl(url) ?? `${name(title, "file")}.bin`;
+	const formatted = cleanNames ? cleanFileNameForDisk(rawName) : rawName;
+	const safeName = name(formatted, "file");
 	return joinRel(parentDir, safeName);
+}
+
+function formatLinkTitle(
+	url: string,
+	finalUrl: string,
+	filename: string | null,
+	anchorLabel: string | null,
+	type: FetchType,
+	cleanNames: boolean,
+): string {
+	if (type !== "web") {
+		return resolveFileTitle({ filename, finalUrl, url, anchorLabel, cleanNames });
+	}
+	const base = (anchorLabel ?? "").trim() || fileNameOfUrl(finalUrl) || url;
+	return cleanNames ? cleanDisplayName(base) : base;
+}
+
+function cleanSections(sections: readonly ExtractedSection[], cleanNames: boolean): ExtractedSection[] {
+	if (!cleanNames) return [...sections];
+	return sections.map((sec) => {
+		const cleaned = cleanDisplayName(sec.title);
+		return {
+			...sec,
+			title: cleaned || sec.title,
+			matchText: sec.matchText ?? sec.title,
+		};
+	});
 }
 
 function childDirForPageNote(notePath: string, isRootPage: boolean): string {
@@ -399,6 +440,7 @@ export async function crawlGenericWith(
 		// New destination without manifest yet.
 	}
 
+	const cleanNames = Boolean(limits.cleanNames);
 	session.enablePooling();
 	const pool = new CrawlWorkerPool();
 	try {
@@ -443,7 +485,7 @@ export async function crawlGenericWith(
 					parentUrl: entry.parentUrl,
 					depth: entry.depth,
 					pathOrder: entry.pathOrder,
-					title: entry.label ?? fileNameOfUrl(entry.url) ?? entry.url,
+					title: formatLinkTitle(entry.url, entry.url, null, entry.label, guessedType, cleanNames),
 					sectionTitle: entry.sectionTitle,
 					sectionAnchor: entry.sectionAnchor,
 					type: guessedType,
@@ -470,7 +512,7 @@ export async function crawlGenericWith(
 					parentUrl: entry.parentUrl,
 					depth: entry.depth,
 					pathOrder: entry.pathOrder,
-					title: entry.label ?? fileNameOfUrl(resource.finalUrl) ?? entry.url,
+					title: formatLinkTitle(entry.url, resource.finalUrl, null, entry.label, resource.type, cleanNames),
 					sectionTitle: entry.sectionTitle,
 					sectionAnchor: entry.sectionAnchor,
 					type: resource.type,
@@ -485,13 +527,20 @@ export async function crawlGenericWith(
 			fetchedKeys.add(finalKey);
 
 			if (resource.kind === "file") {
+				const label = resolveFileTitle({
+					filename: resource.filename,
+					finalUrl: resource.finalUrl,
+					url: entry.url,
+					anchorLabel: entry.label,
+					cleanNames,
+				});
 				if (fileCount >= FILE_BUDGET) {
 					pendingLinks.push({
 						url: entry.url,
 						parentUrl: entry.parentUrl,
 						depth: entry.depth,
 						pathOrder: entry.pathOrder,
-						title: entry.label ?? resource.filename ?? fileNameOfUrl(resource.finalUrl) ?? entry.url,
+						title: label,
 						sectionTitle: entry.sectionTitle,
 						sectionAnchor: entry.sectionAnchor,
 						type: resource.type,
@@ -501,7 +550,6 @@ export async function crawlGenericWith(
 					return;
 				}
 				fileCount += 1;
-				const label = entry.label ?? resource.filename ?? fileNameOfUrl(resource.finalUrl) ?? "file";
 				nodes.push({
 					kind: "file",
 					url: entry.url,
@@ -528,7 +576,7 @@ export async function crawlGenericWith(
 					parentUrl: entry.parentUrl,
 					depth: entry.depth,
 					pathOrder: entry.pathOrder,
-					title: entry.label ?? entry.url,
+					title: formatLinkTitle(entry.url, resource.finalUrl, null, entry.label, "web", cleanNames),
 					sectionTitle: entry.sectionTitle,
 					sectionAnchor: entry.sectionAnchor,
 					type: "web",
@@ -540,6 +588,9 @@ export async function crawlGenericWith(
 			pageCount += 1;
 			const parsed = await pool.extractPageLinks(entry.url, resource.finalUrl, resource.html);
 			if (sink.cancelled()) throw LiveError.cancelled();
+			const pageTitle = cleanNames ? cleanDisplayName(parsed.title) : parsed.title;
+			const pageSections = cleanSections(parsed.sections, cleanNames);
+			const sectionTitleByAnchor = new Map(pageSections.map((s) => [s.anchor, s.title]));
 			nodes.push({
 				kind: "web",
 				url: entry.url,
@@ -547,9 +598,9 @@ export async function crawlGenericWith(
 				parentUrl: entry.parentUrl,
 				depth: entry.depth,
 				pathOrder: entry.pathOrder,
-				title: parsed.title,
+				title: pageTitle,
 				content: parsed.content,
-				sections: parsed.sections,
+				sections: pageSections,
 				sectionTitle: entry.sectionTitle,
 				sectionAnchor: entry.sectionAnchor,
 				type: "web",
@@ -567,6 +618,10 @@ export async function crawlGenericWith(
 				}
 				const childUrl = new URL(child.url);
 				const childOrder = [...entry.pathOrder, childIndex];
+				const childSectionTitle =
+					child.sectionAnchor !== null
+						? (sectionTitleByAnchor.get(child.sectionAnchor) ?? child.sectionTitle)
+						: child.sectionTitle;
 				const withinDepth = entry.depth + 1 <= limits.depth;
 				const allowedByUrl = urlAllowed(limits.allowUrls, childUrl);
 				const allowedByType = typeAllowed(limits.allowTypes, child.type);
@@ -578,7 +633,7 @@ export async function crawlGenericWith(
 						depth: entry.depth + 1,
 						pathOrder: childOrder,
 						label: child.title,
-						sectionTitle: child.sectionTitle,
+						sectionTitle: childSectionTitle,
 						sectionAnchor: child.sectionAnchor,
 					});
 					enqueuedAny = true;
@@ -588,8 +643,8 @@ export async function crawlGenericWith(
 						parentUrl: entry.url,
 						depth: entry.depth + 1,
 						pathOrder: childOrder,
-						title: child.title,
-						sectionTitle: child.sectionTitle,
+						title: formatLinkTitle(child.url, child.url, null, child.title, child.type, cleanNames),
+						sectionTitle: childSectionTitle,
 						sectionAnchor: child.sectionAnchor,
 						type: child.type,
 						reason: !withinDepth ? "out_of_range" : "filtered",
@@ -804,7 +859,7 @@ export async function crawlGenericWith(
 			const artId = nextArtifactId(doc, owner, node.url, reserved);
 			const preferred =
 				node.kind === "file"
-					? treeFilePath(targetDir, node.finalUrl, node.filename, node.title)
+					? treeFilePath(targetDir, node.finalUrl, node.filename, node.title, cleanNames)
 					: treeNotePath(targetDir, node.url, node.title);
 			const predicted =
 				localPath(destination, doc, owner, node.url) ??
@@ -1029,6 +1084,7 @@ export async function importSingleNodeWith(
 	const resolvedParent = parentIdArg ?? linkRow?.str("parent") ?? null;
 	const linkTitle = linkRow?.str("title") ?? null;
 
+	const cleanNames = Boolean(limits.cleanNames);
 	session.enablePooling();
 	try {
 		sink.event(phaseEvent("pages"));
@@ -1069,7 +1125,13 @@ export async function importSingleNodeWith(
 		let newItemId: string;
 
 		if (resource.kind === "file") {
-			const label = linkTitle ?? resource.filename ?? fileNameOfUrl(resource.finalUrl) ?? "file";
+			const label = resolveFileTitle({
+				filename: resource.filename,
+				finalUrl: resource.finalUrl,
+				url: targetUrl,
+				anchorLabel: linkTitle,
+				cleanNames,
+			});
 			const owner = `${crawlSectionSourceId}::file:${targetUrl}`;
 			newItemId = upsertWork(doc, { id: owner, url: targetUrl }, placement.targetSectionId, label, "file", null);
 			const itemRow = entries(doc, "items").find((t) => get(t, "id") === newItemId);
@@ -1085,7 +1147,7 @@ export async function importSingleNodeWith(
 			const bytes = await stagedBytesAsync(resource.path, resource.bytes, resource.maxBytes);
 			if (bytes === undefined) throw new Error(`${targetUrl}: staged file unreadable`);
 			const artId = nextArtifactId(doc, owner, targetUrl, reserved);
-			const preferred = treeFilePath(placement.targetDir, resource.finalUrl, resource.filename, label);
+			const preferred = treeFilePath(placement.targetDir, resource.finalUrl, resource.filename, label, cleanNames);
 			const predicted =
 				localPath(destination, doc, owner, targetUrl) ??
 				selectArtifactPath(destination, doc, artId, preferred, false, new Set());
@@ -1112,7 +1174,10 @@ export async function importSingleNodeWith(
 			sink.event(fileEvent(1, 1, targetUrl, label, "downloaded", null));
 		} else {
 			const parsed = extractPageLinks(targetUrl, resource.finalUrl, resource.html);
-			const pageTitle = parsed.title || linkTitle || targetUrl;
+			const rawPageTitle = parsed.title || linkTitle || targetUrl;
+			const pageTitle = cleanNames ? cleanDisplayName(rawPageTitle) : rawPageTitle;
+			const pageSectionsList = cleanSections(parsed.sections, cleanNames);
+			const sectionTitleByAnchor = new Map(pageSectionsList.map((s) => [s.anchor, s.title]));
 			const owner = `${crawlSectionSourceId}::page:${targetUrl}`;
 			newItemId = upsertWork(doc, { id: owner, url: targetUrl }, placement.targetSectionId, pageTitle, "note", null);
 			const itemRow = entries(doc, "items").find((t) => get(t, "id") === newItemId);
@@ -1139,7 +1204,7 @@ export async function importSingleNodeWith(
 					finalUrl: resource.finalUrl,
 					content: parsed.content,
 					notePath: predicted,
-					sections: parsed.sections,
+					sections: pageSectionsList,
 				},
 				links,
 			);
@@ -1223,14 +1288,19 @@ export async function importSingleNodeWith(
 				const childUrl = new URL(child.url);
 				const allowed = urlAllowed(limits.allowUrls, childUrl) && typeAllowed(limits.allowTypes, child.type);
 				let childParent = newItemId;
+				const childSecTitle =
+					child.sectionAnchor !== null
+						? (sectionTitleByAnchor.get(child.sectionAnchor) ?? child.sectionTitle)
+						: child.sectionTitle;
 				if (
 					child.sectionAnchor !== null &&
-					child.sectionTitle !== null &&
+					childSecTitle !== null &&
 					(secCounts.get(child.sectionAnchor) ?? 0) >= MIN_SECTION_LINKS
 				) {
-					childParent = ensureChildPageSection(child.sectionTitle, child.sectionAnchor);
+					childParent = ensureChildPageSection(childSecTitle, child.sectionAnchor);
 				}
-				upsertLinkRow(doc, child.url, child.title, childParent, child.type, allowed ? "out_of_range" : "filtered");
+				const childTitle = formatLinkTitle(child.url, child.url, null, child.title, child.type, cleanNames);
+				upsertLinkRow(doc, child.url, childTitle, childParent, child.type, allowed ? "out_of_range" : "filtered");
 			}
 		}
 
@@ -1285,6 +1355,7 @@ export async function scanNodeWith(
 		// Destination without manifest yet: treat all discovered links as new.
 	}
 
+	const cleanNames = Boolean(limits.cleanNames);
 	session.enablePooling();
 	try {
 		const resource = await interruptible(
@@ -1297,7 +1368,13 @@ export async function scanNodeWith(
 		if (sink.cancelled()) throw LiveError.cancelled();
 
 		if (resource.kind === "file") {
-			const label = resource.filename ?? fileNameOfUrl(resource.finalUrl) ?? targetUrl;
+			const label = resolveFileTitle({
+				filename: resource.filename,
+				finalUrl: resource.finalUrl,
+				url: targetUrl,
+				anchorLabel: targetUrl,
+				cleanNames,
+			});
 			return {
 				url: targetUrl,
 				final_url: resource.finalUrl,
@@ -1311,6 +1388,9 @@ export async function scanNodeWith(
 		}
 
 		const parsed = extractPageLinks(targetUrl, resource.finalUrl, resource.html);
+		const pageTitle = cleanNames ? cleanDisplayName(parsed.title) : parsed.title;
+		const cleanedSections = cleanSections(parsed.sections, cleanNames);
+		const sectionTitleByAnchor = new Map(cleanedSections.map((s) => [s.anchor, s.title]));
 		const sectionCounts = new Map<string, { title: string; anchor: string; count: number }>();
 		const children: ScanNodeChild[] = [];
 		let newCount = 0;
@@ -1320,16 +1400,20 @@ export async function scanNodeWith(
 			const alreadyImported = importedKeys.has(key);
 			const isNew = !trackedKeys.has(key);
 			if (isNew) newCount += 1;
-			if (child.sectionAnchor && child.sectionTitle) {
+			const childSecTitle =
+				child.sectionAnchor !== null
+					? (sectionTitleByAnchor.get(child.sectionAnchor) ?? child.sectionTitle)
+					: child.sectionTitle;
+			if (child.sectionAnchor && childSecTitle) {
 				const existing = sectionCounts.get(child.sectionAnchor);
 				if (existing) existing.count += 1;
-				else sectionCounts.set(child.sectionAnchor, { title: child.sectionTitle, anchor: child.sectionAnchor, count: 1 });
+				else sectionCounts.set(child.sectionAnchor, { title: childSecTitle, anchor: child.sectionAnchor, count: 1 });
 			}
 			children.push({
 				url: child.url,
-				title: child.title,
+				title: formatLinkTitle(child.url, child.url, null, child.title, child.type, cleanNames),
 				type: child.type,
-				section_title: child.sectionTitle,
+				section_title: childSecTitle,
 				section_anchor: child.sectionAnchor,
 				is_new: isNew,
 				already_imported: alreadyImported,
@@ -1344,7 +1428,7 @@ export async function scanNodeWith(
 			url: targetUrl,
 			final_url: resource.finalUrl,
 			kind: "page",
-			title: parsed.title,
+			title: pageTitle,
 			type: "web",
 			sections,
 			children,

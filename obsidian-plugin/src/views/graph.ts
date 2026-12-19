@@ -12,13 +12,16 @@ import {
 	setIcon,
 } from "obsidian";
 import type { App } from "obsidian";
+import { linkDisplayTitle } from "../../../packages/core/src/shared/names";
 import { Backend, BackendError } from "../backend";
 import type { ListItemsResult, NoteLinks, ScanNodeResult } from "../contract";
+import { openInObsidianBrowser } from "./browser";
 import {
 	DISPLAY_SLIDERS,
 	FORCE_SLIDERS,
 	GRAPH_SLIDERS,
 	OBSIDIAN_GRAPH_DEFAULTS,
+	TEXT_SLIDERS,
 	WARMUP_TICKS,
 	activeSimulationSubset,
 	applyDragPropagation,
@@ -29,6 +32,7 @@ import {
 	dragPropagationWeights,
 	edgeSegment,
 	labelOpacity,
+	maxCharsForTextWidth,
 	neighbourMap,
 	oneHopFreeSet,
 	rebindSimulation,
@@ -94,7 +98,6 @@ const ALL_SUBJECTS_VALUE = "__all__";
 const SELECTION_RING_GAP = 8;
 const SECTION_CORNER = 9;
 const LABEL_OFFSET = 16;
-const ARROW_SIZE = 8;
 const DRAG_THRESHOLD = 4;
 const DRAG_ALPHA_TARGET = 0.3;
 const FROZEN_DRAG_ALPHA_TARGET = 0.22;
@@ -161,8 +164,8 @@ export interface GraphDeps {
 	importNode?(context: GraphContext, target: { url: string; parentId: string | null; linkId: string | null }): Promise<void>;
 	/** Deletes an imported node in the graph, leaving a gray `link` node and removing its children. */
 	deleteNode?(context: GraphContext, itemId: string): Promise<void>;
-	/** Opens a web link. Default: window.open. */
-	openUrl?(url: string): void;
+	/** Opens a web link in Obsidian's browser (with presaved auth when wired). Default: Obsidian Web Viewer or window.open. */
+	openUrl?(url: string): void | Promise<void>;
 }
 
 const FILTER_LABELS: Record<GraphFilter, string> = {
@@ -294,9 +297,13 @@ export class GraphView extends ItemView {
 	private positionFrame: number | null = null;
 	private cachedCanvasSize: { width: number; height: number } = { width: 0, height: 0 };
 	private readonly svgInstanceId = ++svgIdCounter;
-	private readonly arrowId = `fit-graph-arrow-${this.svgInstanceId}`;
 	private readonly zoneGradPrefix = `fit-graph-zone-grad-${this.svgInstanceId}`;
 	private readonly iconPrefix = `fit-graph-icon-${this.svgInstanceId}`;
+	private settingsGroupsOpen: Record<"display" | "text" | "forces", boolean> = {
+		display: true,
+		text: true,
+		forces: true,
+	};
 
 	private subtitleEl!: HTMLElement;
 	private typesEl!: HTMLElement;
@@ -645,6 +652,7 @@ export class GraphView extends ItemView {
 					id: secNodeId,
 					kind: "section",
 					label: truncateLabel(secTitle),
+					fullLabel: secTitle,
 					title: `${secTitle} (section preview — click parent again to import)`,
 					x: anchorPos.x + dist * Math.cos(angle),
 					y: anchorPos.y + dist * Math.sin(angle),
@@ -698,11 +706,14 @@ export class GraphView extends ItemView {
 					const angle = ownerOutward + (slot - (total - 1) / 2) * PREVIEW_FAN;
 					const dist = owner.r + PREVIEW_DISTANCE;
 					const childId = `preview:${owner.id}:${child.url}`;
+					const childType = nodeType(null, child.url, child.type);
+					const childTitle = linkDisplayTitle({ title: child.title, url: child.url, type: childType });
 					const childNode: GraphNode = {
 						id: childId,
 						kind: "external",
-						label: truncateLabel(child.title),
-						title: `${child.title} — ${child.is_new ? "new file" : "discovered"} (click to scan, click again to import): ${child.url}`,
+						label: truncateLabel(childTitle),
+						fullLabel: childTitle,
+						title: `${childTitle} — ${child.is_new ? "new file" : "discovered"} (click to scan, click again to import): ${child.url}`,
 						x: ownerPos.x + dist * Math.cos(angle),
 						y: ownerPos.y + dist * Math.sin(angle),
 						r: EXTERNAL_RADIUS,
@@ -721,7 +732,7 @@ export class GraphView extends ItemView {
 						number: null,
 						path: null,
 						parent: owner.id,
-						type: nodeType(null, child.url, child.type),
+						type: childType,
 						url: child.url,
 						reason: "depth",
 						subjectGroup: owner.subjectGroup,
@@ -1194,6 +1205,7 @@ export class GraphView extends ItemView {
 			text: "Auto-collapse folds groups into proportionally larger parents to stay within Max nodes on screen (Settings); zoom in or click a +N parent to expand.",
 		});
 		tips.createEl("li", { text: "Click a gray node to scan depth-1 children (marks new files); click again to import." });
+		tips.createEl("li", { text: "Ctrl/Cmd-click, middle-click, or right-click a node with a URL to open it in Obsidian's browser." });
 		tips.createEl("li", { text: "Double-click a note or section hub to jump straight to that file or section." });
 		tips.createEl("li", { text: "Click the snowflake button to freeze the graph; dragged nodes + 1st-level children keep brief inertia, then stop." });
 		tips.createEl("li", { text: "Subject zones separate into distinct blobs — tune Subject separation in Settings." });
@@ -1215,22 +1227,25 @@ export class GraphView extends ItemView {
 		const panel = this.settingsEl;
 		if (!panel) return;
 		panel.empty();
-		panel.createDiv({ text: "Display", cls: "fit-graph-settings-heading" });
-		new Setting(panel).setName("Auto-collapse groups").addToggle((toggle) =>
+
+		const displayBody = this.settingsGroup(panel, "display", "Display");
+		new Setting(displayBody).setName("Auto-collapse groups").addToggle((toggle) =>
 			toggle.setValue(this.config.autoCollapseGroups).onChange((value) => {
 				this.updateConfig({ autoCollapseGroups: value });
 				this.renderSettings();
 			}),
 		);
-		new Setting(panel).setName("Attachments").addToggle((toggle) =>
+		new Setting(displayBody).setName("Attachments").addToggle((toggle) =>
 			toggle.setValue(this.config.showAttachments).onChange((value) => this.updateConfig({ showAttachments: value })),
 		);
-		new Setting(panel).setName("Arrows").addToggle((toggle) =>
-			toggle.setValue(this.config.showArrow).onChange((value) => this.updateConfig({ showArrow: value })),
-		);
-		for (const key of DISPLAY_SLIDERS) this.sliderSetting(panel, key);
-		panel.createDiv({ text: "Forces", cls: "fit-graph-settings-heading" });
-		for (const key of FORCE_SLIDERS) this.sliderSetting(panel, key);
+		for (const key of DISPLAY_SLIDERS) this.sliderSetting(displayBody, key);
+
+		const textBody = this.settingsGroup(panel, "text", "Text");
+		for (const key of TEXT_SLIDERS) this.sliderSetting(textBody, key);
+
+		const forcesBody = this.settingsGroup(panel, "forces", "Forces");
+		for (const key of FORCE_SLIDERS) this.sliderSetting(forcesBody, key);
+
 		new Setting(panel).addButton((button) =>
 			button
 				.setButtonText("Use Obsidian graph settings")
@@ -1239,10 +1254,29 @@ export class GraphView extends ItemView {
 		);
 	}
 
+	private settingsGroup(parent: HTMLElement, id: "display" | "text" | "forces", title: string): HTMLElement {
+		const details = parent.createEl("details", { cls: "fit-graph-settings-group" });
+		details.open = this.settingsGroupsOpen[id];
+		details.addEventListener("toggle", () => {
+			this.settingsGroupsOpen[id] = details.open;
+		});
+		const summary = details.createEl("summary", { cls: "fit-graph-settings-group-summary" });
+		setIcon(summary.createSpan({ cls: "fit-graph-settings-group-chevron" }), "chevron-right");
+		summary.createSpan({ text: title });
+		return details.createDiv({ cls: "fit-graph-settings-group-body" });
+	}
+
+	private sliderLabel(key: GraphSliderKey, value: number): string {
+		const { label } = GRAPH_SLIDERS[key];
+		if (key === "maxVisibleNodes") return `${label} (${value})`;
+		if (key === "maxTextWidth") return `${label} (${value}px)`;
+		return label;
+	}
+
 	private sliderSetting(panel: HTMLElement, key: GraphSliderKey): void {
-		const { label, min, max, step } = GRAPH_SLIDERS[key];
+		const { min, max, step } = GRAPH_SLIDERS[key];
 		const isBudgetSlider = key === "maxVisibleNodes";
-		const setting = new Setting(panel).setName(isBudgetSlider ? `${label} (${this.config.maxVisibleNodes})` : label);
+		const setting = new Setting(panel).setName(this.sliderLabel(key, this.config[key]));
 		if (isBudgetSlider && !this.config.autoCollapseGroups) setting.setDisabled(true);
 		setting.addSlider((slider) => {
 			slider
@@ -1251,13 +1285,27 @@ export class GraphView extends ItemView {
 				.setInstant(true)
 				.setDynamicTooltip()
 				.onChange((value) => {
-					if (isBudgetSlider) setting.setName(`${label} (${value})`);
+					if (isBudgetSlider || key === "maxTextWidth") setting.setName(this.sliderLabel(key, value));
 					const patch: Partial<GraphConfig> = {};
 					patch[key] = value;
 					this.updateConfig(patch);
 				});
 			if (isBudgetSlider && !this.config.autoCollapseGroups) slider.setDisabled(true);
 		});
+	}
+
+	private formattedLabel(node: GraphNode): string {
+		return truncateLabel(node.fullLabel ?? node.label, maxCharsForTextWidth(this.config.maxTextWidth));
+	}
+
+	private updateLabelWidths(): void {
+		for (const [id, el] of this.nodeEls) {
+			const sim = this.simNodeById.get(id);
+			if (!sim) continue;
+			const labelEl = el.querySelector?.(".fit-graph-label");
+			if (labelEl) labelEl.textContent = this.formattedLabel(sim.node);
+		}
+		this.syncViewportCulling();
 	}
 
 	private updateConfig(patch: Partial<GraphConfig>): void {
@@ -1290,11 +1338,13 @@ export class GraphView extends ItemView {
 		const redraw =
 			config.hiddenTypes.join(",") !== before.hiddenTypes.join(",") ||
 			config.showAttachments !== before.showAttachments ||
-			config.showArrow !== before.showArrow ||
 			config.nodeSizeMultiplier !== before.nodeSizeMultiplier;
 		if (redraw) {
 			this.renderGraph(this.frozen ? 0 : REHEAT_ALPHA);
 			return;
+		}
+		if (config.maxTextWidth !== before.maxTextWidth) {
+			this.updateLabelWidths();
 		}
 		if (config.autoCollapseGroups !== before.autoCollapseGroups || config.maxVisibleNodes !== before.maxVisibleNodes) {
 			this.manuallyExpandedIds.clear();
@@ -1367,10 +1417,19 @@ export class GraphView extends ItemView {
 		}
 	}
 
+	private nodeUrl(node: GraphNode): string | null {
+		return node.url ?? node.links?.url ?? null;
+	}
+
+	private openUrl(url: string): void {
+		if (this.deps.openUrl) void this.deps.openUrl(url);
+		else void openInObsidianBrowser(this.app, url);
+	}
+
 	private openExternal(node: GraphNode): void {
-		if (node.url === undefined) return;
-		if (this.deps.openUrl) this.deps.openUrl(node.url);
-		else window.open(node.url);
+		const url = this.nodeUrl(node);
+		if (url === null) return;
+		this.openUrl(url);
 	}
 
 	/**
@@ -1767,7 +1826,7 @@ export class GraphView extends ItemView {
 			);
 		}
 		if (node.url) {
-			menu.addItem((item) => item.setTitle("Open source URL").setIcon("external-link").onClick(() => this.openExternal(node)));
+			menu.addItem((item) => item.setTitle("Open source URL").setIcon("globe").onClick(() => this.openExternal(node)));
 		}
 		if (context && context.subject !== ALL_SUBJECTS_VALUE && (node.itemId || node.address)) {
 			menu.addItem((item) =>
@@ -1791,6 +1850,15 @@ export class GraphView extends ItemView {
 					.setTitle("Jump to section in note")
 					.setIcon("corner-down-right")
 					.onClick(() => void this.openSection(node, true)),
+			);
+			hasItems = true;
+		}
+		if (node.links?.url) {
+			menu.addItem((item) =>
+				item
+					.setTitle("Open source URL")
+					.setIcon("globe")
+					.onClick(() => this.openExternal(node)),
 			);
 			hasItems = true;
 		}
@@ -1823,7 +1891,7 @@ export class GraphView extends ItemView {
 					.onClick(() => void this.importGrayNode(node)),
 			);
 		}
-		menu.addItem((item) => item.setTitle("Open in browser").setIcon("external-link").onClick(() => this.openExternal(node)));
+		menu.addItem((item) => item.setTitle("Open in browser").setIcon("globe").onClick(() => this.openExternal(node)));
 		if (validContext && node.linkId) {
 			menu.addItem((item) =>
 				item
@@ -2147,7 +2215,7 @@ export class GraphView extends ItemView {
 
 		const rect = viewportWorldRect(this.viewport, width, height, VIEWPORT_DOM_MARGIN_PX);
 		const size = this.config.nodeSizeMultiplier;
-		const arrowGap = this.config.showArrow ? 2 : 0;
+		const labelHalfWidth = this.config.maxTextWidth / 2;
 		const lit = this.hoverId === null ? null : (this.neighbours.get(this.hoverId) ?? new Set<string>());
 
 		for (const sim of this.simNodes) {
@@ -2155,7 +2223,7 @@ export class GraphView extends ItemView {
 				sim.id === this.drag?.id ||
 				sim.id === this.hoverId ||
 				this.spawningIds.has(sim.id) ||
-				isNodeInRect(sim, sim.node.r, sim.node.kind, rect, size);
+				isNodeInRect(sim, sim.node.r, sim.node.kind, rect, size, labelHalfWidth);
 			let existing = this.nodeEls.get(sim.id);
 			const sig = this.nodeSignature(sim.node);
 			if (shouldMount && existing && this.renderedNodeSig.get(sim.id) !== sig) {
@@ -2196,11 +2264,10 @@ export class GraphView extends ItemView {
 			if (shouldMount && !existing) {
 				const isPreview = Boolean(to.node.preview);
 				const line = svgEl(edgesLayer, "line", {}, isPreview ? "fit-graph-edge is-preview" : "fit-graph-edge");
-				if (this.config.showArrow) line.setAttribute("marker-end", `url(#${this.arrowId})`);
 				if (this.hoverId !== null) {
 					line.toggleClass("is-highlight", edge.from === this.hoverId || edge.to === this.hoverId);
 				}
-				this.positionEdgeLine(edge.id, line, from, to, size, arrowGap, true);
+				this.positionEdgeLine(edge.id, line, from, to, size, true);
 				this.edgeEls.set(edge.id, line);
 			} else if (!shouldMount && existing) {
 				existing.remove();
@@ -2216,10 +2283,9 @@ export class GraphView extends ItemView {
 		from: SimNode,
 		to: SimNode,
 		size: number,
-		arrowGap: number,
 		force = false,
 	): void {
-		const segment = edgeSegment(from, from.node.r * size, to, to.node.r * size + arrowGap);
+		const segment = edgeSegment(from, from.node.r * size, to, to.node.r * size);
 		const prev = this.lastEdgeState.get(edgeId);
 		if (!segment) {
 			if (!force && prev?.hidden) return;
@@ -2446,19 +2512,6 @@ export class GraphView extends ItemView {
 				svgEl(symbol, primitive.tag, primitive.attrs);
 			}
 		}
-		if (this.config.showArrow) {
-			const marker = svgEl(defs, "marker", {
-				id: this.arrowId,
-				viewBox: "0 0 10 10",
-				refX: 10,
-				refY: 5,
-				markerWidth: ARROW_SIZE,
-				markerHeight: ARROW_SIZE,
-				markerUnits: "userSpaceOnUse",
-				orient: "auto",
-			});
-			svgEl(marker, "path", { d: "M0,0L10,5L0,10z" }, "fit-graph-arrow");
-		}
 		this.worldEl = svgEl(svg, "g", {}, "fit-graph-world");
 		this.zonesLayerEl = svgEl(this.worldEl, "g", {}, "fit-graph-zones");
 		this.edgesLayerEl = svgEl(this.worldEl, "g", {}, "fit-graph-edges");
@@ -2566,7 +2619,6 @@ export class GraphView extends ItemView {
 	/** Updates transforms ONLY for currently mounted on-screen zones, nodes, and edges whose coordinates changed. */
 	private updatePositions(forceZones = false): void {
 		const size = this.config.nodeSizeMultiplier;
-		const arrowGap = this.config.showArrow ? 2 : 0;
 		if (forceZones) {
 			this.zoneTickCounter = 0;
 			this.zonesDirty = true;
@@ -2594,7 +2646,7 @@ export class GraphView extends ItemView {
 			const from = this.simNodeById.get(edge.from);
 			const to = this.simNodeById.get(edge.to);
 			if (!from || !to) continue;
-			this.positionEdgeLine(id, line, from, to, size, arrowGap, false);
+			this.positionEdgeLine(id, line, from, to, size, false);
 		}
 	}
 
@@ -2689,8 +2741,14 @@ export class GraphView extends ItemView {
 				group.setAttribute("role", "button");
 				group.setAttribute("aria-label", tooltip);
 				svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
-				group.addEventListener("click", () => {
-					if (!this.suppressClick) this.select(node);
+				group.addEventListener("click", (event) => {
+					if (this.suppressClick) return;
+					if ((event?.ctrlKey || event?.metaKey) && node.url) {
+						event.preventDefault();
+						this.openExternal(node);
+						return;
+					}
+					this.select(node);
 				});
 				group.addEventListener("dblclick", () => void this.openNote(node));
 				group.addEventListener("contextmenu", (event) => this.itemMenu(event, node));
@@ -2709,8 +2767,14 @@ export class GraphView extends ItemView {
 				group.setAttribute("role", "button");
 				group.setAttribute("aria-label", node.title);
 				svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
-				group.addEventListener("click", () => {
-					if (!this.suppressClick) this.handleGrayClick(node);
+				group.addEventListener("click", (event) => {
+					if (this.suppressClick) return;
+					if ((event?.ctrlKey || event?.metaKey) && node.url) {
+						event.preventDefault();
+						this.openExternal(node);
+						return;
+					}
+					this.handleGrayClick(node);
 				});
 				group.addEventListener("contextmenu", (event) => this.externalMenu(event, node));
 				group.addEventListener("keydown", (event) => {
@@ -2728,8 +2792,13 @@ export class GraphView extends ItemView {
 					group.setAttribute("role", "button");
 					group.setAttribute("aria-label", tooltip);
 					svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
-					group.addEventListener("click", () => {
+					group.addEventListener("click", (event) => {
 						if (this.suppressClick) return;
+						if ((event?.ctrlKey || event?.metaKey) && node.links?.url) {
+							event.preventDefault();
+							this.openExternal(node);
+							return;
+						}
 						if (isPageSectionNode) {
 							this.selectedId = node.id;
 							this.updateClasses();
@@ -2746,6 +2815,13 @@ export class GraphView extends ItemView {
 					});
 				}
 			}
+		}
+		if (this.nodeUrl(node) !== null) {
+			group.addEventListener("auxclick", (event) => {
+				if (event?.button !== 1) return;
+				event.preventDefault();
+				this.openExternal(node);
+			});
 		}
 		group.addEventListener("pointerenter", () => this.setHover(node.id));
 		group.addEventListener("pointerleave", () => {
@@ -2817,7 +2893,7 @@ export class GraphView extends ItemView {
 			svgEl(inner, "circle", { cx: coord(-r * 0.72), cy: coord(-r * 0.72), r: 4 }, "fit-graph-new-dot");
 		}
 		if (node.kind === "section" || node.kind === "item" || node.kind === "external") {
-			svgEl(inner, "text", { y: r + LABEL_OFFSET }, "fit-graph-label").textContent = node.label;
+			svgEl(inner, "text", { y: r + LABEL_OFFSET }, "fit-graph-label").textContent = this.formattedLabel(node);
 		}
 		return group;
 	}
@@ -2951,6 +3027,10 @@ export class GraphView extends ItemView {
 	private async openNote(node: GraphNode): Promise<void> {
 		const folder = this.folderForNode(node);
 		if (!folder || !node.path) {
+			if (node.url) {
+				this.openExternal(node);
+				return;
+			}
 			new Notice("This item has no study note.");
 			return;
 		}

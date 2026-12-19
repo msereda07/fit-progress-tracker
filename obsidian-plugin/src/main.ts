@@ -11,6 +11,7 @@ import { toVaultPath } from "./views/graph-layout";
 import { syncVaultFolder } from "./vault-sync";
 import { MOODLE_ORIGIN, withSiteCookies } from "./session-model";
 import { SiteSignIn } from "./views/sign-in";
+import { ObsidianBrowser } from "./views/browser";
 import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
 import { MoodleConnection } from "./session";
 import {
@@ -34,6 +35,8 @@ export interface FitTrackerSettings {
 	allowUrls: string[];
 	/** Whitelist 2: enabled content types (doc, web, img, code, video). */
 	allowTypes: FetchType[];
+	/** Clean fetched file, page, and section names (decode URL escapes, replace underscores, strip Moodle boilerplate). */
+	cleanNames: boolean;
 	/** Empty means: use the vault base path. */
 	workspaceRoot: string;
 	/** Empty means: use the last semester reported by list-semesters. */
@@ -54,6 +57,7 @@ const DEFAULT_SETTINGS: FitTrackerSettings = {
 	depth: 1,
 	allowUrls: [...DEFAULT_ALLOWED_URLS],
 	allowTypes: [...DEFAULT_ALLOWED_TYPES],
+	cleanNames: false,
 	workspaceRoot: "",
 	semester: "",
 	rememberDevice: true,
@@ -74,6 +78,14 @@ export default class FitTrackerPlugin extends Plugin {
 		});
 		this.register(() => moodle.dispose());
 		const sites = new SiteSignIn(this);
+		const browser = new ObsidianBrowser(this.app, {
+			moodleCookies: () => moodle.authCookies(),
+			siteCookies: () => sites.cookies(),
+			rememberDevice: () => this.settings.rememberDevice,
+		});
+		browser.register(this);
+		this.register(moodle.onDisconnect(() => browser.clearSyncedAuth()));
+		const openUrl = (url: string): Promise<void> => browser.openUrl(url);
 
 		const openSettings = (): void => {
 			const settingApi = (this.app as unknown as { setting?: { open?: () => void; openTabById?: (id: string) => void } }).setting;
@@ -105,12 +117,14 @@ export default class FitTrackerPlugin extends Plugin {
 		const inspector = registerInspector(this, {
 			backend: () => this.backend(),
 			openGraph: (semester, subject) => openGraph(this, { semester, subject }),
+			openUrl,
 			openSettings,
 			importNode,
 		});
 
 		registerGraph(this, {
 			backend: () => this.backend(),
+			openUrl,
 			scanNode,
 			importNode,
 			deleteNode: async ({ semester, subject }, itemId) => {
@@ -203,6 +217,7 @@ export default class FitTrackerPlugin extends Plugin {
 				depth: this.settings.depth,
 				allowUrls: [...this.settings.allowUrls],
 				allowTypes: [...this.settings.allowTypes],
+				cleanNames: this.settings.cleanNames,
 			}),
 			updateCrawlSettings: async (patch) => {
 				if (typeof patch.depth === "number" && Number.isInteger(patch.depth)) {
@@ -210,6 +225,7 @@ export default class FitTrackerPlugin extends Plugin {
 				}
 				if (patch.allowUrls !== undefined) this.settings.allowUrls = [...patch.allowUrls];
 				if (patch.allowTypes !== undefined) this.settings.allowTypes = [...patch.allowTypes];
+				if (typeof patch.cleanNames === "boolean") this.settings.cleanNames = patch.cleanNames;
 				await this.saveSettings();
 			},
 			openSettings,
@@ -228,6 +244,7 @@ export default class FitTrackerPlugin extends Plugin {
 			},
 			browseSubjects: () => { void this.activateView(); },
 			openCourse: ({ semester, code }) => { void openGraph(this, { semester, subject: code }); },
+			openUrl,
 		});
 		this.addRibbonIcon("graduation-cap", "Open study workspace", () => {
 			void start.reveal();
@@ -315,6 +332,7 @@ export default class FitTrackerPlugin extends Plugin {
 			depth: this.settings.depth,
 			allowUrls: this.settings.allowUrls,
 			allowTypes: this.settings.allowTypes,
+			cleanNames: this.settings.cleanNames,
 			root: this.workspaceRoot(),
 			onStudyChanged: async () => { await this.refreshViews(); },
 		});
@@ -390,6 +408,7 @@ export default class FitTrackerPlugin extends Plugin {
 		const rawUrls = saved.allowUrls !== undefined ? saved.allowUrls : legacyHosts;
 		this.settings.allowUrls = savedList(rawUrls, normalizeUrlRule, DEFAULT_ALLOWED_URLS);
 		this.settings.allowTypes = savedList(saved.allowTypes, normalizeType, DEFAULT_ALLOWED_TYPES);
+		this.settings.cleanNames = typeof saved.cleanNames === "boolean" ? saved.cleanNames : DEFAULT_SETTINGS.cleanNames;
 	}
 
 	async saveSettings(): Promise<void> {
@@ -509,6 +528,18 @@ class FitTrackerSettingTab extends PluginSettingTab {
 						}),
 				);
 		}
+
+		new Setting(containerEl)
+			.setName("Clean names on fetch")
+			.setDesc("Tidy fetched file, page, and section names (decode URL escapes, replace underscores with spaces, remove Moodle boilerplate).")
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.cleanNames)
+					.onChange(async (value) => {
+						this.plugin.settings.cleanNames = value;
+						await this.plugin.saveSettings();
+					}),
+			);
 
 		new Setting(containerEl)
 			.setName("Workspace root")

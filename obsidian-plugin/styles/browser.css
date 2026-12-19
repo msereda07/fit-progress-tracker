@@ -1,0 +1,43 @@
+/* Fallback embedded browser view (used only when Obsidian's native Web Viewer core plugin is disabled). */
+
+.fit-browser {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	padding: 0;
+	overflow: hidden;
+	background: var(--background-primary);
+}
+
+.fit-browser-toolbar {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	padding: var(--size-4-1) var(--size-4-2);
+	border-bottom: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+}
+
+.fit-browser-nav {
+	flex: none;
+}
+
+.fit-browser-nav:disabled {
+	opacity: 0.4;
+	pointer-events: none;
+}
+
+.fit-browser-url {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: var(--input-height);
+	font-size: var(--font-ui-small);
+}
+
+.fit-browser-webview {
+	display: flex;
+	flex: 1 1 auto;
+	width: 100%;
+	min-height: 0;
+	border: 0;
+}

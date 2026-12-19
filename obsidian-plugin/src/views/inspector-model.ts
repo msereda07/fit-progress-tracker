@@ -4,6 +4,7 @@
 // followed by a fresh list-items read.
 
 import { posix, relative, sep } from "path";
+import { itemDisplayTitle, linkDisplayTitle } from "../../../packages/core/src/shared/names";
 import type { Backend, ItemRef } from "../backend";
 import { BackendError } from "../backend";
 import type { GraphLink, Int, Item, ListItemsResult, Progress, SubjectRef } from "../contract";
@@ -260,7 +261,7 @@ export function itemModel(snapshot: InspectorSnapshot, selection: ItemSelection,
 		id: item.id ?? itemSelector(item),
 		ref,
 		breadcrumb: `Selected item / ${sectionTitle}`,
-		title: item.title,
+		title: itemDisplayTitle(item),
 		type,
 		typeLabel: info.label,
 		icon: info.icon,
@@ -317,7 +318,7 @@ export function linkModel(selection: LinkSelection, stored: GraphLink | null): L
 	const reason = stored?.reason ?? selection.reason ?? "external";
 	return {
 		linkId: stored?.id ?? selection.linkId ?? null,
-		title: stored?.title ?? selection.title ?? url,
+		title: linkDisplayTitle({ title: stored?.title ?? selection.title ?? url, url, type }),
 		url,
 		type,
 		typeLabel: info.label,

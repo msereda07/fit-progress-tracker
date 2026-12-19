@@ -673,6 +673,88 @@ describe("tree layout, multi-link HTML sections, and depth-1 scanNodeWith", () =
 		expect(fs.existsSync(path.join(dest, dp1.path!))).toBe(true);
 		expect(fs.existsSync(path.join(dest, bfs.path!))).toBe(true);
 	});
+
+	it("uses actual filenames for crawled files instead of repeated link text / crawl-file IDs, and supports cleanNames", async () => {
+		const moodleLikeRoutes: Record<string, RouteReply> = {
+			"/course/": {
+				contentType: "text/html; charset=utf-8",
+				body: `<html><head><title>Kurz: Algoritmy (IAL) | E-LEARNING VUT</title></head><body><main>
+					<h1>Kurz: Algoritmy (IAL) | E-LEARNING VUT</h1>
+					<h2>01_Prednasky_Uvod</h2>
+					<a href="/course/files/01_2026_Uvod_a_slozitost.pdf">pdf</a>
+					<a href="/course/files/02_2026_ADT_seznamy.pdf">pdf</a>
+					<a href="/course/files/Lecture%2003--Trees_v1.2.pdf">pdf</a>
+					<a href="/course/a/slides.pdf">PDF</a>
+					<a href="/course/b/slides.pdf">PDF</a>
+					<a href="/course/deep/04_2026_Stromy.pdf">pdf</a>
+				</main></body></html>`,
+			},
+			"/course/files/01_2026_Uvod_a_slozitost.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%1\n" },
+			"/course/files/02_2026_ADT_seznamy.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%2\n" },
+			"/course/files/Lecture%2003--Trees_v1.2.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%3\n" },
+			"/course/a/slides.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%a\n" },
+			"/course/b/slides.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%b\n" },
+			"/course/deep/04_2026_Stromy.pdf": { contentType: "application/pdf", body: "%PDF-1.4\n%4\n" },
+		};
+		const { origin, port } = await startRouteServer(moodleLikeRoutes);
+
+		// 1. Default fetch (cleanNames: false): real filenames used, duplicates get `(2)` (never `crawl-file-*`).
+		const rawRoot = tempWorkspace();
+		const rawDest = path.join(rawRoot, "2026-2027", "winter", "IAL");
+		const rawLimits = {
+			...newLimits(1, 5n),
+			allowUrls: ["127.0.0.1/course/files", "127.0.0.1/course/a", "127.0.0.1/course/b"],
+		};
+		await crawlGenericWith(makeSession(origin, port), `${origin}/course/`, rawDest, "IAL", null, rawLimits, stage(), new RecordingSink());
+		const rawSnap = await new Engine({ root: rawRoot }).listItems("2026-2027/winter", "IAL");
+		const rawTitles = rawSnap.items.filter((i) => i.kind === "file").map((i) => i.title);
+		expect(rawTitles).toEqual([
+			"01_2026_Uvod_a_slozitost.pdf",
+			"02_2026_ADT_seznamy.pdf",
+			"Lecture 03--Trees_v1.2.pdf",
+			"slides.pdf",
+			"slides.pdf (2)",
+		]);
+		for (const item of rawSnap.items) {
+			expect(item.title).not.toContain("crawl-file");
+			expect(item.title).not.toContain("crawl-page");
+		}
+		// Unfetched filtered file link also uses real filename instead of "pdf".
+		const rawLink = (rawSnap.links ?? []).find((l) => l.url.endsWith("04_2026_Stromy.pdf"));
+		expect(rawLink?.title).toBe("04_2026_Stromy.pdf");
+
+		// 2. Clean names on fetch (cleanNames: true): cleans file titles, disk filenames (keeping ext), page & section names.
+		const cleanRoot = tempWorkspace();
+		const cleanDest = path.join(cleanRoot, "2026-2027", "winter", "IAL");
+		const cleanLimits = { ...rawLimits, cleanNames: true };
+		await crawlGenericWith(makeSession(origin, port), `${origin}/course/`, cleanDest, "IAL", null, cleanLimits, stage(), new RecordingSink());
+		const cleanSnap = await new Engine({ root: cleanRoot }).listItems("2026-2027/winter", "IAL");
+
+		const rootPage = cleanSnap.items.find((i) => i.source_url === `${origin}/course/`)!;
+		expect(rootPage.title).toBe("Algoritmy (IAL)");
+		expect(rootPage.path).toBe("Algoritmy (IAL).md");
+
+		const pageSec = cleanSnap.sections.find((s) => s.id.startsWith("page-section-"))!;
+		expect(pageSec.title).toBe("01 Prednasky Uvod");
+		expect(pageSec.path).toBe("01 Prednasky Uvod");
+		// Anchor injection still matches the raw heading inside the rendered markdown.
+		const rootMd = fs.readFileSync(path.join(cleanDest, rootPage.path!), "utf8");
+		expect(rootMd).toContain(`<a id="${pageSec.found_anchor!}"></a>`);
+
+		const cleanFiles = cleanSnap.items.filter((i) => i.kind === "file");
+		expect(cleanFiles.map((i) => [i.title, i.path])).toEqual([
+			["01 2026 Uvod a slozitost", "01 Prednasky Uvod/01 2026 Uvod a slozitost.pdf"],
+			["02 2026 ADT seznamy", "01 Prednasky Uvod/02 2026 ADT seznamy.pdf"],
+			["Lecture 03 - Trees v1.2", "01 Prednasky Uvod/Lecture 03 - Trees v1.2.pdf"],
+			["slides", "01 Prednasky Uvod/slides.pdf"],
+			["slides (2)", "01 Prednasky Uvod/slides-2.pdf"],
+		]);
+		for (const f of cleanFiles) {
+			expect(fs.existsSync(path.join(cleanDest, f.path!))).toBe(true);
+		}
+		const cleanLink = (cleanSnap.links ?? []).find((l) => l.url.endsWith("04_2026_Stromy.pdf"));
+		expect(cleanLink?.title).toBe("04 2026 Stromy");
+	});
 });
 
 

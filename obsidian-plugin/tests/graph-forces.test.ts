@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { ListItemsResult } from "../src/contract";
 import {
 	COLLIDE_PADDING,
+	DISPLAY_SLIDERS,
 	DRAG_DEPTH_DECAY,
+	FORCE_SLIDERS,
 	OBSIDIAN_GRAPH_DEFAULTS,
+	TEXT_SLIDERS,
 	WARMUP_TICKS,
 	activeSimulationSubset,
 	applyDragPropagation,
@@ -14,6 +17,7 @@ import {
 	dragPropagationWeights,
 	edgeSegment,
 	labelOpacity,
+	maxCharsForTextWidth,
 	neighbourMap,
 	oneHopFreeSet,
 	parseGraphConfig,
@@ -77,7 +81,6 @@ describe("Obsidian graph config", () => {
 		};
 		expect(parseGraphConfig(graphJson)).toEqual({
 			showAttachments: true,
-			showArrow: true,
 			textFadeMultiplier: 0,
 			nodeSizeMultiplier: 1.33891358024691,
 			centerStrength: 0.819753086419753,
@@ -85,8 +88,22 @@ describe("Obsidian graph config", () => {
 			linkStrength: 1,
 			linkDistance: 161,
 		});
+		expect("showArrow" in OBSIDIAN_GRAPH_DEFAULTS).toBe(false);
 		expect(parseGraphConfig(null)).toEqual({});
 		expect(parseGraphConfig("[]")).toEqual({});
+	});
+
+	it("parses and clamps maxTextWidth and groups sliders into display, text, and forces", () => {
+		expect(OBSIDIAN_GRAPH_DEFAULTS.maxTextWidth).toBe(140);
+		expect(parseGraphConfig({ maxTextWidth: 260 })).toEqual({ maxTextWidth: 260 });
+		expect(parseGraphConfig({ maxTextWidth: 10 })).toEqual({ maxTextWidth: 60 });
+		expect(parseGraphConfig({ maxTextWidth: 9999 })).toEqual({ maxTextWidth: 480 });
+		expect(parseGraphConfig({ maxTextWidth: "wide" })).toEqual({});
+		expect(maxCharsForTextWidth(60)).toBeGreaterThanOrEqual(4);
+		expect(maxCharsForTextWidth(360)).toBeGreaterThan(maxCharsForTextWidth(140));
+		expect(DISPLAY_SLIDERS).toEqual(["maxVisibleNodes", "nodeSizeMultiplier", "lineSizeMultiplier"]);
+		expect(TEXT_SLIDERS).toEqual(["textFadeMultiplier", "maxTextWidth"]);
+		expect(FORCE_SLIDERS).toEqual(["centerStrength", "repelStrength", "groupRepelStrength", "linkStrength", "linkDistance"]);
 	});
 
 	it("keeps only known node types as hidden, in type order, and defaults to none hidden", () => {

@@ -85,6 +85,8 @@ export interface BackendOptions {
 	allowActivities?: readonly string[];
 	allowUrls?: readonly string[];
 	allowTypes?: readonly FetchType[];
+	/** Clean fetched file, page, and section names (`--clean-names`). */
+	cleanNames?: boolean;
 	timeoutMs?: number;
 	onStudyChanged?: (semester: string, subject: string) => Promise<void>;
 	/** Serialises study writes against imports per subject folder. Defaults to one queue shared by every Backend. */
@@ -193,6 +195,7 @@ export class Backend {
 	readonly allowActivities: readonly string[] | null;
 	readonly allowUrls: readonly string[] | null;
 	readonly allowTypes: readonly FetchType[] | null;
+	readonly cleanNames: boolean;
 	readonly timeoutMs: number;
 	private readonly engine: Engine;
 	private readonly queue: WriterQueue;
@@ -213,6 +216,7 @@ export class Backend {
 		this.allowActivities = options.allowActivities ?? null;
 		this.allowUrls = options.allowUrls ?? null;
 		this.allowTypes = options.allowTypes ?? null;
+		this.cleanNames = Boolean(options.cleanNames);
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 		this.queue = options.queue ?? SHARED_QUEUE;
 		this.onStudyChanged = options.onStudyChanged;
@@ -573,6 +577,7 @@ export class Backend {
 		if (includeDepth && this.depth !== null) args.push("--depth", String(this.depth));
 		if (this.allowUrls !== null) args.push("--allow-urls", this.allowUrls.join(","));
 		if (this.allowTypes !== null) args.push("--allow-types", this.allowTypes.join(","));
+		if (this.cleanNames) args.push("--clean-names", "true");
 		return args;
 	}
 

@@ -2,6 +2,7 @@
 // Input is the `list-items` snapshot (TOML-authoritative); output is a fixed,
 // deterministic, source-order radial tree: course hub -> (sections ->) items -> children / links / attachments.
 
+import { itemDisplayTitle, linkDisplayTitle } from "../../../packages/core/src/shared/names";
 import { classifyPath, normalizeContentType } from "../../../packages/core/src/shared/whitelist";
 import type { CompletionState, GraphLink, Int, Item, ListItemsResult, NoteLinks, Section } from "../contract";
 import { toNumber } from "../num";
@@ -92,6 +93,8 @@ export interface GraphNode {
 	kind: GraphNodeKind;
 	/** Text drawn next to the node (truncated for items/links). */
 	label: string;
+	/** Untruncated display label (used by the graph's Max text width setting). */
+	fullLabel?: string;
 	/** Untruncated text for tooltips. */
 	title: string;
 	x: number;
@@ -453,6 +456,7 @@ function buildCrawlItemTree(nodes: GraphNode[], edges: GraphEdge[], data: ListIt
 					id: entry.nodeId,
 					kind: "section",
 					label: truncateLabel(section.title),
+					fullLabel: section.title,
 					title: section.title,
 					x: round(x),
 					y: round(y),
@@ -480,11 +484,13 @@ function buildCrawlItemTree(nodes: GraphNode[], edges: GraphEdge[], data: ListIt
 				const item = entry.item;
 				const rating = effectiveRating(item);
 				const r = nodeRadius(rating);
+				const displayTitle = itemDisplayTitle(item);
 				nodes.push({
 					id: entry.nodeId,
 					kind: "item",
-					label: truncateLabel(item.title),
-					title: item.title,
+					label: truncateLabel(displayTitle),
+					fullLabel: displayTitle,
+					title: displayTitle,
 					x: round(x),
 					y: round(y),
 					r,
@@ -580,6 +586,7 @@ export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLink
 					id: sectionId,
 					kind: "section",
 					label: group.title,
+					fullLabel: group.title,
 					title: group.title,
 					x: round(sectionRing * Math.cos(centre)),
 					y: round(sectionRing * Math.sin(centre)),
@@ -612,11 +619,13 @@ export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLink
 					const x = itemRing * Math.cos(angle);
 					const y = itemRing * Math.sin(angle);
 					const itemParentNode = item.parent ? (manifestIdToNodeId.get(item.parent) ?? sectionId) : sectionId;
+					const displayTitle = itemDisplayTitle(item);
 					nodes.push({
 						id: itemNodeId,
 						kind: "item",
-						label: truncateLabel(item.title),
-						title: item.title,
+						label: truncateLabel(displayTitle),
+						fullLabel: displayTitle,
+						title: displayTitle,
 						x: round(x),
 						y: round(y),
 						r,
@@ -792,11 +801,13 @@ function addManifestLinks(
 				const angle = outward === null ? -Math.PI / 2 + (2 * Math.PI * k) / list.length : outward + (k - (list.length - 1) / 2) * EXTERNAL_FAN;
 				const distance = at.r + EXTERNAL_DISTANCE;
 				const id = linkNodeIds.get(link.id) as string;
+				const displayTitle = linkDisplayTitle(link);
 				const node: GraphNode = {
 					id,
 					kind: "external",
-					label: truncateLabel(link.title),
-					title: linkTooltip(link),
+					label: truncateLabel(displayTitle),
+					fullLabel: displayTitle,
+					title: linkTooltip({ ...link, title: displayTitle }),
 					x: round(at.x + distance * Math.cos(angle)),
 					y: round(at.y + distance * Math.sin(angle)),
 					r: EXTERNAL_RADIUS,
@@ -876,11 +887,14 @@ function addExternals(
 		list.forEach((link, k) => {
 			const angle = outward === null ? (2 * Math.PI * k) / list.length : outward + (k - (list.length - 1) / 2) * EXTERNAL_FAN;
 			const distance = at.r + EXTERNAL_DISTANCE;
+			const type = nodeType(null, link.url);
+			const displayTitle = linkDisplayTitle({ title: link.label, url: link.url, type });
 			nodes.push({
 				id: `external:${link.url}`,
 				kind: "external",
-				label: truncateLabel(link.label),
-				title: `${link.label} - not fetched (click again to import): ${link.url}`,
+				label: truncateLabel(displayTitle),
+				fullLabel: displayTitle,
+				title: `${displayTitle} - not fetched (click again to import): ${link.url}`,
 				x: round(at.x + distance * Math.cos(angle)),
 				y: round(at.y + distance * Math.sin(angle)),
 				r: EXTERNAL_RADIUS,
@@ -897,7 +911,7 @@ function addExternals(
 				number: null,
 				path: null,
 				parent: owner,
-				type: nodeType(null, link.url),
+				type,
 				url: link.url,
 				reason: "external",
 			});
@@ -1033,10 +1047,11 @@ export function isNodeInRect(
 	kind: GraphNodeKind,
 	rect: WorldRect,
 	sizeMultiplier = 1,
+	labelHalfWidth = LABEL_HALF_WIDTH,
 ): boolean {
 	const scaledR = r * sizeMultiplier;
 	const labelled = kind === "section" || kind === "item" || kind === "external";
-	const halfW = labelled ? Math.max(scaledR, LABEL_HALF_WIDTH) : scaledR;
+	const halfW = labelled ? Math.max(scaledR, labelHalfWidth) : scaledR;
 	const bottomPad = scaledR + (labelled ? LABEL_HEIGHT : 0);
 	return (
 		point.x + halfW >= rect.minX &&

@@ -37,6 +37,8 @@ export interface Limits {
 	allowTypes?: readonly FetchType[];
 	/** Concurrent network requests used during crawling; defaults to a CPU-scaled worker count. */
 	concurrency?: number;
+	/** Clean fetched file, page, and section names (decode URL escapes, replace underscores, strip Moodle boilerplate). */
+	cleanNames?: boolean;
 }
 
 const U64_MAX = 0xffff_ffff_ffff_ffffn;

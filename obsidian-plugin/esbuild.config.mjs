@@ -73,7 +73,7 @@ const context = await esbuild.context({
 			build.onEnd(async (result) => {
 				if (result.errors.length) return;
 				const base = (await readFile("styles.css", "utf8")).split("/* Bundled view styles */")[0].trimEnd();
-				const views = await Promise.all(["start", "graph", "inspector"].map((name) => readFile(`styles/${name}.css`, "utf8")));
+				const views = await Promise.all(["start", "graph", "inspector", "browser"].map((name) => readFile(`styles/${name}.css`, "utf8")));
 				await writeFile("styles.css", `${base}\n\n/* Bundled view styles */\n${views.join("\n")}`);
 			});
 		},

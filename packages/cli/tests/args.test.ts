@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	allowed,
+	expandSwitch,
 	expandSwitches,
 	flags,
 	isHelp,
@@ -127,6 +128,13 @@ describe("live limits", () => {
 		expect(liveLimits(new Map([["--allow-types", ""]])).allowTypes).toEqual([]);
 		expect(() => liveLimits(new Map([["--allow-urls", "not a url"]]))).toThrow(/^--allow-urls: invalid URL rule not a url$/);
 		expect(() => liveLimits(new Map([["--allow-types", "audio"]]))).toThrow(/^--allow-types: invalid content type audio$/);
+
+		expect(liveLimits(new Map([["--clean-names", "true"]])).cleanNames).toBe(true);
+		expect(liveLimits(new Map([["--clean-names", "false"]])).cleanNames).toBe(false);
+		expect(() => liveLimits(new Map([["--clean-names", "maybe"]]))).toThrow(/^--clean-names must be true or false$/);
+		expect(expandSwitch(["crawl", "--clean-names", "--depth", "1"], "--clean-names")).toEqual([
+			"crawl", "--clean-names", "true", "--depth", "1",
+		]);
 	});
 });
 
