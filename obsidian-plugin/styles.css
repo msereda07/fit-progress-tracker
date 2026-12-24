@@ -1643,6 +1643,71 @@
 	color: var(--fit-graph-muted);
 }
 
+/* Optional per-node custom color (inherited by uncolored children) */
+.fit-graph-node.has-custom-color.is-course .fit-graph-body,
+.fit-graph-node.has-custom-color.is-todo .fit-graph-body,
+.fit-graph-node.has-custom-color.is-working .fit-graph-body,
+.fit-graph-node.has-custom-color.is-done .fit-graph-body {
+	fill: var(--fit-node-color);
+}
+
+.fit-graph-node.has-custom-color.is-course .fit-graph-hub-text,
+.fit-graph-node.has-custom-color.is-todo .fit-graph-icon,
+.fit-graph-node.has-custom-color.is-working .fit-graph-icon,
+.fit-graph-node.has-custom-color.is-done .fit-graph-icon,
+.fit-graph-node.has-custom-color.is-todo .fit-graph-node-text,
+.fit-graph-node.has-custom-color.is-working .fit-graph-node-text,
+.fit-graph-node.has-custom-color.is-done .fit-graph-node-text {
+	color: var(--fit-node-ink, var(--fit-graph-on-primary));
+	fill: var(--fit-node-ink, var(--fit-graph-on-primary));
+}
+
+.fit-graph-node.has-custom-color.is-unrated .fit-graph-body {
+	fill: color-mix(in srgb, var(--fit-node-color) 18%, var(--fit-graph-surface));
+	stroke: var(--fit-node-color);
+}
+
+.fit-graph-node.has-custom-color.is-dashed .fit-graph-body {
+	stroke: var(--fit-node-color);
+}
+
+.fit-graph-node.has-custom-color.is-unrated .fit-graph-icon,
+.fit-graph-node.has-custom-color.is-unrated .fit-graph-label {
+	color: var(--fit-node-color);
+	fill: var(--fit-node-color);
+}
+
+.fit-graph-node.has-custom-color.is-section .fit-graph-body {
+	fill: color-mix(in srgb, var(--fit-node-color) 28%, var(--fit-graph-surface));
+	stroke: var(--fit-node-color);
+	stroke-width: 1.75px;
+}
+
+.fit-graph-node.has-custom-color.is-external .fit-graph-body,
+.fit-graph-node.has-custom-color.is-gray .fit-graph-body {
+	fill: color-mix(in srgb, var(--fit-node-color) 18%, var(--fit-graph-chrome));
+	stroke: var(--fit-node-color);
+}
+
+.fit-graph-node.has-custom-color.is-external .fit-graph-icon,
+.fit-graph-node.has-custom-color.is-gray .fit-graph-icon {
+	color: var(--fit-node-color);
+}
+
+.fit-graph-node.has-custom-color.is-gray .fit-graph-label {
+	fill: color-mix(in srgb, var(--fit-node-color) 75%, var(--fit-graph-muted));
+}
+
+.fit-graph-node.has-custom-color.is-attachment .fit-graph-body {
+	fill: var(--fit-node-color);
+	stroke: var(--fit-node-color);
+}
+
+.fit-graph-node.has-custom-color.is-cluster .fit-graph-cluster-halo,
+.fit-graph-node.has-custom-color.is-cluster .fit-graph-cluster-bg {
+	stroke: var(--fit-node-color);
+}
+
 /* Rating / completion corner pill on rated or done items */
 .fit-graph-status-pill {
 	pointer-events: none;
@@ -2027,6 +2092,142 @@
 
 .fit-graph-settings-group-body {
 	padding: 0 0 var(--size-4-1) var(--size-4-2);
+}
+
+/* Node color picker popover */
+.fit-graph-color-popover {
+	width: 248px;
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2) var(--size-4-3) var(--size-4-3);
+}
+
+.fit-graph-color-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+}
+
+.fit-graph-color-title {
+	font-weight: var(--font-semibold);
+	color: var(--fit-graph-ink);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fit-graph-color-close {
+	flex: none;
+	padding: 2px;
+}
+
+.fit-graph-color-status {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	font-size: var(--font-ui-smaller);
+	color: var(--fit-graph-muted);
+}
+
+.fit-graph-color-status-dot {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	border: 1px solid var(--fit-graph-line-strong);
+}
+
+.fit-graph-color-swatches {
+	display: grid;
+	grid-template-columns: repeat(6, 1fr);
+	gap: var(--size-4-2);
+	padding: var(--size-2-1) 0;
+}
+
+.fit-graph-color-swatch {
+	width: 24px;
+	height: 24px;
+	min-width: 24px;
+	padding: 0;
+	margin: 0 auto;
+	border-radius: 50%;
+	border: 2px solid transparent;
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
+	cursor: pointer;
+	transition: transform 110ms ease, border-color 110ms ease;
+}
+
+.fit-graph-color-swatch:hover {
+	transform: scale(1.14);
+}
+
+.fit-graph-color-swatch.is-active {
+	border-color: var(--fit-graph-ink);
+	box-shadow: 0 0 0 2px var(--fit-graph-surface), 0 0 0 3.5px var(--fit-graph-ink);
+}
+
+.fit-graph-color-custom {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+}
+
+.fit-graph-color-custom-label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	font-size: var(--font-ui-smaller);
+	color: var(--fit-graph-muted);
+	cursor: pointer;
+}
+
+.fit-graph-color-input {
+	width: 28px;
+	height: 22px;
+	padding: 0;
+	border: 1px solid var(--fit-graph-line);
+	border-radius: var(--radius-s);
+	background: transparent;
+	cursor: pointer;
+}
+
+.fit-graph-color-hex {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	color: var(--fit-graph-muted);
+}
+
+.fit-graph-color-hint {
+	font-size: var(--font-ui-smaller);
+	color: var(--fit-graph-muted);
+}
+
+.fit-graph-color-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+	padding-top: var(--size-2-1);
+	border-top: 1px solid var(--fit-graph-line);
+}
+
+.fit-graph-color-reset {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	font-size: var(--font-ui-smaller);
+}
+
+.fit-graph-color-reset-icon {
+	display: inline-flex;
+}
+
+.fit-graph-color-reset-icon svg {
+	width: 12px;
+	height: 12px;
 }
 
 .fit-graph-settings .setting-item {

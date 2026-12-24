@@ -12,14 +12,25 @@ const host = vi.hoisted(() => {
 		events = new Map<string, (event?: unknown) => unknown>();
 		textContent = "";
 		value = "";
+		disabled = false;
+		open = false;
 		clientWidth = 900;
 		clientHeight = 600;
-		style = { setProperty() {} };
+		styleProps: Record<string, string> = {};
+		style = {
+			setProperty: (name: string, value: string) => {
+				this.styleProps[name] = value;
+			},
+			removeProperty: (name: string) => {
+				delete this.styleProps[name];
+			},
+		};
 		constructor(public tag = "div") {}
-		createEl(tag: string, options: { text?: string; cls?: string; attr?: Record<string, string> } = {}) {
+		createEl(tag: string, options: { text?: string; cls?: string; attr?: Record<string, string>; type?: string } = {}) {
 			const element = new Element(tag);
 			element.textContent = options.text ?? "";
 			element.attrs = { ...options.attr, class: options.cls ?? "" };
+			if (options.type) element.attrs.type = options.type;
 			this.appendChild(element);
 			return element;
 		}
@@ -28,9 +39,31 @@ const host = vi.hoisted(() => {
 		setText(text: string) { this.textContent = text; }
 		setAttr(name: string, value: string) { this.attrs[name] = value; }
 		setAttribute(name: string, value: string) { this.setAttr(name, value); }
-		addClass(...names: string[]) { this.attrs.class = `${this.attrs.class ?? ""} ${names.join(" ")}`; }
-		removeClass() {}
-		toggleClass() {}
+		private classList(): string[] {
+			return (this.attrs.class ?? "").split(/\s+/).filter(Boolean);
+		}
+		hasClass(name: string): boolean {
+			return this.classList().includes(name);
+		}
+		addClass(...names: string[]) {
+			const next = new Set(this.classList());
+			for (const name of names) if (name) next.add(name);
+			this.attrs.class = [...next].join(" ");
+		}
+		removeClass(...names: string[]) {
+			const drop = new Set(names);
+			this.attrs.class = this.classList().filter((c) => !drop.has(c)).join(" ");
+		}
+		toggleClass(name: string, force?: boolean) {
+			if (force === undefined) {
+				if (this.hasClass(name)) this.removeClass(name);
+				else this.addClass(name);
+			} else if (force) {
+				this.addClass(name);
+			} else {
+				this.removeClass(name);
+			}
+		}
 		empty() { this.children = []; }
 		appendChild(element: Element) { element.parent = this; this.children.push(element); }
 		remove() {
@@ -87,7 +120,49 @@ const host = vi.hoisted(() => {
 		constructor(parent: Element) { this.sliderEl = parent.createEl("input"); }
 		setLimits() { return this; }
 		setValue() { return this; }
+		setInstant() { return this; }
+		setDynamicTooltip() { return this; }
 		setDisabled() { return this; }
+		onChange() { return this; }
+	}
+	class Setting {
+		settingEl: Element;
+		constructor(parent: Element) {
+			this.settingEl = parent.createDiv({ cls: "setting-item" });
+		}
+		setName(name: string) {
+			this.settingEl.createDiv({ cls: "setting-item-name", text: name });
+			return this;
+		}
+		setDesc(desc: string) {
+			this.settingEl.createDiv({ cls: "setting-item-description", text: desc });
+			return this;
+		}
+		setDisabled() { return this; }
+		addToggle(cb: (toggle: ToggleComponent) => void) {
+			cb(new ToggleComponent(this.settingEl));
+			return this;
+		}
+		addSlider(cb: (slider: SliderComponent) => void) {
+			cb(new SliderComponent(this.settingEl));
+			return this;
+		}
+		addButton(cb: (button: {
+			setButtonText(t: string): unknown;
+			setTooltip(t: string): unknown;
+			setDisabled(d: boolean): unknown;
+			onClick(fn: () => unknown): unknown;
+		}) => void) {
+			const el = this.settingEl.createEl("button");
+			const api = {
+				setButtonText(t: string) { el.textContent = t; return api; },
+				setTooltip(t: string) { el.attrs.title = t; return api; },
+				setDisabled(d: boolean) { el.disabled = d; return api; },
+				onClick(fn: () => unknown) { el.addEventListener("click", fn); return api; },
+			};
+			cb(api);
+			return this;
+		}
 	}
 	const menus: Array<{ items: Array<{ title: string; onClick?: () => unknown }> }> = [];
 	class Menu {
@@ -106,7 +181,7 @@ const host = vi.hoisted(() => {
 		}
 		showAtMouseEvent() {}
 	}
-	return { Element, ItemView, DropdownComponent, ToggleComponent, SliderComponent, Menu, menus, dropdowns, app };
+	return { Element, ItemView, DropdownComponent, ToggleComponent, SliderComponent, Setting, Menu, menus, dropdowns, app };
 });
 
 vi.mock("obsidian", () => ({
@@ -114,6 +189,7 @@ vi.mock("obsidian", () => ({
 	DropdownComponent: host.DropdownComponent,
 	ToggleComponent: host.ToggleComponent,
 	Menu: host.Menu,
+	Setting: host.Setting,
 	SliderComponent: host.SliderComponent,
 	FileSystemAdapter: class {},
 	TFile: class {},
@@ -146,6 +222,12 @@ beforeEach(() => {
 	host.app.workspace.revealLeaf.mockClear();
 	host.app.viewRegistry.getViewCreatorByType.mockReset();
 	vi.stubGlobal("document", { createElementNS: (_namespace: string, tag: string) => new host.Element(tag) });
+	vi.stubGlobal("window", {
+		setTimeout: globalThis.setTimeout.bind(globalThis),
+		clearTimeout: globalThis.clearTimeout.bind(globalThis),
+		addEventListener() {},
+		removeEventListener() {},
+	});
 	vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -395,4 +477,237 @@ it("opens inspector link and source URL buttons via openUrl", async () => {
 	expect(browserBtn).toBeDefined();
 	browserBtn?.events.get("click")?.();
 	expect(openUrl).toHaveBeenLastCalledWith("https://www.fit.vut.cz/study/course/IAL/");
+});
+
+it("colors any graph node, inherits color to uncolored children, preserves child overrides, and supports reset buttons", async () => {
+	const data: ListItemsResult = {
+		...snapshot("IAL"),
+		sections: [
+			{ id: "s1", title: "Lectures", path: "Lectures", source_url: null },
+			{ id: "s2", title: "Labs", path: "Labs", source_url: null },
+		],
+		items: [
+			{
+				id: "item-1",
+				address: "item-1",
+				number: "1",
+				section: "s1",
+				kind: "note",
+				title: "Trees",
+				path: "Lectures/Trees.md",
+				status: "TRACKED",
+				rating: 3,
+				done: false,
+				state: "not done",
+				progress: null,
+				source_url: null,
+				node_type: "web",
+				parent: null,
+				attachments: [],
+				subtasks: [],
+			},
+			{
+				id: "item-2",
+				address: "item-2",
+				number: "2",
+				section: "s1",
+				kind: "note",
+				title: "Heaps",
+				path: "Lectures/Heaps.md",
+				status: "TRACKED",
+				rating: 4,
+				done: false,
+				state: "not done",
+				progress: null,
+				source_url: null,
+				node_type: "doc",
+				parent: "item-1",
+				attachments: [],
+				subtasks: [],
+			},
+			{
+				id: "item-3",
+				address: "item-3",
+				number: "3",
+				section: "s2",
+				kind: "note",
+				title: "Lab 1",
+				path: "Labs/Lab1.md",
+				status: "TRACKED",
+				rating: null,
+				done: false,
+				state: "not done",
+				progress: null,
+				source_url: null,
+				node_type: "code",
+				parent: null,
+				attachments: [],
+				subtasks: [],
+			},
+		],
+		links: [
+			{
+				id: "link-1",
+				url: "https://www.fit.vut.cz/study/course/IAL/",
+				title: "Course web",
+				type: "web",
+				parent: "item-1",
+				reason: "depth",
+			},
+		],
+	};
+
+	const savedConfigs: Array<Record<string, string>> = [];
+	const graph = new GraphView({} as WorkspaceLeaf, {
+		backend: () => ({ listItems: async () => data, listSubjects: async () => subjects }) as unknown as Backend,
+		context: () => ({ semester, subject: "IAL" }),
+		onSelect() {},
+		graphConfig: {
+			load: async () => ({
+				showAttachments: false,
+				autoCollapseGroups: false,
+				maxVisibleNodes: 80,
+				hiddenTypes: [],
+				nodeColors: {},
+				textFadeMultiplier: 0,
+				maxTextWidth: 140,
+				nodeSizeMultiplier: 1,
+				lineSizeMultiplier: 1,
+				centerStrength: 0.5,
+				repelStrength: 10,
+				groupRepelStrength: 1.2,
+				linkStrength: 1,
+				linkDistance: 250,
+			}),
+			save: async (cfg) => {
+				savedConfigs.push({ ...cfg.nodeColors });
+			},
+			reset: async () => ({
+				showAttachments: false,
+				autoCollapseGroups: false,
+				maxVisibleNodes: 80,
+				hiddenTypes: [],
+				nodeColors: {},
+				textFadeMultiplier: 0,
+				maxTextWidth: 140,
+				nodeSizeMultiplier: 1,
+				lineSizeMultiplier: 1,
+				centerStrength: 0.5,
+				repelStrength: 10,
+				groupRepelStrength: 1.2,
+				linkStrength: 1,
+				linkDistance: 250,
+			}),
+		},
+	});
+	await graph.onOpen();
+
+	const root = graph.contentEl as unknown as InstanceType<typeof host.Element>;
+	const findNode = (label: string) =>
+		root.all().find((el) => el.hasClass("fit-graph-node") && el.all().some((c) => c.textContent === label))!;
+
+	const s1Node = findNode("Lectures");
+	const s2Node = findNode("Labs");
+	const item1Node = findNode("Trees");
+	const item2Node = findNode("Heaps");
+	const link1Node = findNode("Course web");
+	expect(s1Node).toBeDefined();
+	expect(item1Node).toBeDefined();
+	expect(item2Node).toBeDefined();
+	expect(link1Node).toBeDefined();
+
+	// 1. Color child item-2 explicitly Red first.
+	item2Node.events.get("contextmenu")?.({ preventDefault() {} });
+	host.menus.at(-1)?.items.find((i) => i.title === "Set color…")?.onClick?.();
+	const redSwatch = root.all().find((el) => el.attrs["aria-label"] === "Red")!;
+	expect(redSwatch).toBeDefined();
+	redSwatch.events.get("click")?.();
+	expect(item2Node.hasClass("has-custom-color")).toBe(true);
+	expect(item2Node.hasClass("is-inherited-color")).toBe(false);
+	expect(item2Node.styleProps["--fit-node-color"]).toBe("#e05252");
+
+	// 2. Color parent section s1 Blue: uncolored children (item1, link1) inherit Blue, while item2 keeps its own Red!
+	s1Node.events.get("contextmenu")?.({ preventDefault() {} });
+	host.menus.at(-1)?.items.find((i) => i.title === "Set color…")?.onClick?.();
+	const blueSwatch = root.all().find((el) => el.attrs["aria-label"] === "Blue")!;
+	blueSwatch.events.get("click")?.();
+
+	expect(s1Node.styleProps["--fit-node-color"]).toBe("#4d82e8");
+	expect(s1Node.hasClass("is-inherited-color")).toBe(false);
+	expect(item1Node.styleProps["--fit-node-color"]).toBe("#4d82e8");
+	expect(item1Node.hasClass("is-inherited-color")).toBe(true);
+	expect(link1Node.styleProps["--fit-node-color"]).toBe("#4d82e8");
+	expect(link1Node.hasClass("is-inherited-color")).toBe(true);
+	// Explicitly colored child keeps its own Red.
+	expect(item2Node.styleProps["--fit-node-color"]).toBe("#e05252");
+	expect(item2Node.hasClass("is-inherited-color")).toBe(false);
+	// Unrelated sibling section stays uncolored.
+	expect(s2Node.hasClass("has-custom-color")).toBe(false);
+
+	// 3. Reset s1 via popover Reset button -> shows (+2 children) for item1 & link1, resets s1 + item1 + link1, keeps item2 Red!
+	s1Node.events.get("contextmenu")?.({ preventDefault() {} });
+	expect(host.menus.at(-1)?.items.find((i) => i.title === "Reset color (+2 children)")).toBeDefined();
+	host.menus.at(-1)?.items.find((i) => i.title === "Change color…")?.onClick?.();
+	const resetS1Btn = root.all().find((el) => el.attrs["aria-label"] === "Reset node color")!;
+	expect(resetS1Btn).toBeDefined();
+	expect(resetS1Btn.disabled).toBe(false);
+	expect(resetS1Btn.all().some((el) => el.textContent === "Reset (+2 children)")).toBe(true);
+	resetS1Btn.events.get("click")?.();
+
+	expect(s1Node.hasClass("has-custom-color")).toBe(false);
+	expect(item1Node.hasClass("has-custom-color")).toBe(false);
+	expect(link1Node.hasClass("has-custom-color")).toBe(false);
+	expect(s1Node.styleProps["--fit-node-color"]).toBeUndefined();
+	// item2 had its own Red, so resetting s1 leaves item2 untouched!
+	expect(item2Node.styleProps["--fit-node-color"]).toBe("#e05252");
+
+	// 4. Color course hub Green -> uncolored nodes (s1, s2, item1, link1) inherit Green; item2 still keeps Red.
+	const courseNode = findNode("IAL");
+	courseNode.events.get("contextmenu")?.({ preventDefault() {} });
+	host.menus.at(-1)?.items.find((i) => i.title === "Set color…")?.onClick?.();
+	root.all().find((el) => el.attrs["aria-label"] === "Green")?.events.get("click")?.();
+	expect(courseNode.styleProps["--fit-node-color"]).toBe("#4caf6e");
+	expect(s1Node.styleProps["--fit-node-color"]).toBe("#4caf6e");
+	expect(item1Node.styleProps["--fit-node-color"]).toBe("#4caf6e");
+	expect(link1Node.styleProps["--fit-node-color"]).toBe("#4caf6e");
+	expect(s2Node.styleProps["--fit-node-color"]).toBe("#4caf6e");
+	expect(item2Node.styleProps["--fit-node-color"]).toBe("#e05252");
+
+	// 5. Right-click s1 (which INHERITED Green) -> Reset color (+2 children) resets s1 + item1 + link1 to default, keeping course/s2 Green and item2 Red!
+	s1Node.events.get("contextmenu")?.({ preventDefault() {} });
+	const resetInherited = host.menus.at(-1)?.items.find((i) => i.title === "Reset color (+2 children)");
+	expect(resetInherited).toBeDefined();
+	resetInherited?.onClick?.();
+	expect(s1Node.hasClass("has-custom-color")).toBe(false);
+	expect(item1Node.hasClass("has-custom-color")).toBe(false);
+	expect(link1Node.hasClass("has-custom-color")).toBe(false);
+	expect(courseNode.styleProps["--fit-node-color"]).toBe("#4caf6e");
+	expect(s2Node.styleProps["--fit-node-color"]).toBe("#4caf6e");
+	expect(item2Node.styleProps["--fit-node-color"]).toBe("#e05252");
+
+	// 6. Open popover on detached s1 -> "Use parent color" restores Green inheritance to s1, item1, link1.
+	s1Node.events.get("contextmenu")?.({ preventDefault() {} });
+	host.menus.at(-1)?.items.find((i) => i.title === "Set color…")?.onClick?.();
+	const inheritBtn = root.all().find((el) => el.attrs["aria-label"] === "Use parent color")!;
+	expect(inheritBtn).toBeDefined();
+	inheritBtn.events.get("click")?.();
+	expect(s1Node.styleProps["--fit-node-color"]).toBe("#4caf6e");
+	expect(item1Node.styleProps["--fit-node-color"]).toBe("#4caf6e");
+	expect(link1Node.styleProps["--fit-node-color"]).toBe("#4caf6e");
+
+	// 7. Graph Settings -> Reset colors clears everything in the graph (including item2 & course).
+	const settingsBtn = root.all().find((el) => el.attrs["aria-label"] === "Graph settings")!;
+	settingsBtn.events.get("click")?.();
+	const resetAllInGraphBtn = root.all().find((el) => el.tag === "button" && el.textContent.startsWith("Reset colors"))!;
+	expect(resetAllInGraphBtn).toBeDefined();
+	expect(resetAllInGraphBtn.disabled).toBe(false);
+	resetAllInGraphBtn.events.get("click")?.();
+	expect(courseNode.hasClass("has-custom-color")).toBe(false);
+	expect(s1Node.hasClass("has-custom-color")).toBe(false);
+	expect(s2Node.hasClass("has-custom-color")).toBe(false);
+	expect(item2Node.hasClass("has-custom-color")).toBe(false);
+
+	// Closing flushes pending debounced save.
+	await graph.onClose();
+	expect(savedConfigs.at(-1)).toEqual({});
 });

@@ -111,6 +111,28 @@ describe("Obsidian graph config", () => {
 		expect(parseGraphConfig({ hiddenTypes: "doc" })).toEqual({});
 		expect(OBSIDIAN_GRAPH_DEFAULTS.hiddenTypes).toEqual([]);
 	});
+
+	it("sanitizes saved nodeColors and omits nodeColors when absent from graph.json", () => {
+		expect(OBSIDIAN_GRAPH_DEFAULTS.nodeColors).toEqual({});
+		expect(
+			parseGraphConfig({
+				nodeColors: {
+					"2026/IAL::course": "#4D82E8",
+					"2026/IAL::item:1": "#f0a",
+					"2026/IAL::item:2": "none",
+					bad: "nope",
+				},
+			}),
+		).toEqual({
+			nodeColors: {
+				"2026/IAL::course": "#4d82e8",
+				"2026/IAL::item:1": "#ff00aa",
+				"2026/IAL::item:2": "none",
+			},
+		});
+		expect(parseGraphConfig({ nodeColors: "red" })).toEqual({});
+		expect("nodeColors" in parseGraphConfig({ linkDistance: 150 })).toBe(false);
+	});
 });
 
 describe("force simulation", () => {

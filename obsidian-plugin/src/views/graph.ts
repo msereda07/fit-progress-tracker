@@ -40,6 +40,22 @@ import {
 } from "./graph-forces";
 import type { GraphConfig, GraphSimulation, GraphSliderKey, Point, SimLink, SimNode } from "./graph-forces";
 import {
+	NODE_COLOR_PRESETS,
+	RESET_COLOR_VALUE,
+	type ResolvedNodeColor,
+	affectedColorDescendantIds,
+	countExplicitColorsInGraph,
+	hasAnyColorEntryInGraph,
+	inheritParentColorMap,
+	isResetColorValue,
+	nodeColorKey,
+	normalizeHexColor,
+	resetNodeColorMap,
+	resolveNodeColors,
+	resolveParentColor,
+	setNodeColorMap,
+} from "./graph-colors";
+import {
 	DEFAULT_BUDGET_HYSTERESIS,
 	type CollapsedGraph,
 	ancestorIds,
@@ -220,7 +236,9 @@ export class GraphView extends ItemView {
 	private layout: GraphLayout | null = null;
 	private active: GraphContext | null = null;
 	private filter: GraphFilter = "all";
-	private config: GraphConfig = { ...OBSIDIAN_GRAPH_DEFAULTS };
+	private config: GraphConfig = { ...OBSIDIAN_GRAPH_DEFAULTS, nodeColors: {} };
+	private resolvedColors = new Map<string, ResolvedNodeColor>();
+	private pendingImportedColors = new Map<string, string>();
 	private selectedId: string | null = null;
 	private importingIds = new Set<string>();
 	private scanningIds = new Set<string>();
@@ -299,9 +317,10 @@ export class GraphView extends ItemView {
 	private readonly svgInstanceId = ++svgIdCounter;
 	private readonly zoneGradPrefix = `fit-graph-zone-grad-${this.svgInstanceId}`;
 	private readonly iconPrefix = `fit-graph-icon-${this.svgInstanceId}`;
-	private settingsGroupsOpen: Record<"display" | "text" | "forces", boolean> = {
+	private settingsGroupsOpen: Record<"display" | "text" | "colors" | "forces", boolean> = {
 		display: true,
 		text: true,
+		colors: true,
 		forces: true,
 	};
 
@@ -314,6 +333,9 @@ export class GraphView extends ItemView {
 	private settingsEl: HTMLElement | null = null;
 	private helpEl: HTMLElement | null = null;
 	private subjectsEl: HTMLElement | null = null;
+	private colorPopoverEl: HTMLElement | null = null;
+	private colorPopoverNodeId: string | null = null;
+	private colorPopoverKeydown: ((event: KeyboardEvent) => void) | null = null;
 	/** Other subjects of the semester (for single-subject view), loaded lazily when the Subjects popover opens. */
 	private semesterSubjects: Array<{ code: string; title: string }> | null = null;
 	private svgEl: SVGSVGElement | null = null;
@@ -360,12 +382,18 @@ export class GraphView extends ItemView {
 	}
 
 	async onOpen(): Promise<void> {
-		this.config = { ...OBSIDIAN_GRAPH_DEFAULTS, ...((await this.deps.graphConfig?.load()) ?? {}) };
+		const loaded: Partial<GraphConfig> = (await this.deps.graphConfig?.load()) ?? {};
+		this.config = {
+			...OBSIDIAN_GRAPH_DEFAULTS,
+			...loaded,
+			nodeColors: { ...(loaded.nodeColors ?? {}) },
+		};
 		this.buildShell();
 		await this.refresh();
 	}
 
 	async onClose(): Promise<void> {
+		this.closePopovers();
 		this.cancelZoomAnimation();
 		this.cancelPendingFrames();
 		this.cancelLodCheck();
@@ -780,6 +808,7 @@ export class GraphView extends ItemView {
 				if (scopeChanged) {
 					this.fitPending = true;
 					this.selectedId = null;
+					this.closeColorPopover();
 					this.positions.clear();
 					this.clearScanState();
 					this.deps.onSubjectChange?.();
@@ -843,6 +872,7 @@ export class GraphView extends ItemView {
 			if (subjectChanged) {
 				this.fitPending = this.pendingZoomFolder === null;
 				this.selectedId = null;
+				this.closeColorPopover();
 				this.positions.clear();
 				this.clearScanState();
 				this.deps.onSubjectChange?.();
@@ -1081,6 +1111,16 @@ export class GraphView extends ItemView {
 		return button;
 	}
 
+	private closeColorPopover(): void {
+		if (this.colorPopoverKeydown && typeof window !== "undefined") {
+			window.removeEventListener("keydown", this.colorPopoverKeydown);
+			this.colorPopoverKeydown = null;
+		}
+		this.colorPopoverEl?.remove();
+		this.colorPopoverEl = null;
+		this.colorPopoverNodeId = null;
+	}
+
 	private closePopovers(): void {
 		this.settingsEl?.remove();
 		this.settingsEl = null;
@@ -1088,6 +1128,7 @@ export class GraphView extends ItemView {
 		this.helpEl = null;
 		this.subjectsEl?.remove();
 		this.subjectsEl = null;
+		this.closeColorPopover();
 	}
 
 	private toggleSubjects(): void {
@@ -1209,6 +1250,7 @@ export class GraphView extends ItemView {
 		tips.createEl("li", { text: "Double-click a note or section hub to jump straight to that file or section." });
 		tips.createEl("li", { text: "Click the snowflake button to freeze the graph; dragged nodes + 1st-level children keep brief inertia, then stop." });
 		tips.createEl("li", { text: "Subject zones separate into distinct blobs — tune Subject separation in Settings." });
+		tips.createEl("li", { text: "Right-click any node to set a custom color (uncolored children inherit it) or reset it." });
 		tips.createEl("li", { text: "Press Delete or right-click a node to convert it back to a link." });
 	}
 
@@ -1243,18 +1285,39 @@ export class GraphView extends ItemView {
 		const textBody = this.settingsGroup(panel, "text", "Text");
 		for (const key of TEXT_SLIDERS) this.sliderSetting(textBody, key);
 
+		const colorsBody = this.settingsGroup(panel, "colors", "Colors");
+		const inGraphColors = this.layout ? countExplicitColorsInGraph(this.layout.nodes, this.config.nodeColors, this.active) : 0;
+		const hasInGraphEntries = this.layout ? hasAnyColorEntryInGraph(this.layout.nodes, this.config.nodeColors, this.active) : false;
+		const totalSavedHexColors = Object.values(this.config.nodeColors).filter((v) => normalizeHexColor(v) !== null).length;
+		new Setting(colorsBody)
+			.setName("Node colors")
+			.setDesc("Right-click any node to color it. Uncolored children inherit their parent's color.")
+			.addButton((button) =>
+				button
+					.setButtonText(inGraphColors > 0 ? `Reset colors (${inGraphColors})` : "Reset colors")
+					.setDisabled(!hasInGraphEntries)
+					.onClick(() => this.resetCurrentGraphColors()),
+			);
+		if (totalSavedHexColors > inGraphColors) {
+			new Setting(colorsBody).addButton((button) =>
+				button
+					.setButtonText(`Reset all subjects (${totalSavedHexColors})`)
+					.onClick(() => this.resetAllSavedColors()),
+			);
+		}
+
 		const forcesBody = this.settingsGroup(panel, "forces", "Forces");
 		for (const key of FORCE_SLIDERS) this.sliderSetting(forcesBody, key);
 
 		new Setting(panel).addButton((button) =>
 			button
 				.setButtonText("Use Obsidian graph settings")
-				.setTooltip("Forget changes made here and follow the vault's graph view settings")
+				.setTooltip("Forget display/text/force changes made here and follow the vault's graph view settings")
 				.onClick(() => void this.resetConfig()),
 		);
 	}
 
-	private settingsGroup(parent: HTMLElement, id: "display" | "text" | "forces", title: string): HTMLElement {
+	private settingsGroup(parent: HTMLElement, id: "display" | "text" | "colors" | "forces", title: string): HTMLElement {
 		const details = parent.createEl("details", { cls: "fit-graph-settings-group" });
 		details.open = this.settingsGroupsOpen[id];
 		details.addEventListener("toggle", () => {
@@ -1319,14 +1382,17 @@ export class GraphView extends ItemView {
 		if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
 		this.saveTimer = null;
 		const before = this.config;
+		const savedColors = { ...this.config.nodeColors };
 		try {
-			this.config = this.deps.graphConfig
+			const resetBase = this.deps.graphConfig
 				? { ...OBSIDIAN_GRAPH_DEFAULTS, ...(await this.deps.graphConfig.reset()) }
 				: { ...OBSIDIAN_GRAPH_DEFAULTS };
+			this.config = { ...resetBase, nodeColors: savedColors };
 		} catch (error) {
 			new Notice(`Could not reset graph settings: ${error instanceof Error ? error.message : String(error)}`);
 			return;
 		}
+		if (Object.keys(savedColors).length > 0) this.scheduleSave();
 		this.applyConfig(before);
 		this.renderSettings();
 	}
@@ -1370,9 +1436,268 @@ export class GraphView extends ItemView {
 
 	private async saveConfig(): Promise<void> {
 		try {
-			await this.deps.graphConfig?.save({ ...this.config });
+			await this.deps.graphConfig?.save({ ...this.config, nodeColors: { ...this.config.nodeColors } });
 		} catch (error) {
 			new Notice(`Could not save graph settings: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	/** Recomputes effective node colors (including parent-to-child inheritance) over the full layout. */
+	private refreshResolvedColors(): void {
+		const nodes = this.layout?.nodes ?? [];
+		if (this.pendingImportedColors.size > 0 && nodes.length > 0) {
+			let transferred = false;
+			const nextColors = { ...this.config.nodeColors };
+			for (const node of nodes) {
+				if (node.kind !== "item" || !node.url) continue;
+				const pending = this.pendingImportedColors.get(node.url);
+				if (!pending) continue;
+				const key = nodeColorKey(node, this.active);
+				if (!(key in nextColors)) {
+					nextColors[key] = pending;
+					transferred = true;
+				}
+				this.pendingImportedColors.delete(node.url);
+			}
+			if (transferred) {
+				this.config = { ...this.config, nodeColors: nextColors };
+				this.scheduleSave();
+			}
+		}
+		this.resolvedColors = resolveNodeColors(nodes, this.config.nodeColors, this.active);
+	}
+
+	private applyNodeColorToEl(el: SVGGElement, nodeId: string): void {
+		const resolved = this.resolvedColors.get(nodeId);
+		if (resolved) {
+			el.addClass("has-custom-color");
+			el.toggleClass("is-inherited-color", !resolved.explicit);
+			el.style?.setProperty?.("--fit-node-color", resolved.color);
+			el.style?.setProperty?.("--fit-node-ink", resolved.ink);
+		} else {
+			el.removeClass("has-custom-color", "is-inherited-color");
+			el.style?.removeProperty?.("--fit-node-color");
+			el.style?.removeProperty?.("--fit-node-ink");
+		}
+	}
+
+	private applyColorsToDom(): void {
+		this.refreshResolvedColors();
+		for (const [id, el] of this.nodeEls) {
+			this.applyNodeColorToEl(el, id);
+		}
+		if (this.settingsEl) this.renderSettings();
+		if (this.colorPopoverEl && this.colorPopoverNodeId) {
+			const node = this.layout?.nodes.find((n) => n.id === this.colorPopoverNodeId);
+			if (node) this.renderColorPopover(node);
+			else this.closeColorPopover();
+		}
+	}
+
+	private colorMapsEqual(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+		const aKeys = Object.keys(a);
+		if (aKeys.length !== Object.keys(b).length) return false;
+		for (const key of aKeys) {
+			if (a[key] !== b[key]) return false;
+		}
+		return true;
+	}
+
+	private affectedChildrenCount(node: GraphNode): number {
+		const nodes = this.visibleNodes();
+		return affectedColorDescendantIds(node.id, nodes, this.config.nodeColors, this.active).length;
+	}
+
+	private affectedSuffix(count: number): string {
+		if (count <= 0) return "";
+		return count === 1 ? " (+1 child)" : ` (+${count} children)`;
+	}
+
+	/** Assigns an explicit hex color to `node`; uncolored descendants automatically inherit it. */
+	private setNodeColor(node: GraphNode, rawHex: string): void {
+		const nodes = this.layout?.nodes ?? [node];
+		const next = setNodeColorMap(node.id, rawHex, nodes, this.config.nodeColors, this.active);
+		if (this.colorMapsEqual(this.config.nodeColors, next)) return;
+		this.config = { ...this.config, nodeColors: next };
+		this.scheduleSave();
+		this.applyColorsToDom();
+	}
+
+	/** Resets color to default for `node` and all children/descendants it affected, preserving children with their own explicit color. */
+	private resetNodeColor(node: GraphNode): void {
+		const nodes = this.layout?.nodes ?? [node];
+		const next = resetNodeColorMap(node.id, nodes, this.config.nodeColors, this.active);
+		if (this.colorMapsEqual(this.config.nodeColors, next)) return;
+		this.config = { ...this.config, nodeColors: next };
+		this.scheduleSave();
+		this.applyColorsToDom();
+	}
+
+	/** Clears `node`'s own override so it (and its uncolored descendants) inherit its parent's color again. */
+	private inheritParentColor(node: GraphNode): void {
+		const nodes = this.layout?.nodes ?? [node];
+		const next = inheritParentColorMap(node.id, nodes, this.config.nodeColors, this.active);
+		if (this.colorMapsEqual(this.config.nodeColors, next)) return;
+		this.config = { ...this.config, nodeColors: next };
+		this.scheduleSave();
+		this.applyColorsToDom();
+	}
+
+	/** Clears every custom node color in the currently loaded graph. */
+	private resetCurrentGraphColors(): void {
+		if (!this.layout) return;
+		const next = { ...this.config.nodeColors };
+		let changed = false;
+		for (const node of this.layout.nodes) {
+			const key = nodeColorKey(node, this.active);
+			if (key in next) {
+				delete next[key];
+				changed = true;
+			}
+		}
+		if (!changed) return;
+		this.config = { ...this.config, nodeColors: next };
+		this.scheduleSave();
+		this.applyColorsToDom();
+	}
+
+	/** Clears all saved custom node colors across every subject. */
+	private resetAllSavedColors(): void {
+		if (Object.keys(this.config.nodeColors).length === 0) return;
+		this.config = { ...this.config, nodeColors: {} };
+		this.scheduleSave();
+		this.applyColorsToDom();
+	}
+
+	private openColorPopover(node: GraphNode, event?: MouseEvent): void {
+		this.closePopovers();
+		const { width, height } = this.canvasSize();
+		const rect = this.canvasEl.getBoundingClientRect?.();
+		const popW = 248;
+		const popH = 260;
+		let left = Math.max(12, width - popW - 12);
+		let top = 48;
+		if (event && rect) {
+			left = Math.max(12, Math.min(Math.max(12, width - popW - 12), event.clientX - rect.left + 8));
+			top = Math.max(12, Math.min(Math.max(12, height - popH - 12), event.clientY - rect.top + 8));
+		}
+		this.colorPopoverNodeId = node.id;
+		const panel = this.canvasEl.createDiv({ cls: "fit-graph-popover fit-graph-color-popover" });
+		panel.style.setProperty("left", `${Math.round(left)}px`);
+		panel.style.setProperty("top", `${Math.round(top)}px`);
+		panel.style.setProperty("right", "auto");
+		panel.addEventListener("pointerdown", (e) => e.stopPropagation());
+		panel.addEventListener("wheel", (e) => e.stopPropagation());
+		this.colorPopoverEl = panel;
+		if (typeof window !== "undefined") {
+			this.colorPopoverKeydown = (e: KeyboardEvent) => {
+				if (e.key === "Escape") this.closeColorPopover();
+			};
+			window.addEventListener("keydown", this.colorPopoverKeydown);
+		}
+		this.renderColorPopover(node);
+	}
+
+	private renderColorPopover(node: GraphNode): void {
+		const panel = this.colorPopoverEl;
+		if (!panel) return;
+		panel.empty();
+
+		const resolved = this.resolvedColors.get(node.id) ?? null;
+		const key = nodeColorKey(node, this.active);
+		const rawEntry = this.config.nodeColors[key];
+		const hasResetOverride = isResetColorValue(rawEntry);
+		const affectedCount = this.affectedChildrenCount(node);
+		const parentColor = this.layout ? resolveParentColor(node.id, this.layout.nodes, this.config.nodeColors, this.active) : null;
+
+		const header = panel.createDiv({ cls: "fit-graph-color-header" });
+		const titleText = node.fullLabel ?? node.label ?? node.title;
+		header.createSpan({ text: truncateLabel(titleText, 24), cls: "fit-graph-color-title", attr: { title: titleText } });
+		const closeBtn = header.createEl("button", {
+			cls: "clickable-icon fit-graph-color-close",
+			attr: { type: "button", "aria-label": "Close color picker" },
+		});
+		setIcon(closeBtn, "x");
+		closeBtn.addEventListener("click", () => this.closeColorPopover());
+
+		const statusRow = panel.createDiv({ cls: "fit-graph-color-status" });
+		if (resolved) {
+			const dot = statusRow.createSpan({ cls: "fit-graph-color-status-dot" });
+			dot.style.setProperty("background", resolved.color);
+			const baseStatus = resolved.explicit
+				? `Own color · ${resolved.color}`
+				: `Inherited from ${truncateLabel(resolved.sourceLabel ?? "parent", 18)}`;
+			statusRow.createSpan({
+				text: `${baseStatus}${this.affectedSuffix(affectedCount)}`,
+			});
+		} else if (hasResetOverride && parentColor) {
+			statusRow.createSpan({
+				text: `Default color (detached from ${truncateLabel(parentColor.parentLabel, 14)})`,
+			});
+		} else {
+			statusRow.createSpan({ text: "Default color" });
+		}
+
+		const grid = panel.createDiv({ cls: "fit-graph-color-swatches" });
+		for (const preset of NODE_COLOR_PRESETS) {
+			const isActive = resolved?.color === preset.hex;
+			const swatch = grid.createEl("button", {
+				cls: `fit-graph-color-swatch${isActive ? " is-active" : ""}`,
+				attr: {
+					type: "button",
+					"aria-label": preset.name,
+					"aria-pressed": String(isActive),
+					title: preset.name,
+				},
+			});
+			swatch.style.setProperty("background", preset.hex);
+			swatch.addEventListener("click", () => this.setNodeColor(node, preset.hex));
+		}
+
+		const customRow = panel.createDiv({ cls: "fit-graph-color-custom" });
+		const label = customRow.createEl("label", { cls: "fit-graph-color-custom-label" });
+		label.createSpan({ text: "Custom" });
+		const input = label.createEl("input", {
+			type: "color",
+			cls: "fit-graph-color-input",
+			attr: { "aria-label": "Custom node color" },
+		});
+		input.value = resolved?.color ?? NODE_COLOR_PRESETS[6]!.hex;
+		const hexText = customRow.createSpan({ text: input.value, cls: "fit-graph-color-hex" });
+		input.addEventListener("input", () => {
+			hexText.setText(input.value);
+			this.setNodeColor(node, input.value);
+		});
+
+		panel.createDiv({
+			text: "Uncolored children inherit this color. Reset clears this node and any children it colored.",
+			cls: "fit-graph-color-hint",
+		});
+
+		const actions = panel.createDiv({ cls: "fit-graph-color-actions" });
+		const resetBtn = actions.createEl("button", {
+			cls: "fit-graph-color-reset",
+			attr: {
+				type: "button",
+				"aria-label": "Reset node color",
+				title:
+					affectedCount > 0
+						? `Reset color for this node and ${affectedCount} affected ${affectedCount === 1 ? "child" : "children"} (keeps children with their own color)`
+						: "Reset node color to default",
+			},
+		});
+		setIcon(resetBtn.createSpan({ cls: "fit-graph-color-reset-icon" }), "rotate-ccw");
+		resetBtn.createSpan({ text: `Reset${this.affectedSuffix(affectedCount)}` });
+		resetBtn.disabled = resolved === null;
+		resetBtn.addEventListener("click", () => this.resetNodeColor(node));
+
+		if (parentColor && (resolved?.explicit || hasResetOverride)) {
+			const inheritBtn = actions.createEl("button", {
+				cls: "fit-graph-color-reset",
+				attr: { type: "button", "aria-label": "Use parent color" },
+			});
+			inheritBtn.createSpan({ text: "Use parent color" });
+			inheritBtn.addEventListener("click", () => this.inheritParentColor(node));
 		}
 	}
 
@@ -1665,6 +1990,7 @@ export class GraphView extends ItemView {
 			}
 		}
 
+		this.refreshResolvedColors();
 		this.syncViewportCulling();
 		this.renderStatus();
 		this.rebuildActiveSimulation(spawnSet.size > 0 ? GROWTH_ALPHA : SETTLE_ALPHA, true);
@@ -1727,11 +2053,19 @@ export class GraphView extends ItemView {
 		this.updateClasses();
 		new Notice(`Importing ${node.label}…`);
 		try {
+			const linkColorKey = nodeColorKey(node, this.active);
+			const linkOwnEntry = this.config.nodeColors[linkColorKey];
+			const linkOwnColor =
+				linkOwnEntry && isResetColorValue(linkOwnEntry)
+					? RESET_COLOR_VALUE
+					: normalizeHexColor(linkOwnEntry);
+			if (linkOwnColor) this.pendingImportedColors.set(url, linkOwnColor);
 			const loadBefore = this.loading;
 			await importer();
 			this.scannedUrls.delete(url);
 			if (this.loading === loadBefore) await this.refresh();
 		} catch (error) {
+			this.pendingImportedColors.delete(url);
 			new Notice(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
 		} finally {
 			this.importingIds.delete(node.id);
@@ -1791,6 +2125,27 @@ export class GraphView extends ItemView {
 		return false;
 	}
 
+	private addColorMenuItems(menu: Menu, node: GraphNode, event: MouseEvent): boolean {
+		const resolved = this.resolvedColors.get(node.id);
+		const hasOwnColor = Boolean(resolved?.explicit);
+		menu.addItem((item) =>
+			item
+				.setTitle(hasOwnColor ? "Change color…" : "Set color…")
+				.setIcon("palette")
+				.onClick(() => this.openColorPopover(node, event)),
+		);
+		if (resolved !== undefined) {
+			const affectedCount = this.affectedChildrenCount(node);
+			menu.addItem((item) =>
+				item
+					.setTitle(`Reset color${this.affectedSuffix(affectedCount)}`)
+					.setIcon("rotate-ccw")
+					.onClick(() => this.resetNodeColor(node)),
+			);
+		}
+		return true;
+	}
+
 	private courseMenu(event: MouseEvent, node: GraphNode): void {
 		const menu = new Menu();
 		let hasItems = this.addClusterMenuItems(menu, node);
@@ -1804,6 +2159,7 @@ export class GraphView extends ItemView {
 			);
 			hasItems = true;
 		}
+		if (this.addColorMenuItems(menu, node, event)) hasItems = true;
 		if (!hasItems) return;
 		event.preventDefault();
 		menu.showAtMouseEvent(event);
@@ -1828,6 +2184,7 @@ export class GraphView extends ItemView {
 		if (node.url) {
 			menu.addItem((item) => item.setTitle("Open source URL").setIcon("globe").onClick(() => this.openExternal(node)));
 		}
+		this.addColorMenuItems(menu, node, event);
 		if (context && context.subject !== ALL_SUBJECTS_VALUE && (node.itemId || node.address)) {
 			menu.addItem((item) =>
 				item
@@ -1862,6 +2219,7 @@ export class GraphView extends ItemView {
 			);
 			hasItems = true;
 		}
+		if (this.addColorMenuItems(menu, node, event)) hasItems = true;
 		if (!hasItems) return;
 		event.preventDefault();
 		menu.showAtMouseEvent(event);
@@ -1869,13 +2227,12 @@ export class GraphView extends ItemView {
 
 	private externalMenu(event: MouseEvent, node: GraphNode): void {
 		const url = node.url;
-		if (url === undefined) return;
 		event.preventDefault();
 		const menu = new Menu();
 		this.addClusterMenuItems(menu, node);
 		const context = this.contextForNode(node);
 		const validContext = context !== null && context.subject !== ALL_SUBJECTS_VALUE;
-		if (validContext && this.deps.scanNode) {
+		if (url !== undefined && validContext && this.deps.scanNode) {
 			menu.addItem((item) =>
 				item
 					.setTitle("Scan links (depth 1)")
@@ -1883,7 +2240,7 @@ export class GraphView extends ItemView {
 					.onClick(() => void this.scanNodePreview(node)),
 			);
 		}
-		if (validContext && (this.deps.importNode || this.deps.importLinks)) {
+		if (url !== undefined && validContext && (this.deps.importNode || this.deps.importLinks)) {
 			menu.addItem((item) =>
 				item
 					.setTitle("Import node & children")
@@ -1891,7 +2248,10 @@ export class GraphView extends ItemView {
 					.onClick(() => void this.importGrayNode(node)),
 			);
 		}
-		menu.addItem((item) => item.setTitle("Open in browser").setIcon("globe").onClick(() => this.openExternal(node)));
+		if (url !== undefined) {
+			menu.addItem((item) => item.setTitle("Open in browser").setIcon("globe").onClick(() => this.openExternal(node)));
+		}
+		this.addColorMenuItems(menu, node, event);
 		if (validContext && node.linkId) {
 			menu.addItem((item) =>
 				item
@@ -1900,6 +2260,13 @@ export class GraphView extends ItemView {
 					.onClick(() => void this.removeGrayNode(node)),
 			);
 		}
+		menu.showAtMouseEvent(event);
+	}
+
+	private attachmentMenu(event: MouseEvent, node: GraphNode): void {
+		event.preventDefault();
+		const menu = new Menu();
+		this.addColorMenuItems(menu, node, event);
 		menu.showAtMouseEvent(event);
 	}
 
@@ -2242,6 +2609,7 @@ export class GraphView extends ItemView {
 				el.toggleClass("is-scanning", this.scanningIds.has(sim.id));
 				el.toggleClass("is-new", this.newNodeIds.has(sim.id) || Boolean(sim.node.isNew));
 				el.toggleClass("is-spawning", this.spawningIds.has(sim.id));
+				this.applyNodeColorToEl(el, sim.id);
 				if (this.hoverId !== null) {
 					el.toggleClass("is-highlight", sim.id === this.hoverId || (lit?.has(sim.id) ?? false));
 				}
@@ -2391,6 +2759,7 @@ export class GraphView extends ItemView {
 		}
 
 		this.clearCanvas();
+		this.refreshResolvedColors();
 
 		const visible = this.visibleNodes();
 		const visibleIds = new Set(visible.map((n) => n.id));
@@ -2731,10 +3100,15 @@ export class GraphView extends ItemView {
 				group.addEventListener("contextmenu", (event) => this.externalMenu(event, node));
 			} else if (node.kind === "section") {
 				group.addEventListener("contextmenu", (event) => this.sectionMenu(event, node));
+			} else if (node.kind === "attachment") {
+				group.addEventListener("contextmenu", (event) => this.attachmentMenu(event, node));
 			}
 		} else {
 			if (node.kind === "course") {
 				group.addEventListener("contextmenu", (event) => this.courseMenu(event, node));
+			}
+			if (node.kind === "attachment") {
+				group.addEventListener("contextmenu", (event) => this.attachmentMenu(event, node));
 			}
 			if (node.kind === "item") {
 				group.setAttribute("tabindex", "0");

@@ -2,6 +2,7 @@
 // Must not import "obsidian": unit-tested directly in Node.
 // The config keys, defaults and slider ranges match Obsidian's graph view (`.obsidian/graph.json`).
 
+import { parseNodeColors } from "./graph-colors";
 import { isNodeInRect, NODE_TYPES } from "./graph-layout";
 import type { GraphEdge, GraphLayout, GraphNode, NodeType, WorldRect } from "./graph-layout";
 
@@ -13,6 +14,8 @@ export interface GraphConfig {
 	maxVisibleNodes: number;
 	/** Node types hidden by the legend's type chips (study graph only; not part of Obsidian's graph.json). */
 	hiddenTypes: readonly NodeType[];
+	/** Optional user-selected hex colors keyed by stable subject-scoped node key (inherited by uncolored descendants). */
+	nodeColors: Record<string, string>;
 	textFadeMultiplier: number;
 	/** Maximum visual width (in px) for node text labels before truncating with an ellipsis. */
 	maxTextWidth: number;
@@ -27,7 +30,7 @@ export interface GraphConfig {
 
 export type GraphSliderKey = Exclude<
 	keyof GraphConfig,
-	"showAttachments" | "autoCollapseGroups" | "hiddenTypes"
+	"showAttachments" | "autoCollapseGroups" | "hiddenTypes" | "nodeColors"
 >;
 
 export const OBSIDIAN_GRAPH_DEFAULTS: GraphConfig = {
@@ -35,6 +38,7 @@ export const OBSIDIAN_GRAPH_DEFAULTS: GraphConfig = {
 	autoCollapseGroups: true,
 	maxVisibleNodes: 80,
 	hiddenTypes: [],
+	nodeColors: {},
 	textFadeMultiplier: 0,
 	maxTextWidth: 140,
 	nodeSizeMultiplier: 1,
@@ -92,6 +96,9 @@ export function parseGraphConfig(raw: unknown): Partial<GraphConfig> {
 	}
 	if (Array.isArray(source.hiddenTypes)) {
 		config.hiddenTypes = NODE_TYPES.filter((t) => (source.hiddenTypes as unknown[]).includes(t));
+	}
+	if (typeof source.nodeColors === "object" && source.nodeColors !== null && !Array.isArray(source.nodeColors)) {
+		config.nodeColors = parseNodeColors(source.nodeColors);
 	}
 	for (const key of Object.keys(GRAPH_SLIDERS) as GraphSliderKey[]) {
 		const value = source[key];

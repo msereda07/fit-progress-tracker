@@ -301,12 +301,12 @@ export default class FitTrackerPlugin extends Plugin {
 	async obsidianGraphConfig(): Promise<GraphConfig> {
 		const path = normalizePath(`${this.app.vault.configDir}/graph.json`);
 		const adapter = this.app.vault.adapter;
-		if (!(await adapter.exists(path))) return { ...OBSIDIAN_GRAPH_DEFAULTS };
+		if (!(await adapter.exists(path))) return { ...OBSIDIAN_GRAPH_DEFAULTS, nodeColors: {} };
 		try {
-			return { ...OBSIDIAN_GRAPH_DEFAULTS, ...parseGraphConfig(JSON.parse(await adapter.read(path))) };
+			return { ...OBSIDIAN_GRAPH_DEFAULTS, nodeColors: {}, ...parseGraphConfig(JSON.parse(await adapter.read(path))) };
 		} catch (error) {
 			new Notice(`FIT Tracker: ignoring ${path}: ${error instanceof Error ? error.message : String(error)}`);
-			return { ...OBSIDIAN_GRAPH_DEFAULTS };
+			return { ...OBSIDIAN_GRAPH_DEFAULTS, nodeColors: {} };
 		}
 	}
 
