@@ -24,59 +24,73 @@
 	color: var(--fit-graph-ink);
 }
 
-/* Compact single-row header: subject/folder on the left, Subject + filter dropdowns on the right. */
+/* Obsidian gives the content of a view its own padding. */
+.workspace-leaf-content .view-content.fit-graph {
+	padding: 0;
+}
+
+/* One row above the map: its subjects on the left, what to do with them on the right. */
 .fit-graph-header {
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: space-between;
-	gap: var(--size-4-3);
+	gap: var(--size-4-2) var(--size-4-4);
 	flex-wrap: wrap;
 	padding: var(--size-4-2) var(--size-4-4);
+	border-bottom: 1px solid var(--fit-graph-line);
 }
 
-.fit-graph-selectors {
+.fit-graph-subjects {
 	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
+	flex: 1 1 200px;
+	align-items: flex-start;
 	gap: var(--size-4-2);
-	max-width: 100%;
+	min-width: 0;
 }
 
-.fit-graph-subject {
+.fit-graph-toolbar {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	min-width: 0;
+	gap: var(--size-4-1);
 }
 
-.fit-graph-subject .dropdown {
-	max-width: 240px;
-	min-width: 0;
-	font-size: var(--font-ui-small);
+.fit-graph .fit-graph-all {
+	flex: none;
+	border-radius: 999px;
+	background: transparent;
+	box-shadow: none;
+	color: var(--fit-graph-muted);
 }
 
-.fit-graph-heading {
-	display: flex;
-	align-items: center;
-	min-width: 0;
-	flex: 1 1 160px;
-}
-
-.fit-graph-subtitle {
-	font-size: var(--font-ui-medium);
-	font-weight: var(--font-semibold);
+.fit-graph .fit-graph-all:hover {
 	color: var(--fit-graph-ink);
+}
+
+.fit-graph .fit-graph-all.is-off,
+.fit-graph .fit-graph-all[aria-pressed="true"] {
+	visibility: hidden;
+}
+
+/* What the map shows, on the map. */
+.fit-graph-subtitle {
+	position: absolute;
+	top: var(--size-4-3);
+	left: var(--size-4-4);
+	z-index: 1;
+	max-width: 60%;
 	overflow: hidden;
+	color: var(--fit-graph-muted);
+	font-size: var(--font-ui-small);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	pointer-events: none;
 }
 
 .fit-graph-filter .dropdown {
+	height: 28px;
 	min-width: 96px;
 	font-size: var(--font-ui-small);
-	border: 1px solid var(--fit-graph-line);
-	border-radius: var(--radius-s);
-	background: var(--fit-graph-surface);
-	color: var(--fit-graph-primary);
 }
 
 /* Canvas */
@@ -85,7 +99,6 @@
 	flex: 1 1 auto;
 	min-height: 240px;
 	overflow: hidden;
-	border-top: 1px solid var(--fit-graph-line);
 	border-bottom: 1px solid var(--fit-graph-line);
 }
 
@@ -123,46 +136,6 @@
 	text-align: center;
 }
 
-.fit-graph-folder-picker {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--size-4-3);
-	max-width: 480px;
-	padding: var(--size-4-4);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-m);
-	background: var(--background-secondary);
-	pointer-events: auto;
-	text-align: center;
-}
-
-.fit-graph-folder-picker-title {
-	font-size: var(--font-ui-small);
-	color: var(--text-muted);
-}
-
-.fit-graph-folder-picker-list {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: var(--size-4-2);
-}
-
-.fit-graph-folder-picker-btn {
-	padding: var(--size-4-1) var(--size-4-3);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-s);
-	background: var(--background-primary);
-	color: var(--text-normal);
-	font-size: var(--font-ui-small);
-	cursor: pointer;
-}
-
-.fit-graph-folder-picker-btn:hover {
-	background: var(--interactive-hover);
-}
-
 .fit-graph-error {
 	max-width: 480px;
 	padding: var(--size-4-4);
@@ -183,15 +156,15 @@
 	pointer-events: none;
 }
 
-/* One palette for a subject's zone, its chip in the legend and its row in the Subjects list. */
-.fit-graph .is-color-0 { --fit-graph-zone-color: var(--color-blue, var(--interactive-accent)); }
-.fit-graph .is-color-1 { --fit-graph-zone-color: var(--color-purple, var(--interactive-accent)); }
-.fit-graph .is-color-2 { --fit-graph-zone-color: var(--color-cyan, var(--color-green)); }
-.fit-graph .is-color-3 { --fit-graph-zone-color: var(--color-green); }
-.fit-graph .is-color-4 { --fit-graph-zone-color: var(--color-orange); }
-.fit-graph .is-color-5 { --fit-graph-zone-color: var(--color-pink, var(--interactive-accent)); }
-.fit-graph .is-color-6 { --fit-graph-zone-color: var(--color-yellow, var(--color-orange)); }
-.fit-graph .is-color-7 { --fit-graph-zone-color: var(--color-red, var(--color-orange)); }
+/* One palette for a subject: its zone on the map, its chip above it and its row on Home. */
+:is(.fit-graph, .fit-start) .is-color-0 { --fit-graph-zone-color: var(--color-blue, var(--interactive-accent)); }
+:is(.fit-graph, .fit-start) .is-color-1 { --fit-graph-zone-color: var(--color-purple, var(--interactive-accent)); }
+:is(.fit-graph, .fit-start) .is-color-2 { --fit-graph-zone-color: var(--color-cyan, var(--color-green)); }
+:is(.fit-graph, .fit-start) .is-color-3 { --fit-graph-zone-color: var(--color-green); }
+:is(.fit-graph, .fit-start) .is-color-4 { --fit-graph-zone-color: var(--color-orange); }
+:is(.fit-graph, .fit-start) .is-color-5 { --fit-graph-zone-color: var(--color-pink, var(--interactive-accent)); }
+:is(.fit-graph, .fit-start) .is-color-6 { --fit-graph-zone-color: var(--color-yellow, var(--color-orange)); }
+:is(.fit-graph, .fit-start) .is-color-7 { --fit-graph-zone-color: var(--color-red, var(--color-orange)); }
 
 .fit-graph-zone-stop {
 	stop-color: var(--fit-graph-zone-color);
@@ -208,12 +181,10 @@
 	fill: var(--fit-graph-zone-color, var(--fit-graph-muted));
 	paint-order: stroke;
 	stroke: var(--fit-graph-surface);
-	stroke-width: 4px;
+	stroke-width: calc(4px * var(--fit-graph-unzoom, 1));
 	stroke-linejoin: round;
-	font-size: 13px;
+	font-size: calc(13px * var(--fit-graph-unzoom, 1));
 	font-weight: var(--font-semibold);
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
 	text-anchor: middle;
 	dominant-baseline: auto;
 	opacity: 0.88;
@@ -225,7 +196,6 @@
 	stroke: var(--fit-graph-edge);
 	stroke-width: calc(1.5px * var(--fit-graph-line-size, 1));
 	vector-effect: non-scaling-stroke;
-	transition: opacity 120ms ease;
 }
 
 .fit-graph-edge.is-preview {
@@ -233,7 +203,8 @@
 	opacity: 0.7;
 }
 
-/* Hover focus (as in Obsidian's graph): the node and its neighbours stay lit. */
+/* Hover focus (as in Obsidian's graph): the node and its neighbours stay lit. No fade: it would repaint hundreds of
+   nodes in every frame, just when a drag starts. */
 .fit-graph-svg.is-hovering .fit-graph-node:not(.is-highlight) {
 	opacity: 0.2;
 }
@@ -250,7 +221,6 @@
 .fit-graph-node {
 	cursor: grab;
 	outline: none;
-	transition: opacity 120ms ease;
 }
 
 .fit-graph-node-inner {
@@ -298,6 +268,19 @@
 .fit-graph-body {
 	stroke-width: 1.5px;
 	vector-effect: non-scaling-stroke;
+}
+
+.fit-graph-svg.is-far :is(.fit-graph-icon, .fit-graph-status-pill, .fit-graph-cluster-pill, .fit-graph-new-dot, .fit-graph-label) {
+	display: none;
+}
+
+/* Dashes of a small outline look like broken pieces. */
+.fit-graph-svg.is-far .fit-graph-node .fit-graph-body {
+	stroke-dasharray: none;
+}
+
+.fit-graph-svg.is-far .fit-graph-node.is-section:not(.has-custom-color) .fit-graph-body {
+	fill: var(--text-faint);
 }
 
 /* Collapsed parent cluster halo + count pill */
@@ -564,6 +547,29 @@
 	display: none;
 }
 
+.fit-graph .fit-graph-subject-legend .fit-graph-type-chip {
+	gap: var(--size-2-3);
+	padding: var(--size-2-1) var(--size-4-3) var(--size-2-1) var(--size-4-2);
+	border: 1px solid color-mix(in srgb, var(--fit-graph-zone-color) 45%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--fit-graph-zone-color) 14%, transparent);
+	box-shadow: none;
+	color: var(--fit-graph-ink);
+	font-size: var(--font-ui-small);
+}
+
+.fit-graph .fit-graph-subject-legend .fit-graph-type-chip:hover {
+	border-color: var(--fit-graph-zone-color);
+}
+
+.fit-graph .fit-graph-subject-legend .fit-graph-type-chip.is-hidden {
+	border-color: var(--fit-graph-line);
+	background: transparent;
+	color: var(--fit-graph-muted);
+	opacity: 1;
+	text-decoration: none;
+}
+
 .fit-graph-type-chip.is-hidden .fit-graph-subject-dot {
 	background: transparent;
 	box-shadow: inset 0 0 0 1.5px var(--fit-graph-zone-color);
@@ -655,13 +661,6 @@
 .fit-graph-node.is-unrated .fit-graph-label {
 	fill: var(--fit-graph-attention);
 	font-size: var(--font-ui-small);
-}
-
-.fit-graph-node-text {
-	fill: var(--fit-graph-on-primary);
-	font-size: var(--font-ui-small);
-	font-weight: var(--font-semibold);
-	dominant-baseline: central;
 }
 
 .fit-graph-hub-text {
@@ -820,34 +819,14 @@
 	background: var(--fit-graph-selected);
 }
 
-/* Floating canvas toolbar & popovers (settings + collapsible legend/help) */
-.fit-graph-toolbar {
-	position: absolute;
-	top: var(--size-4-3);
-	right: var(--size-4-3);
-	z-index: 2;
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-1);
-}
-
-.fit-graph-tool-button.is-active {
-	background: var(--fit-graph-primary);
-	color: var(--fit-graph-on-primary);
-}
-
-.fit-graph-tool-button.is-active:hover {
-	background: var(--interactive-accent-hover, var(--fit-graph-primary));
-	color: var(--fit-graph-on-primary);
-}
-
+/* Panels over the map: settings and legend. */
 .fit-graph-popover {
 	position: absolute;
-	top: calc(var(--size-4-3) + 34px);
+	top: var(--size-4-2);
 	right: var(--size-4-3);
 	z-index: 2;
 	width: 264px;
-	max-height: calc(100% - 56px);
+	max-height: calc(100% - 2 * var(--size-4-2));
 	overflow-y: auto;
 	padding: var(--size-4-2) var(--size-4-3);
 	background: var(--fit-graph-surface);
@@ -855,6 +834,13 @@
 	border-radius: var(--radius-m);
 	box-shadow: var(--shadow-s);
 	font-size: var(--font-ui-small);
+}
+
+.fit-graph-popover-close {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	float: right;
 }
 
 .fit-graph-help-legend {
@@ -1078,72 +1064,34 @@
 	width: 100%;
 }
 
-/* Subjects dropdown: each subject button centers its zone on screen. */
-.fit-graph-subjects-button {
+.fit-graph-button {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--size-2-2);
 	height: 28px;
 	padding: 0 var(--size-4-2);
-	border: 1px solid var(--fit-graph-line);
-	border-radius: var(--radius-s);
-	background: var(--fit-graph-surface);
 	color: var(--text-normal);
 	font-size: var(--font-ui-small);
-	box-shadow: var(--shadow-s);
 }
 
-.fit-graph-subjects-button:hover {
-	background: var(--fit-graph-selected);
-}
-
-.fit-graph .fit-graph-subjects-button.is-active,
-.fit-graph .fit-graph-subjects-button.is-active .fit-graph-subjects-button-icon {
+.fit-graph .fit-graph-button.is-active,
+.fit-graph .fit-graph-button.is-active .fit-graph-button-icon {
 	background: var(--fit-graph-primary);
 	color: var(--fit-graph-on-primary);
 }
 
-.fit-graph .fit-graph-subjects-button.is-hidden {
+.fit-graph .fit-graph-button.is-hidden {
 	display: none;
 }
 
-.fit-graph-subjects-button-icon {
+.fit-graph-button-icon {
 	display: inline-flex;
 	color: var(--text-muted);
 }
 
-.fit-graph-subjects-button-icon svg {
+.fit-graph-button-icon svg {
 	width: 14px;
 	height: 14px;
-}
-
-.fit-graph-subjects-list {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: var(--size-4-1) 0;
-}
-
-.fit-graph-subject-item {
-	--fit-graph-zone-color: var(--fit-graph-muted);
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-2);
-	width: 100%;
-	height: auto;
-	padding: var(--size-2-3) var(--size-4-2);
-	border: none;
-	border-radius: var(--radius-s);
-	background: transparent;
-	box-shadow: none;
-	color: var(--text-normal);
-	font-size: var(--font-ui-small);
-	text-align: left;
-	cursor: pointer;
-}
-
-.fit-graph-subject-item:hover {
-	background: var(--fit-graph-selected);
 }
 
 .fit-graph-subject-dot {
@@ -1154,43 +1102,7 @@
 	background: var(--fit-graph-zone-color);
 }
 
-.fit-graph-subject-item.is-other .fit-graph-subject-dot {
-	background: transparent;
-	border: 1.5px dashed var(--fit-graph-muted);
-}
-
-.fit-graph-subject-label {
-	flex: 1 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.fit-graph-subject-count {
-	flex: none;
-	padding: 0 var(--size-4-1);
-	border-radius: var(--radius-s);
-	background: var(--fit-graph-selected);
-	color: var(--fit-graph-muted);
-	font-size: var(--font-ui-smaller);
-}
-
-.fit-graph-subjects-fit {
-	width: 100%;
-	margin: var(--size-4-1) 0 var(--size-4-2);
-	font-size: var(--font-ui-small);
-}
-
-.fit-graph-subjects-empty {
-	padding: var(--size-4-2) 0;
-	color: var(--fit-graph-muted);
-	font-size: var(--font-ui-smaller);
-}
-
 @media (prefers-reduced-motion: reduce) {
-	.fit-graph-node,
-	.fit-graph-edge,
 	.fit-graph-label {
 		transition: none;
 	}

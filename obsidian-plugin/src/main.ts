@@ -7,7 +7,6 @@ import { SHARED_DIR, sharedAddress } from "../../packages/core/src/storage/share
 import { Backend } from "./backend";
 import { PageCounts, type PdfReader } from "./page-count";
 import { parseSharedSettings, remotePath, type SharedSettings } from "./shared-model";
-import { SubjectsView, VIEW_TYPE_SUBJECTS } from "./view";
 import { InspectorView, VIEW_TYPE_INSPECTOR, register as registerInspector } from "./views/inspector";
 import { VIEW_TYPE_GRAPH, focusGraphFolder, openGraph, refreshGraphs, register as registerGraph } from "./views/graph";
 import { type KnownSubjectFolder, normalizeFolderPath, resolveFolderTarget } from "./views/graph-folder";
@@ -18,7 +17,7 @@ import { syncVaultFolder } from "./vault-sync";
 import { MOODLE_ORIGIN, withSiteCookies } from "./session-model";
 import { SiteSignIn } from "./views/sign-in";
 import { ObsidianBrowser } from "./views/browser";
-import { register as registerStart, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
+import { register as registerStart, type StartHandle, StartView, VIEW_TYPE as VIEW_TYPE_START } from "./views/start";
 import { SharedMaterials } from "./views/shared";
 import { MoodleConnection } from "./session";
 import {
@@ -103,6 +102,7 @@ export default class FitTrackerPlugin extends Plugin {
 	/** Most recently clicked folder path in Obsidian's left File Explorer (vault-relative, normalized). */
 	private lastSelectedFolder: string | null = null;
 	shared!: SharedMaterials;
+	private home: StartHandle | null = null;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -119,11 +119,8 @@ export default class FitTrackerPlugin extends Plugin {
 			showSubjects: () => this.showSubjects(),
 			openGraph: (semester, subject) => void openGraph(this, { semester, subject }),
 			changed: () => {
-				for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_SUBJECTS)) {
-					if (leaf.view instanceof SubjectsView) leaf.view.paintShared();
-				}
 				for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_START)) {
-					if (leaf.view instanceof StartView) leaf.view.renderCatalogSection();
+					if (leaf.view instanceof StartView) leaf.view.sharedChanged();
 				}
 			},
 			synced: async (semester, subject) => {
@@ -134,7 +131,6 @@ export default class FitTrackerPlugin extends Plugin {
 		});
 		this.register(() => this.shared.dispose());
 
-		this.registerView(VIEW_TYPE_SUBJECTS, (leaf) => new SubjectsView(leaf, this));
 		const moodle = new MoodleConnection(this.app, () => this.backend(), this.settings.rememberDevice, async (remember) => {
 			this.settings.rememberDevice = remember;
 			await this.saveSettings();
@@ -198,7 +194,7 @@ export default class FitTrackerPlugin extends Plugin {
 				pick: async (shown) => {
 					const semester = shown ?? (await this.currentSemester());
 					if (semester === "") {
-						new Notice("Add a semester in the study workspace first.");
+						new Notice("Add a semester on the FIT Tracker home page first.");
 						return null;
 					}
 					const code = await this.shared.pick(semester);
@@ -273,13 +269,13 @@ export default class FitTrackerPlugin extends Plugin {
 			void this.handleFolderSelection(folderPath, false);
 		});
 
-		// Right-click any folder in the left File Explorer to open or focus it in the Study Graph.
+		// Right-click any folder in the left File Explorer to open or focus it in the study graph.
 		this.registerEvent(
 			this.app.workspace.on("file-menu", (menu, file) => {
 				if (!(file instanceof TFolder)) return;
 				menu.addItem((item) =>
 					item
-						.setTitle("Show folder in Study Graph")
+						.setTitle("Show folder in study map")
 						.setIcon("network")
 						.onClick(() => {
 							void this.handleFolderSelection(file.path, true);
@@ -288,7 +284,7 @@ export default class FitTrackerPlugin extends Plugin {
 			}),
 		);
 
-		const start = registerStart(this, {
+		this.home = registerStart(this, {
 			moodle,
 			shared: this.shared,
 			signIn: (request, context) => sites.signIn(request, context),
@@ -324,27 +320,17 @@ export default class FitTrackerPlugin extends Plugin {
 				await this.syncVault(semester, code);
 				await this.refreshViews();
 			},
-			browseSubjects: () => { void this.activateView(); },
+			openMap: (semester, codes) => {
+				void openGraph(this, { label: semester, semesters: [semester], subjects: codes.map((subject) => ({ semester, subject })) });
+			},
 			openCourse: ({ semester, code }) => { void openGraph(this, { semester, subject: code }); },
 			openUrl,
 		});
-		this.addRibbonIcon("graduation-cap", "Open study workspace", () => {
-			void start.reveal();
-		});
-		this.addCommand({
-			id: "open-study-workspace",
-			name: "Open study workspace",
-			callback: () => { void start.reveal(); },
-		});
-		this.addCommand({
-			id: "open-subjects",
-			name: "Open subjects panel",
-			callback: () => {
-				void this.activateView();
-			},
-		});
+		this.addRibbonIcon("graduation-cap", "Open FIT Tracker", () => void this.home?.reveal());
 		this.addSettingTab(new FitTrackerSettingTab(this.app, this));
 		this.app.workspace.onLayoutReady(() => {
+			// A panel of earlier versions; its list is on Home now.
+			this.app.workspace.detachLeavesOfType("fit-tracker-subjects");
 			void moodle.restore();
 			void this.currentSemester().then((semester) => this.shared.checkAtStart(semester)).catch(() => {});
 			void this.projectVaultNotes().catch((error: unknown) => {
@@ -471,21 +457,10 @@ export default class FitTrackerPlugin extends Plugin {
 		return (this.app as unknown as { setting?: ReturnType<FitTrackerPlugin["settingApi"]> }).setting;
 	}
 
-	/** Leaves the settings for the FIT subjects panel. */
+	/** Leaves the settings for Home. */
 	showSubjects(): void {
 		this.settingApi()?.close?.();
-		void this.activateView();
-	}
-
-	async activateView(): Promise<void> {
-		const { workspace } = this.app;
-		let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(VIEW_TYPE_SUBJECTS)[0] ?? null;
-		if (!leaf) {
-			leaf = workspace.getRightLeaf(false);
-			if (!leaf) return;
-			await leaf.setViewState({ type: VIEW_TYPE_SUBJECTS, active: true });
-		}
-		await workspace.revealLeaf(leaf);
+		void this.home?.reveal();
 	}
 
 	/** Shows what an import wrote into the subject (or semester) folder in Obsidian at once (see syncVaultFolder). */
@@ -507,9 +482,6 @@ export default class FitTrackerPlugin extends Plugin {
 	}
 
 	async refreshViews(): Promise<void> {
-		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_SUBJECTS)) {
-			if (leaf.view instanceof SubjectsView) await leaf.view.refresh();
-		}
 		await refreshGraphs(this);
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_INSPECTOR)) {
 			if (leaf.view instanceof InspectorView) await leaf.view.reload();

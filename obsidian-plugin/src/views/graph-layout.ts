@@ -992,7 +992,8 @@ export interface Viewport {
 export const MIN_SCALE = 0.08;
 export const MAX_SCALE = 4;
 export const ZOOM_STEP = 1.25;
-const FIT_PADDING = 32;
+/** Leaves room for the name above the topmost zone. */
+const FIT_PADDING = 52;
 
 export const clampScale = (scale: number): number => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 

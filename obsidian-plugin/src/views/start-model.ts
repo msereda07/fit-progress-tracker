@@ -11,8 +11,10 @@ import type {
 	Item,
 	ListItemsResult,
 	NoteLinks,
+	Progress,
 	StartPageCatalog,
 } from "../contract";
+import { toNumber } from "../num";
 
 // ---- semesters and counts ----
 
@@ -44,9 +46,16 @@ export function pickSemester(options: string[], configured: string): string {
 	return options[options.length - 1] ?? "";
 }
 
-export function localSubjectsLabel(count: number): string {
-	if (count === 0) return "No local subjects";
-	return count === 1 ? "1 local subject" : `${count} local subjects`;
+/** "54% done, 12 items not rated yet": all subjects together, weighted like the progress of one. null without items. */
+export function semesterProgress(subjects: readonly { progress: Progress }[]): string | null {
+	const sum = (key: "completed_weight" | "total_weight" | "unrated_items"): number =>
+		subjects.reduce((total, { progress }) => total + toNumber(progress[key]), 0);
+	const [total, unrated] = [sum("total_weight"), sum("unrated_items")];
+	const parts = [
+		total > 0 ? `${Math.floor((100 * sum("completed_weight")) / total)}% done` : null,
+		unrated > 0 ? `${plural(unrated, "item", "items")} not rated yet` : null,
+	];
+	return parts.filter((part) => part !== null).join(", ") || null;
 }
 
 function plural(count: number, one: string, many: string): string {

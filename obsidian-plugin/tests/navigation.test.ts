@@ -71,6 +71,7 @@ const host = vi.hoisted(() => {
 			}
 		}
 		empty() { this.children = []; }
+		focus() {}
 		appendChild(element: Element) { element.parent = this; this.children.push(element); }
 		remove() {
 			if (this.parent) this.parent.children = this.parent.children.filter(element => element !== this);
@@ -201,12 +202,15 @@ const host = vi.hoisted(() => {
 			const api = {
 				setTitle(t: string) { entry.title = t; return api; },
 				setIcon() { return api; },
+				setChecked() { return api; },
+				setDisabled() { return api; },
 				onClick(fn: () => unknown) { entry.onClick = fn; return api; },
 			};
 			cb(api);
 			this.items.push(entry);
 			return this;
 		}
+		addSeparator() { return this; }
 		showAtMouseEvent() {}
 	}
 	const modals: Modal[] = [];
@@ -263,10 +267,9 @@ vi.mock("obsidian", () => ({
 }));
 
 import type { GraphNode } from "../src/views/graph-layout";
-import { GraphView } from "../src/views/graph";
+import { GraphView, openGraph } from "../src/views/graph";
 import { subjectCircle } from "../src/views/graph-map";
 import { InspectorView } from "../src/views/inspector";
-import { SubjectsView } from "../src/view";
 import { StartView, type StartDeps } from "../src/views/start";
 import { parseSharedSettings, type SharedSettings, type SharePayload } from "../src/shared-model";
 import { SharedMaterials, type SharedDeps } from "../src/views/shared";
@@ -317,18 +320,40 @@ it("loads subject choices and switches the graph's data and saved state", async 
 		onSubjectChange: subjectChanged,
 	});
 	await graph.onOpen();
-	const dropdown = host.dropdowns[0];
-	expect(dropdown.selectEl.children.map(option => option.attrs.value)).toEqual(["__all__", "IAL", "IFJ"]);
-	expect(dropdown.selectEl.value).toBe("IAL");
-	await dropdown.change("IFJ");
-	expect(listItems).toHaveBeenLastCalledWith(semester, "IFJ");
-	expect(graph.getState()).toEqual({ semester, subject: "IFJ" });
-	expect(dropdown.selectEl.value).toBe("IFJ");
 	const root = graph.contentEl as unknown as InstanceType<typeof host.Element>;
-	const labels = root.all().filter(element => element.attrs.class === "fit-graph-hub-text");
-	expect(labels.map(label => label.textContent)).toEqual(["IFJ"]);
+	const chip = (code: string) => root.all().find((el) => el.hasClass("fit-graph-type-chip") && (el.textContent === code || el.children.some((c) => c.textContent === code)))!;
+	const pressed = () => ["IAL", "IFJ", "All"].map((code) => chip(code).attrs["aria-pressed"]);
+	expect(pressed()).toEqual(["true", "false", "false"]);
+	chip("IFJ").events.get("contextmenu")!({});
+	await host.menus.at(-1)!.items.find((i) => i.title === "Show only IFJ")!.onClick!();
+	await vi.waitFor(() => expect(graph.getState()).toEqual({ semester, subject: "IFJ" }));
+	await vi.waitFor(() => expect(pressed()).toEqual(["false", "true", "false"]));
+	expect(listItems).toHaveBeenLastCalledWith(semester, "IFJ");
+	const labels = () => root.all().filter(element => element.attrs.class === "fit-graph-hub-text").map(label => label.textContent);
+	await vi.waitFor(() => expect(labels()).toEqual(["IFJ"]));
 	expect(subjectChanged).toHaveBeenCalledTimes(2);
 	expect(host.app.workspace.requestSaveLayout).toHaveBeenCalled();
+	chip("All").events.get("click")!();
+	await vi.waitFor(() => expect(pressed()).toEqual(["true", "true", "true"]));
+	await vi.waitFor(() => expect(labels()).toEqual(["IAL", "IFJ"]));
+
+	root.all().find((el) => el.attrs["aria-label"] === "More options")!.events.get("click")!({});
+	expect(host.menus.at(-1)!.items.map((i) => i.title)).toEqual(["Freeze layout", "Arrange again", "Display settings", "Legend and controls"]);
+	// Obsidian's tooltips throw on SVG elements that have an aria-label.
+	const svg = root.all().find((el) => el.tag === "svg")!;
+	expect(svg.all().filter((el) => el.attrs["aria-label"] !== undefined)).toEqual([]);
+
+	const popover = () => root.all().filter((el) => el.hasClass("fit-graph-popover")).length;
+	host.menus.at(-1)!.items.find((i) => i.title === "Legend and controls")!.onClick!();
+	expect(popover()).toBe(1);
+	root.events.get("keydown")!({ key: "Escape" });
+	expect(popover()).toBe(0);
+
+	const zoom = (name: string) => { for (let i = 0; i < 20; i++) root.all().find((el) => el.attrs["aria-label"] === name)!.events.get("click")!(); };
+	zoom("Zoom out");
+	expect(svg.hasClass("is-far")).toBe(true);
+	zoom("Zoom in");
+	expect(svg.hasClass("is-far")).toBe(false);
 	await graph.onClose();
 });
 
@@ -340,38 +365,104 @@ it("opens the inspector's subject graph with its semester and subject code", asy
 	});
 	await inspector.setSelection({ semester, subject: "IFJ", section: "section", address: "item" });
 	const root = inspector.contentEl as unknown as InstanceType<typeof host.Element>;
-	const button = root.all().find(element => element.attrs["aria-label"] === "Open IFJ study graph");
+	const button = root.all().find(element => element.attrs["aria-label"] === "Open IFJ on the study map");
 	expect(button).toBeDefined();
 	await button?.events.get("click")?.();
 	expect(openGraph).toHaveBeenCalledWith(semester, "IFJ");
 });
 
-it("opens the clicked subject from the right-side subject list", async () => {
+it("switches between Details and the place for the assistant, and a selection brings Details back", async () => {
+	const inspector = new InspectorView({} as WorkspaceLeaf, {
+		backend: () => ({ listItems: async () => snapshot("IFJ") }) as unknown as Backend,
+	});
+	const root = inspector.contentEl as unknown as InstanceType<typeof host.Element>;
+	const tab = (text: string) => root.all().find((el) => el.attrs.role === "tab" && el.textContent === text)!;
+	const selected = () => root.all().filter((el) => el.attrs["aria-selected"] === "true").map((el) => el.textContent);
+	await inspector.setSelection(null);
+	expect(selected()).toEqual(["Details"]);
+	await tab("Assistant").events.get("click")!();
+	expect(selected()).toEqual(["Assistant"]);
+	expect(root.all().some((el) => el.textContent === "The AI chat will be here in a later version.")).toBe(true);
+	expect(root.all().some((el) => el.tag === "input" || el.tag === "textarea")).toBe(false);
+	expect(inspector.getState()).toEqual({ tab: "assistant" });
+	await inspector.setSelection({ semester, subject: "IFJ", section: "section", address: "item" });
+	expect(selected()).toEqual(["Details"]);
+});
+
+describe("home", () => {
+	type Dom = InstanceType<typeof host.Element>;
+	const home = (backend: object, more: Partial<StartDeps> = {}): { view: StartView; root: Dom; button(text: string): Dom | undefined } => {
+		const view = new StartView({} as WorkspaceLeaf, {
+			backend: () => ({ listSemesters: async () => [semester], separateCodes: () => [], ...backend }),
+			workspaceRoot: () => "/vault", vaultBasePath: () => "/vault", semester: () => semester, rememberDevice: () => true, onImported: () => {},
+			moodle: { state: "disconnected", message: "", subscribe: () => () => {} },
+			...more,
+		} as unknown as StartDeps);
+		const root = view.contentEl as unknown as Dom;
+		return { view, root, button: (text) => root.all().find((el) => el.tag === "button" && el.all().some((part) => part.textContent === text)) };
+	};
+
+	it("lists the subjects, opens one or all of them on the map, and keeps the forms closed until they are asked for", async () => {
+		const [openMap, openCourse] = [vi.fn(), vi.fn()];
+		const probeStartPage = vi.fn(async () => ({ structured: false, requires_auth: false, semesters: [] }));
+		const { view, button } = home({ listSubjects: async () => subjects, probeStartPage }, { openMap, openCourse });
+		await view.onOpen();
+		await button("IFJ")!.events.get("click")!();
+		expect(openCourse).toHaveBeenCalledWith({ semester, code: "IFJ" });
+		await button("Study map")!.events.get("click")!();
+		expect(openMap).toHaveBeenCalledWith(semester, subjects.map(({ code }) => code));
+
+		expect(button("Choose folder")).toBeUndefined();
+		expect(probeStartPage).not.toHaveBeenCalled();
+		await button("Add material")!.events.get("click")!();
+		expect(button("Choose folder")).toBeDefined();
+		expect(button("Add material")!.attrs["aria-expanded"]).toBe("true");
+		await vi.waitFor(() => expect(probeStartPage).toHaveBeenCalledTimes(1));
+	});
+
+	it("shows a running import while the forms are closed", async () => {
+		const { view, root, button } = home({ listSubjects: async () => subjects, importSaved: () => ({ done: new Promise(() => {}), cancel() {} }) });
+		await view.onOpen();
+		void view.startSavedImport("/tmp/page.html", "IFJ-Compilers");
+		expect(button("Choose folder")).toBeUndefined();
+		expect(button("Cancel import")).toBeDefined();
+		expect(root.all().some((el) => el.attrs.role === "progressbar")).toBe(true);
+	});
+
+	it("offers the forms at once in an empty semester", async () => {
+		const { view, button } = home({ listSubjects: async () => [], probeStartPage: async () => ({ structured: false, requires_auth: false, semesters: [] }) }, { openMap: vi.fn() });
+		await view.onOpen();
+		expect(button("Choose folder")).toBeDefined();
+		expect(button("Study map")!.disabled).toBe(true);
+	});
+
+	it("says why the subjects cannot be read, and Refresh reads them again", async () => {
+		const listSubjects = vi.fn(async () => subjects).mockRejectedValueOnce(new Error("broken list"));
+		const { view, root, button } = home({ listSubjects });
+		await view.onOpen();
+		expect(root.all().some((el) => el.textContent === "broken list")).toBe(true);
+		await button("Refresh")!.events.get("click")!();
+		await vi.waitFor(() => expect(button("IFJ")).toBeDefined());
+		expect(root.all().some((el) => el.textContent === "broken list")).toBe(false);
+	});
+});
+
+it("opens the map with one subject, and changes the map that is open already", async () => {
 	const setViewState = vi.fn(async () => {});
 	const revealLeaf = vi.fn(async () => {});
 	const leaf = { setViewState };
-	const plugin = {
-		settings: { semester },
-		shared: new SharedMaterials({} as never, { settings: () => parseSharedSettings(null) } as unknown as SharedDeps),
-		backend: () => ({ root: "/vault", listSubjects: async () => subjects, separateCodes: () => [] }),
-		app: {
-			workspace: {
-				getLeavesOfType: () => [],
-				getLeaf: () => leaf,
-				revealLeaf,
-			},
-		},
-	} as unknown as FitTrackerPlugin;
-	const view = new SubjectsView({} as WorkspaceLeaf, plugin);
-	await view.refresh();
-	const root = view.contentEl as unknown as InstanceType<typeof host.Element>;
-	const button = root.all().find(element => element.attrs["aria-label"] === "Open IFJ study graph");
-	expect(button).toBeDefined();
-	await button?.events.get("click")?.();
-	expect(setViewState).toHaveBeenCalledWith({
-		type: "fit-tracker-graph", active: true, state: { semester, subject: "IFJ" },
-	});
+	const plugin = { app: { workspace: { getLeavesOfType: () => [], getLeaf: () => leaf, revealLeaf } } } as unknown as FitTrackerPlugin;
+	await openGraph(plugin, { semester, subject: "IFJ" });
+	expect(setViewState).toHaveBeenCalledWith({ type: "fit-tracker-graph", active: true, state: { semester, subject: "IFJ" } });
 	expect(revealLeaf).toHaveBeenCalledWith(leaf);
+
+	const view = new GraphView({} as WorkspaceLeaf, { backend: () => ({}), context: () => null } as never);
+	const several = vi.spyOn(view, "setMultiSubjects").mockResolvedValue();
+	plugin.app.workspace.getLeavesOfType = () => [{ view }] as never;
+	const all = { label: semester, semesters: [semester], subjects: ["IAL", "IFJ"].map((subject) => ({ semester, subject })) };
+	await openGraph(plugin, all);
+	expect(several).toHaveBeenCalledWith(all);
+	expect(setViewState).toHaveBeenCalledTimes(1);
 });
 
 it("opens graph links via openUrl on Ctrl/Cmd-click, middle-click, context menu, and double-click of noteless items", async () => {
@@ -773,8 +864,8 @@ it("colors any graph node, inherits color to uncolored children, preserves child
 	expect(link1Node.styleProps["--fit-node-color"]).toBe("#4caf6e");
 
 	// 7. Graph Settings -> Reset colors clears everything in the graph (including item2 & course).
-	const settingsBtn = root.all().find((el) => el.attrs["aria-label"] === "Graph settings")!;
-	settingsBtn.events.get("click")?.();
+	root.all().find((el) => el.attrs["aria-label"] === "More options")!.events.get("click")?.({});
+	host.menus.at(-1)!.items.find((i) => i.title === "Display settings")!.onClick!();
 	const resetAllInGraphBtn = root.all().find((el) => el.tag === "button" && el.textContent.startsWith("Reset colors"))!;
 	expect(resetAllInGraphBtn).toBeDefined();
 	expect(resetAllInGraphBtn.disabled).toBe(false);
@@ -801,7 +892,7 @@ describe("shared materials", () => {
 	let folder: string;
 	let settings: SharedSettings;
 	let shared: SharedMaterials;
-	let view: SubjectsView;
+	let view: StartView;
 	let secrets: Map<string, string>;
 	const openSettings = vi.fn();
 	const showSubjects = vi.fn();
@@ -837,14 +928,18 @@ describe("shared materials", () => {
 			openSettings,
 			showSubjects,
 			openGraph: () => {},
-			changed: () => view.paintShared(),
+			changed: () => view.sharedChanged(),
 			synced: () => view.refresh(),
 			move: async (from, to) => {
 				await mkdir(dirname(to), { recursive: true });
 				await rename(from, to);
 			},
 		});
-		view = new SubjectsView({} as WorkspaceLeaf, { settings: { semester }, shared, backend: () => backend } as unknown as FitTrackerPlugin);
+		view = new StartView({} as WorkspaceLeaf, {
+			backend: () => backend, shared, workspaceRoot: () => root, vaultBasePath: () => root, semester: () => semester,
+			rememberDevice: () => true, onImported: () => {}, openSettings,
+			moodle: { state: "disconnected", message: "", subscribe: () => () => {} },
+		} as unknown as StartDeps);
 	});
 	afterEach(async () => {
 		vi.restoreAllMocks();
@@ -968,8 +1063,10 @@ describe("shared materials", () => {
 		} as unknown as StartDeps);
 		await shared.check(semester);
 		await start.onOpen();
-		await vi.waitFor(() => expect(button(start.contentEl, "Refresh")).toBeDefined());
-		(start.contentEl as unknown as Dom).all().find((el) => el.attrs["aria-expanded"] === "false")!.events.get("click")!();
+		const closed = (): Dom | undefined => (start.contentEl as unknown as Dom).all().find((el) => el.attrs["aria-expanded"] === "false");
+		closed()!.events.get("click")!(); // Add material
+		await vi.waitFor(() => expect(closed()).toBeDefined());
+		closed()!.events.get("click")!(); // Winter
 		expect(texts(start.contentEl)).toContain("ISS | ISS title | Nextcloud 1.6 GB | IFJ | IFJ title | Nextcloud 2 MB | IDM | IDM title");
 
 		const check = (on: boolean): void => {
@@ -1067,7 +1164,6 @@ describe("shared materials", () => {
 			},
 		});
 		await graph.onOpen();
-		expect(host.dropdowns[0]!.selectEl.children.map((option) => option.attrs.value)).toEqual(["ISS", address]);
 		const nodes = (cls: string): Dom[] => (graph.contentEl as unknown as Dom).all().filter((el) => (el.attrs.class ?? "").split(" ").includes(cls));
 		const drawn = nodes("is-item").length;
 
@@ -1134,7 +1230,16 @@ describe("study map", () => {
 		await vi.waitFor(() => expect(inner().simNodes.filter((sim) => sim.node.kind === "course")).toHaveLength(courses));
 	};
 	const cloud = (): Dom => all("fit-graph-toolbar")[0]!.children.find((el) => el.children.some((c) => c.textContent === "Nextcloud"))!;
-	const item = (label: string): Dom => all("is-item").find((el) => el.attrs["aria-label"]?.startsWith(label))!;
+	const nameOf = (node: Dom): string => node.children.find((el) => el.tag === "title")!.textContent;
+	const item = (label: string): Dom => all("is-item").find((el) => nameOf(el).startsWith(label))!;
+	const showAll = async (): Promise<void> => {
+		all("fit-graph-all")[0]!.events.get("click")!();
+		await vi.waitFor(() => expect(chips().map((chip) => chip.attrs["aria-pressed"])).not.toContain("false"));
+	};
+	const menu = (title: string): void => {
+		all("fit-graph-more")[0]!.events.get("click")!({});
+		host.menus.at(-1)!.items.find((i) => i.title === title)!.onClick!();
+	};
 	const inner = () => graph as unknown as { simNodes: Sim[]; viewport: { scale: number; tx: number; ty: number } };
 	const sims = (): Map<string, Sim> => new Map(inner().simNodes.map((sim) => [sim.node.label, sim]));
 	const write = (path: string, text: string): Promise<void> => put(root, `${semester}/${path}`, text);
@@ -1181,7 +1286,7 @@ describe("study map", () => {
 		// It takes a free spot, although the user looks at a place that is taken.
 		const [own, theirs] = [false, true].map((other) => subjectCircle(inner().simNodes.filter((sim) => sim.id.includes("Nextcloud") === other), 1));
 		expect(Math.hypot(own!.x - theirs!.x, own!.y - theirs!.y)).toBeGreaterThan(own!.r + theirs!.r);
-		expect(all("is-selected").map((el) => el.attrs["aria-label"]?.split(" ")[0])).toEqual(["Fourier"]);
+		expect(all("is-selected").map((el) => nameOf(el).split(" ")[0])).toEqual(["Fourier"]);
 		expect(new Set(inner().simNodes.map((sim) => sim.id)).size).toBe(7); // two hubs, two sections, three notes
 
 		// Both lists have the code ISS and an item "manual-1": each node belongs to its own list.
@@ -1198,7 +1303,7 @@ describe("study map", () => {
 		// A subject leaves the map with its shared materials.
 		chips()[1]!.events.get("click")!();
 		await vi.waitFor(() => expect(inner().simNodes).toHaveLength(0));
-		expect([inner().simNodes.length, all("fit-graph-message")[0]?.textContent]).toEqual([0, "No subject on the map. Choose one in the legend below."]);
+		expect([inner().simNodes.length, all("fit-graph-message")[0]?.textContent]).toEqual([0, "No subject on the map. Choose one above."]);
 		await click("IFJ");
 		expect([...sims().keys()]).toContain("Automata");
 	});
@@ -1225,7 +1330,7 @@ describe("study map", () => {
 		await graph.onClose();
 		await start();
 		expect(courses()).toEqual(["ISS", "ISS/Nextcloud"]);
-		await host.dropdowns.at(-2)!.change("__all__");
+		await showAll();
 		expect(courses()).toEqual(["IFJ", "ISS", "ISS/Nextcloud"]);
 		await nextcloud(2);
 		expect([courses(), cloud().attrs["aria-pressed"]]).toEqual([["IFJ", "ISS"], "false"]);
@@ -1265,7 +1370,7 @@ describe("study map", () => {
 		const [download] = all("fit-graph-download");
 		expect(download!.attrs.class).toContain("is-hidden");
 
-		all("fit-graph-toolbar")[0]!.all().find((el) => el.attrs["aria-label"] === "Preview any subject on Nextcloud")!.events.get("click")!();
+		menu("Preview any subject on Nextcloud");
 		await vi.waitFor(() => expect(host.modals).toHaveLength(1));
 		const options = (host.modals[0]!.contentEl as Dom).children;
 		expect(options.map((el) => el.children.map((c) => c.textContent).join(" "))).toEqual(["ISS ISS title downloaded, 5 MB", "XYZ 3 MB"]);
@@ -1293,14 +1398,14 @@ describe("study map", () => {
 
 	it("leaves shared lists off for all subjects", async () => {
 		await open();
-		await host.dropdowns[0]!.change("__all__");
+		await showAll();
 		expect(chipState()).toEqual(["IFJ true", "ISS true"]);
 		expect(cloud().attrs["aria-pressed"]).toBe("false");
 	});
 
 	it("reads a list again when it changes on disk, and only that one", async () => {
 		await open();
-		await host.dropdowns[0]!.change("__all__");
+		await showAll();
 		await nextcloud(3);
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		const read = vi.spyOn(backend, "listItems");
@@ -1349,7 +1454,7 @@ describe("study map", () => {
 		const pages = new PageCounts({ cacheFile: join(root, "pages.json"), base: root, openPdfs: () => Promise.reject(new Error("no PDF here")) });
 		await open(pages);
 		const rated = sims().get("Laplace")!.node.r;
-		await vi.waitFor(() => expect(item("Fourier").attrs["aria-label"]).toBe("Fourier - unrated, 42 pages, about 5/10, not done"));
+		await vi.waitFor(() => expect(nameOf(item("Fourier"))).toBe("Fourier - unrated, 42 pages, about 5/10, not done"));
 		const { r, dashed } = sims().get("Fourier")!.node;
 		expect([r > rated, dashed]).toEqual([true, true]);
 		expect(sims().get("Laplace")!.node.r).toBe(rated);

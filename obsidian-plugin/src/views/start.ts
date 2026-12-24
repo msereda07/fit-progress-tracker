@@ -1,5 +1,5 @@
-// Start view: pure generic web/Moodle crawler card, local folder adoption,
-// import activity and import result. Pure logic lives in start-model.ts.
+// Home: the subjects of a semester with their progress, and what adds more of them (web/Moodle crawler,
+// local folder adoption, import activity and result). Pure logic lives in start-model.ts.
 
 import { DropdownComponent, FuzzySuggestModal, ItemView, Modal, Notice, TFolder, ToggleComponent, setIcon } from "obsidian";
 import type { App, Plugin, WorkspaceLeaf } from "obsidian";
@@ -15,11 +15,13 @@ import {
 } from "../../../packages/core/src/shared/whitelist";
 import { BackendError } from "../backend";
 import type { Backend, EventRun } from "../backend";
-import type { AdoptResult, ImportEvent, NoteLinks, StartPageCatalog } from "../contract";
+import type { AdoptResult, ImportEvent, NoteLinks, StartPageCatalog, Subject } from "../contract";
+import { toNumber } from "../num";
 import { formatBytes } from "../shared-model";
 import { tagInput } from "../tag-input";
 import { filterLinks, importMoreLabel, linkCount, linksNeedSession } from "./start-model";
 import type { MoodleConnection } from "../session";
+import { GROUP_PALETTE_SIZE } from "./graph-groups";
 import type { SharedMaterials } from "./shared";
 import { openInObsidianBrowser } from "./browser";
 import { MOODLE_ORIGIN, signInRequests, withSiteCookies } from "../session-model";
@@ -40,7 +42,6 @@ import {
 	importOutcome,
 	isActive,
 	isSemester,
-	localSubjectsLabel,
 	manifestCode,
 	markCancelling,
 	phaseText,
@@ -53,6 +54,7 @@ import {
 	semesterCheckState,
 	semesterLabel,
 	semesterOptions,
+	semesterProgress,
 	startActivity,
 	toggleSemesterSelection,
 	vaultFolderChoices,
@@ -92,8 +94,8 @@ export interface StartDeps {
 	updateCrawlSettings?(patch: Partial<CrawlSettingsState>): void | Promise<void>;
 	/** Open plugin settings tab. */
 	openSettings?(): void;
-	/** Files from the FIT Nextcloud share, fetched together with the subjects. */
-	shared?: Pick<SharedMaterials, "connected" | "check" | "renderNotice" | "folderOf" | "fetch">;
+	/** Files from the FIT Nextcloud share: a line per subject, and fetched together with the subjects. */
+	shared?: Pick<SharedMaterials, "connected" | "check" | "renderNotice" | "renderRow" | "folderOf" | "fetch">;
 	/** Folder holding the semester folders (`--root`). */
 	workspaceRoot(): string;
 	/** Vault base path on disk, used to turn a picked vault folder into `--folder`. */
@@ -104,10 +106,10 @@ export interface StartDeps {
 	setSemester?(semester: string): void | Promise<void>;
 	/** Called after every successful adopt apply or import (integration runs project-notes here). */
 	onImported(subject: ImportedSubject): void | Promise<void>;
-	/** "Browse subjects" link. */
-	browseSubjects?(): void;
-	/** "Open course" button of the import result. */
-	openCourse?(subject: ImportedSubject): void;
+	/** Shows all of these subjects on the study map. */
+	openMap?(semester: string, codes: string[]): void;
+	/** Shows a subject on the study map. */
+	openCourse?(subject: Pick<ImportedSubject, "semester" | "code">): void;
 	/** Open an external source link in Obsidian's browser. Default: Obsidian Web Viewer or window.open. */
 	openUrl?(url: string): void | Promise<void>;
 	/** Opens a sign-in tab for links a third-party login blocked; true once the user signed in. */
@@ -151,7 +153,16 @@ export class StartView extends ItemView {
 	private semesters: string[] = [];
 	private semester = "";
 	private addingSemester = false;
-	private subjectCount: number | null = null;
+	/** null while they are read. */
+	private subjects: Subject[] | null = null;
+	/** Why the subjects could not be read. */
+	private listError: ErrorModel | null = null;
+	private subjectsEl: HTMLElement | null = null;
+	/** Where the shared-materials parts are drawn; they change on their own, without a reload of the list. */
+	private sharedEls: { notice: HTMLElement; rows: { el: HTMLElement; code: string }[] } | null = null;
+	/** Whether the user opened or closed "Add material"; before that it is open only while there are no subjects. */
+	private addOpen: boolean | null = null;
+	private addEl: HTMLElement | null = null;
 	private activity: Activity | null = null;
 	private run: EventRun<unknown> | null = null;
 	/** File events of the current run that a third-party sign-in blocked, and how many other files failed. */
@@ -196,7 +207,7 @@ export class StartView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return "FIT Tracker";
+		return "Home";
 	}
 
 	getIcon(): string {
@@ -268,6 +279,8 @@ export class StartView extends ItemView {
 	 */
 	private scheduleProbeStartPage(delayMs = PROBE_DEBOUNCE_MS, force = false): void {
 		this.clearProbeTimer();
+		// Opening Home asks no server for a list that nobody looks at.
+		if (!this.addShown()) return;
 		const normalized = normalizeStartPage(this.crawlUrl);
 		if (!normalized) {
 			this.probeSeq++;
@@ -332,19 +345,21 @@ export class StartView extends ItemView {
 		}
 	}
 
-	/** Re-read semesters and the local subject count. */
+	private addShown(): boolean {
+		return this.addOpen ?? this.subjects?.length === 0;
+	}
+
+	/** Re-read semesters and subjects. */
 	async refresh(): Promise<void> {
 		const prevUrl = this.crawlUrl;
 		if (!this.crawlUrlEdited) this.crawlUrl = this.configuredStartPage();
 		try {
 			const backend = this.deps.backend();
 			this.semesters = semesterOptions(await backend.listSemesters(), this.deps.semester());
-			if (!this.semester || !this.semesters.includes(this.semester)) {
-				this.semester = pickSemester(this.semesters, this.deps.semester());
-			}
-			await this.refreshCount();
+			this.semester = pickSemester(this.semesters, this.deps.semester() || this.semester);
+			await this.loadSubjects();
 		} catch (error) {
-			this.error = describeError(error);
+			this.listError = describeError(error);
 		}
 		this.render();
 		if (this.crawlUrl !== prevUrl) {
@@ -415,7 +430,7 @@ export class StartView extends ItemView {
 		this.result = { outcome: importOutcome(snapshot), subject };
 		const base = this.activity ?? startActivity("crawl");
 		this.activity = finishActivity(base, "done");
-		await this.refreshCount();
+		await this.loadSubjects();
 		await this.notifyImported(subject);
 		this.render();
 	}
@@ -532,13 +547,19 @@ export class StartView extends ItemView {
 		await this.refresh();
 	}
 
-	private async refreshCount(): Promise<void> {
-		this.subjectCount = null;
-		if (!isSemester(this.semester)) return;
+	private async loadSubjects(): Promise<void> {
+		const semester = this.semester;
+		this.listError = null;
+		if (!isSemester(semester)) {
+			this.subjects = [];
+			return;
+		}
 		try {
-			this.subjectCount = (await this.deps.backend().listSubjects(this.semester)).length;
+			const subjects = await this.deps.backend().listSubjects(semester);
+			// Another semester may be chosen meanwhile.
+			if (semester === this.semester) this.subjects = subjects;
 		} catch (error) {
-			this.error = describeError(error);
+			if (semester === this.semester) this.listError = describeError(error);
 		}
 	}
 
@@ -709,7 +730,7 @@ export class StartView extends ItemView {
 				"done",
 				{ rows: adoptRows(result), summary: adoptSummary(result) },
 			);
-			await this.refreshCount();
+			await this.loadSubjects();
 			if (result.manifest) {
 				await this.notifyImported({
 					semester: plan.semester,
@@ -761,7 +782,7 @@ export class StartView extends ItemView {
 				{ ...base, subject: activitySubject(code, snapshot?.subject.title ?? null) ?? base.subject },
 				"done",
 			);
-			await this.refreshCount();
+			await this.loadSubjects();
 			await this.notifyImported(subject);
 		} catch (error) {
 			this.failActivity(error);
@@ -795,9 +816,11 @@ export class StartView extends ItemView {
 		this.error = null;
 		this.plan = null;
 		this.result = null;
+		this.subjects = null;
 		await this.deps.setSemester?.(value);
-		await this.refreshCount();
+		await this.loadSubjects();
 		this.render();
+		this.scheduleProbeStartPage(0); // "Add material" opens by itself for an empty semester
 	}
 
 	// ---- rendering ----
@@ -809,19 +832,116 @@ export class StartView extends ItemView {
 
 		const heading = body.createDiv({ cls: "fit-start-heading" });
 		const titles = heading.createDiv({ cls: "fit-start-titles" });
-		titles.createEl("h1", { text: "Study workspace", cls: "fit-start-title" });
-		titles.createDiv({
-			text: "Crawl from a start page using your depth and whitelist settings, or adopt a local folder.",
-			cls: "fit-start-subtitle",
+		this.renderSemester(titles.createEl("h1", { cls: "fit-start-title" }));
+		const progress = semesterProgress(this.subjects ?? []);
+		if (progress) titles.createDiv({ text: progress, cls: "fit-start-subtitle" });
+		const actions = heading.createDiv({ cls: "fit-start-actions" });
+		const shown = this.addShown();
+		const add = actions.createEl("button", {
+			cls: "fit-start-icon-button",
+			attr: { type: "button", "aria-expanded": String(shown) },
 		});
-		this.renderSemester(heading);
+		setIcon(add.createSpan({ cls: "fit-start-button-icon" }), shown ? "chevron-up" : "plus");
+		add.createSpan({ text: "Add material" });
+		this.addEl = add;
+		add.addEventListener("click", () => {
+			this.addOpen = !shown;
+			this.render();
+			this.addEl?.focus();
+			this.scheduleProbeStartPage(0, true);
+		});
+		if (this.deps.openMap) {
+			const map = actions.createEl("button", { cls: "fit-start-icon-button mod-cta", attr: { type: "button" } });
+			setIcon(map.createSpan({ cls: "fit-start-button-icon" }), "network");
+			map.createSpan({ text: "Study map" });
+			const codes = (this.subjects ?? []).map(({ code }) => code);
+			map.disabled = codes.length === 0;
+			map.addEventListener("click", () => this.deps.openMap?.(this.semester, codes));
+		}
 
-		const sources = body.createDiv({ cls: "fit-start-sources" });
-		this.renderCrawl(sources);
-		this.renderLocal(sources);
+		this.catalogEl = null;
+		if (shown) {
+			const sources = body.createDiv({ cls: "fit-start-sources" });
+			this.renderCrawl(sources);
+			this.renderLocal(sources);
+		}
 
 		this.live = body.createDiv({ cls: "fit-start-live" });
 		this.renderLive();
+		this.subjectsEl = body.createDiv({ cls: "fit-start-subjects" });
+		this.renderSubjects();
+	}
+
+	private renderSubjects(): void {
+		const host = this.subjectsEl;
+		if (!host) return;
+		host.empty();
+		this.sharedEls = null;
+		const { semester, subjects } = this;
+		// Without a semester there is nothing to ask the share about.
+		const shared = semester ? this.deps.shared : undefined;
+		if (this.listError) this.renderError(host, this.listError);
+		else if (subjects === null) host.createDiv({ text: "Reading your subjects\u2026", cls: "fit-start-muted" });
+		else if (subjects.length === 0) {
+			host.createDiv({
+				text: semester ? "No subjects in this semester yet. Get them from Moodle or from a folder above." : "Add a semester to start.",
+				cls: "fit-start-muted",
+			});
+		}
+		const notice = host.createDiv();
+		const rows: { el: HTMLElement; code: string }[] = [];
+		const list = host.createEl("ul", { cls: "fit-start-subject-list" });
+		subjects?.forEach(({ code, title, progress }, i) => {
+			const row = list.createEl("li", { cls: `fit-start-subject is-color-${i % GROUP_PALETTE_SIZE}` });
+			const open = row.createEl("button", { cls: "fit-start-subject-open", attr: { type: "button", title: "Open on the study map" } });
+			open.addEventListener("click", () => this.deps.openCourse?.({ semester, code }));
+			open.createSpan({ text: code, cls: "fit-start-subject-code" });
+			open.createSpan({ text: title, cls: "fit-start-subject-title" });
+			const percent = progress.percent === null ? null : toNumber(progress.percent);
+			const bar = open.createSpan({ cls: "fit-start-subject-bar" });
+			bar.createSpan({ cls: "fit-start-subject-fill" }).style.setProperty("--fit-fill", `${Math.max(0, Math.min(100, percent ?? 0))}%`);
+			open.createSpan({ text: percent === null ? "Not rated" : `${percent}%`, cls: `fit-start-subject-percent${percent === null ? " is-unrated" : ""}` });
+			const unrated = toNumber(progress.unrated_items);
+			const items = toNumber(progress.rated_items) + unrated;
+			open.createSpan({
+				text: `${items} ${items === 1 ? "item" : "items"}${unrated > 0 && percent !== null ? `, ${unrated} not rated yet` : ""}`,
+				cls: "fit-start-subject-meta",
+			});
+			rows.push({ el: row.createDiv({ cls: "fit-start-subject-shared" }), code });
+		});
+		// Shared materials of subjects that are not in the semester.
+		const others = shared?.connected() ? this.deps.backend().separateCodes().filter((code) => !subjects?.some((s) => s.code === code)) : [];
+		for (const code of others) {
+			const row = list.createEl("li", { cls: "fit-start-subject" });
+			row.createDiv({ text: code, cls: "fit-start-subject-code" });
+			rows.push({ el: row.createDiv({ cls: "fit-start-subject-shared" }), code });
+		}
+		const refresh = host.createEl("button", { text: "Refresh", cls: "fit-start-link", attr: { type: "button" } });
+		refresh.addEventListener("click", () => {
+			void this.refresh();
+			// Only this button asks the server again; everything else uses the last answer.
+			void shared?.check(semester, true);
+		});
+		if (!shared) return;
+		this.sharedEls = { notice, rows };
+		this.paintShared();
+	}
+
+	/** Something new is known about the Nextcloud share: draw only what shows it, so a form keeps the focus. */
+	sharedChanged(): void {
+		this.renderCatalogSection();
+		this.paintShared();
+	}
+
+	private paintShared(): void {
+		const { shared } = this.deps;
+		if (!shared || !this.sharedEls) return;
+		this.sharedEls.notice.empty();
+		shared.renderNotice(this.sharedEls.notice, this.semester);
+		for (const { el, code } of this.sharedEls.rows) {
+			el.empty();
+			shared.renderRow(el, this.semester, code);
+		}
 	}
 
 	private renderSemester(parent: HTMLElement): void {
@@ -865,7 +985,7 @@ export class StartView extends ItemView {
 		const head = card.createDiv({ cls: "fit-start-card-head" });
 		const titleWrap = head.createDiv({ cls: "fit-start-card-head is-start" });
 		setIcon(titleWrap.createSpan({ cls: "fit-start-card-icon" }), "globe");
-		titleWrap.createEl("h3", { text: "Fetch", cls: "fit-start-card-title" });
+		titleWrap.createEl("h3", { text: "From Moodle or a web page", cls: "fit-start-card-title" });
 
 		if (moodle.state === "connected") {
 			const status = head.createDiv({ cls: "fit-start-connection" });
@@ -876,6 +996,22 @@ export class StartView extends ItemView {
 				.addEventListener("click", () => void moodle.disconnect());
 		} else {
 			head.createSpan({ text: moodle.message, cls: "fit-start-small fit-start-muted" });
+			// First, because Moodle shows no subjects without it.
+			const signIn = card.createDiv({ cls: "fit-start-actions" });
+			const login = signIn.createEl("button", {
+				text: moodle.state === "expired" ? "Reconnect VUT" : "Sign in to VUT Moodle",
+			});
+			login.disabled = moodle.state === "connecting" || isActive(this.activity);
+			login.addEventListener("click", () => void moodle.connect(this.remember));
+			if (moodle.state === "expired") {
+				signIn.createEl("button", { text: "Disconnect" }).addEventListener("click", () => void moodle.disconnect());
+			}
+			const remember = signIn.createDiv({ cls: "fit-start-remember" });
+			const toggle = new ToggleComponent(remember).setValue(this.remember).onChange((value) => {
+				this.remember = value;
+			});
+			toggle.toggleEl.setAttr("aria-label", "Remember this device");
+			remember.createSpan({ text: "Remember this device", cls: "fit-start-small fit-start-muted" });
 		}
 
 		const form = card.createDiv({ cls: "fit-start-fields" });
@@ -893,8 +1029,8 @@ export class StartView extends ItemView {
 				});
 		}
 		const urlInput = urlField.createEl("input", {
-			type: "url",
-			attr: { placeholder: DEFAULT_START_PAGE, "aria-label": "Start page URL" },
+			type: "text",
+			attr: { inputmode: "url", placeholder: DEFAULT_START_PAGE, "aria-label": "Start page URL" },
 		});
 		urlInput.value = this.crawlUrl;
 		urlInput.disabled = isActive(this.activity);
@@ -952,29 +1088,6 @@ export class StartView extends ItemView {
 		crawlBtn.addEventListener("click", () => void this.startCrawl());
 		this.crawlBtnEl = crawlBtn;
 
-		if (moodle.state !== "connected") {
-			const login = actions.createEl("button", {
-				text: moodle.state === "expired" ? "Reconnect VUT" : "Sign in to VUT Moodle",
-			});
-			login.disabled = moodle.state === "connecting" || isActive(this.activity);
-			login.addEventListener("click", () => void moodle.connect(this.remember));
-			if (moodle.state === "expired") {
-				actions.createEl("button", { text: "Disconnect" }).addEventListener("click", () => void moodle.disconnect());
-			}
-		}
-
-		if (moodle.state !== "connected") {
-			const remember = card.createDiv({ cls: "fit-start-remember" });
-			const toggle = new ToggleComponent(remember).setValue(this.remember).onChange((value) => {
-				this.remember = value;
-			});
-			toggle.toggleEl.setAttr("aria-label", "Remember this device");
-			remember.createSpan({
-				text: "Remember this device (optional VUT login for Moodle / authenticated pages)",
-				cls: "fit-start-small fit-start-muted",
-			});
-		}
-
 		this.renderCatalogSection();
 	}
 
@@ -984,7 +1097,7 @@ export class StartView extends ItemView {
 			if (count > 0) {
 				this.crawlBtnEl.setText(`Fetch ${count} ${count === 1 ? "subject" : "subjects"}`);
 			} else {
-				this.crawlBtnEl.setText("Crawl & Import");
+				this.crawlBtnEl.setText("Fetch this page");
 			}
 		}
 		if (this.metaFieldsEl) {
@@ -1026,7 +1139,7 @@ export class StartView extends ItemView {
 
 		if (this.probeError) {
 			const row = statusHost.createDiv({ cls: "fit-start-catalog-status fit-start-row" });
-			row.createSpan({ text: `Probe failed: ${this.probeError}`, cls: "fit-start-small fit-start-attention" });
+			row.createSpan({ text: `This page cannot be read: ${this.probeError}`, cls: "fit-start-small fit-start-attention" });
 			row.createEl("button", { text: "Retry", cls: "fit-start-link is-small", attr: { type: "button" } })
 				.addEventListener("click", () => this.scheduleProbeStartPage(0, true));
 			return;
@@ -1034,7 +1147,7 @@ export class StartView extends ItemView {
 
 		if (!this.catalog?.structured || this.catalog.semesters.length === 0) {
 			const row = statusHost.createDiv({ cls: "fit-start-catalog-status fit-start-small fit-start-muted" });
-			row.createSpan({ text: "Start page has no recognized semester/subject structure." });
+			row.createSpan({ text: "This page has no list of semesters and subjects. You can fetch it as one subject." });
 			row.createEl("button", { text: "Re-check", cls: "fit-start-link is-small", attr: { type: "button" } })
 				.addEventListener("click", () => this.scheduleProbeStartPage(0, true));
 			return;
@@ -1146,8 +1259,7 @@ export class StartView extends ItemView {
 		}
 
 		const { shared } = this.deps;
-		if (shared?.connected()) shared.renderNotice(box, this.semester);
-		else if (shared) {
+		if (shared && !shared.connected()) {
 			const hint = box.createDiv({ cls: "fit-start-row fit-start-small fit-start-muted" });
 			hint.createSpan({ text: "Add the Nextcloud link in the settings to fetch shared materials too." });
 			hint
@@ -1305,30 +1417,18 @@ export class StartView extends ItemView {
 		const card = parent.createDiv({ cls: "fit-start-card fit-start-local" });
 		const head = card.createDiv({ cls: "fit-start-card-head is-start" });
 		setIcon(head.createSpan({ cls: "fit-start-card-icon" }), "folder");
-		head.createEl("h3", { text: "Local folder", cls: "fit-start-card-title" });
+		head.createEl("h3", { text: "From a folder in this vault", cls: "fit-start-card-title" });
 
 		card.createDiv({
-			text: "Add an existing subject folder with your notes, files and progress.",
-			cls: "fit-start-body-text fit-start-muted",
+			text: "Track a folder with your own notes and files. It keeps its structure, and you need no Moodle login.",
+			cls: "fit-start-muted",
 		});
 
-		const choose = card.createEl("button", { cls: "fit-start-outline-button" });
+		const choose = card.createEl("button", { cls: "fit-start-icon-button" });
 		setIcon(choose.createSpan({ cls: "fit-start-button-icon" }), "folder");
-		choose.createSpan({ text: "Choose local folder" });
+		choose.createSpan({ text: "Choose folder" });
 		choose.disabled = isActive(this.activity);
 		choose.addEventListener("click", () => this.chooseFolder());
-
-		card.createDiv({ text: "Use its current structure. No Moodle login needed.", cls: "fit-start-small fit-start-muted" });
-		card.createDiv({ cls: "fit-start-divider" });
-
-		const footer = card.createDiv({ cls: "fit-start-row" });
-		footer.createSpan({
-			text: this.subjectCount === null ? "Local subjects" : localSubjectsLabel(this.subjectCount),
-			cls: "fit-start-strong",
-		});
-		footer.createEl("button", { text: "Browse subjects", cls: "fit-start-link" }).addEventListener("click", () => {
-			this.deps.browseSubjects?.();
-		});
 	}
 
 	/** Plan, activity and result cards; repainted on every progress event. */
@@ -1346,7 +1446,7 @@ export class StartView extends ItemView {
 		const card = host.createDiv({ cls: "fit-start-card fit-start-activity" });
 		const head = card.createDiv({ cls: "fit-start-row" });
 		const left = head.createDiv({ cls: "fit-start-activity-title" });
-		left.createEl("h3", { text: "Import activity", cls: "fit-start-activity-heading" });
+		left.createEl("h3", { text: "Import", cls: "fit-start-activity-heading" });
 		left.createSpan({
 			text: {
 				"local-folder": "Local folder",
@@ -1519,7 +1619,7 @@ export class StartView extends ItemView {
 
 		const actions = card.createDiv({ cls: "fit-start-actions is-split" });
 		if (this.deps.openCourse) {
-			actions.createEl("button", { text: "Open course", cls: "mod-cta" }).addEventListener("click", () => {
+			actions.createEl("button", { text: "Open on the study map", cls: "mod-cta" }).addEventListener("click", () => {
 				this.deps.openCourse?.(state.subject);
 			});
 		}
@@ -1528,10 +1628,6 @@ export class StartView extends ItemView {
 				new FailuresModal(this.app, outcome.failures, (url) => this.openUrl(url)).open();
 			});
 		}
-		card.createDiv({
-			text: "Last local update changes only after successful publication.",
-			cls: "fit-start-small fit-start-muted",
-		});
 		this.renderMore(card, state.subject);
 	}
 
@@ -1865,7 +1961,7 @@ export function register(plugin: Plugin, deps: StartDeps): StartHandle {
 
 	plugin.addCommand({
 		id: "open-start",
-		name: "Open start view",
+		name: "Open home",
 		callback: () => {
 			void reveal();
 		},

@@ -11,10 +11,14 @@ import {
 	activeSimulationSubset,
 	applyDragPropagation,
 	applyFreezeLocks,
+	branchOf,
 	clampReleaseVelocity,
 	clearFreezeLocks,
 	createSimulation,
 	dragPropagationWeights,
+	hold,
+	moveBranch,
+	releaseHeld,
 	edgeSegment,
 	labelOpacity,
 	maxCharsForTextWidth,
@@ -251,9 +255,51 @@ describe("drawing helpers", () => {
 	it("fades labels out when zooming out; the threshold shifts the zoom needed", () => {
 		expect(labelOpacity(1, 0)).toBe(1);
 		expect(labelOpacity(0.2, 0)).toBe(0);
-		expect(labelOpacity(0.45, 0)).toBeCloseTo(0.5);
-		expect(labelOpacity(0.9, 1)).toBeCloseTo(0.5);
+		expect(labelOpacity(0.575, 0)).toBeCloseTo(0.5);
+		expect(labelOpacity(1.15, 1)).toBeCloseTo(0.5);
 		expect(labelOpacity(0.2, -3)).toBe(1);
+	});
+});
+
+describe("dragging a branch", () => {
+	const nodes = (): SimNode[] => seedNodes(layout, visible, new Map());
+
+	it("takes the node and all below it, and moves pinned nodes with their pin", () => {
+		const all = nodes();
+		const section = all.find((n) => n.id === "section:s0")!;
+		const branch = branchOf(all, section.id);
+		const below = (id: string | null): boolean => id !== null && (id === section.id || below(all.find((n) => n.id === id)?.node.parent ?? null));
+		expect(branch[0]).toBe(section);
+		expect(branch.length).toBeGreaterThan(1);
+		expect(new Set(branch)).toEqual(new Set(all.filter((n) => below(n.id))));
+		expect(branchOf(all, "gone")).toEqual([]);
+
+		const [, child] = branch;
+		child!.fx = child!.x;
+		child!.fy = child!.y;
+		const from = { x: child!.x, y: child!.y };
+		moveBranch(branch, 80, -40);
+		expect(child).toMatchObject({ x: from.x + 80, y: from.y - 40, fx: from.x + 80, fy: from.y - 40 });
+		expect(section.fx).toBeUndefined();
+	});
+
+	it("keeps a dropped node in its place until it is released", () => {
+		const all = nodes();
+		const node = all.find((n) => n.id === "section:s0")!;
+		moveBranch([node], 900, 0);
+		hold(node);
+		const place = { x: node.x, y: node.y };
+		const { simulation } = createSimulation(all, layout.edges, OBSIDIAN_GRAPH_DEFAULTS);
+		activeSimulationSubset(all, layout.edges, { minX: 5000, minY: 5000, maxX: 5001, maxY: 5001 });
+		activeSimulationSubset(all, layout.edges, { minX: -5000, minY: -5000, maxX: 5000, maxY: 5000 });
+		applyFreezeLocks(all);
+		clearFreezeLocks(all);
+		simulation.alpha(1).tick(100);
+		expect(node).toMatchObject(place);
+
+		releaseHeld(all);
+		simulation.alpha(1).tick(100);
+		expect(node.x).toBeLessThan(place.x - 100);
 	});
 });
 
@@ -629,6 +675,19 @@ describe("subject cluster repulsion and Freeze mode", () => {
 			expect(ended).toBe(true);
 			expect(ticks).toBeGreaterThan(0);
 			expect(ticks).toBeLessThan(60);
+
+			// The speed of the layout does not depend on the display.
+			for (const hz of [60, 75, 144]) {
+				ticks = 0;
+				simulation.alpha(1).alphaTarget(1).restart();
+				for (let frame = 0; frame < hz; frame++) {
+					const callbacks = [...pending.values()];
+					pending.clear();
+					for (const cb of callbacks) cb((frame * 1000) / hz);
+				}
+				simulation.stop();
+				expect(Math.abs(ticks - 60), `${hz} Hz: ${ticks}`).toBeLessThanOrEqual(2);
+			}
 		} finally {
 			globalThis.requestAnimationFrame = origRaf;
 			globalThis.cancelAnimationFrame = origCancel;

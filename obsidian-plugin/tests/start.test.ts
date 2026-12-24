@@ -22,7 +22,6 @@ import {
 	importOutcome,
 	isActive,
 	isSemester,
-	localSubjectsLabel,
 	manifestCode,
 	markCancelling,
 	phaseText,
@@ -32,6 +31,7 @@ import {
 	reduceEvent,
 	savedImportDestination,
 	semesterLabel,
+	semesterProgress,
 	semesterOptions,
 	startActivity,
 	vaultFolderChoices,
@@ -59,10 +59,13 @@ describe("semesters and counts", () => {
 		expect(pickSemester([], "")).toBe("");
 	});
 
-	it("words the local subject count", () => {
-		expect(localSubjectsLabel(3)).toBe("3 local subjects");
-		expect(localSubjectsLabel(1)).toBe("1 local subject");
-		expect(localSubjectsLabel(0)).toBe("No local subjects");
+	it("sums up the progress of all subjects by weight", () => {
+		const of = (completed_weight: number, total_weight: number, unrated_items: number) =>
+			({ progress: { completed_weight, total_weight, unrated_items, rated_items: 0, percent: null, bar: "" } });
+		expect(semesterProgress([of(1, 2, 0), of(1, 7, 3)])).toBe("22% done, 3 items not rated yet");
+		expect(semesterProgress([of(2, 2, 0)])).toBe("100% done");
+		expect(semesterProgress([of(0, 0, 1)])).toBe("1 item not rated yet");
+		expect(semesterProgress([of(0, 0, 0)])).toBeNull();
 	});
 });
 

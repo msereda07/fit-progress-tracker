@@ -125,6 +125,8 @@ const COLLIDE_VEL_STRENGTH = 0.35;
 /** Stop the live rAF loop early when alphaTarget == 0 and max node displacement falls under 0.18 px/frame. */
 const SLEEP_MAX_MOVE_SQ = 0.18 * 0.18;
 const SLEEP_ALPHA_THRESHOLD = 0.12;
+/** The live loop steps this often on every display, so a 144 Hz screen does not play the layout 2.4 times faster. */
+const STEP_MS = 1000 / 60;
 const GROUP_GAP = 140;
 /** Two subjects push each other softly up to this multiple of the distance at which they touch. */
 const SUBJECT_SOFT_FACTOR = 1.35;
@@ -156,6 +158,8 @@ export interface SimNode {
 	pinnedAnchor?: boolean;
 	/** True when pinned in place by Freeze mode (unfrozen only when directly interacted or 1-level child). */
 	frozenPin?: boolean;
+	/** True after the user dropped the node here: the layout works around it. */
+	held?: boolean;
 }
 
 export interface SimLink {
@@ -206,6 +210,7 @@ export interface GraphSimulation {
 	tick(iterations?: number): this;
 	restart(): this;
 	stop(): this;
+	isRunning(): boolean;
 	on(event: "tick" | "end", handler: (() => void) | null): this;
 }
 
@@ -487,8 +492,18 @@ class FastSimulation implements GraphSimulation {
 		if (this.running) return this;
 		if (typeof requestAnimationFrame !== "function") return this;
 		this.running = true;
-		const step = (): void => {
+		let last: number | null = null;
+		let due = STEP_MS;
+		const step = (now: number): void => {
 			if (!this.running) return;
+			due += last === null ? 0 : now - last;
+			last = now;
+			// 1 ms early is fine: frame times are not exact.
+			if (due < STEP_MS - 1) {
+				this.rafId = requestAnimationFrame(step);
+				return;
+			}
+			due = Math.min(due - STEP_MS, STEP_MS);
 			this.rafId = null;
 			const maxMoveSq = this.stepLiveFrame();
 			this.tickHandler?.();
@@ -514,6 +529,10 @@ class FastSimulation implements GraphSimulation {
 		}
 		this.rafId = null;
 		return this;
+	}
+
+	isRunning(): boolean {
+		return this.running;
 	}
 
 	tick(iterations = 1): this {
@@ -1420,6 +1439,54 @@ export function createSimulation(
 	return { simulation, links };
 }
 
+/** Gives a node back to the layout, unless the user put it where it is. */
+function unpin(node: SimNode): void {
+	node.fx = node.held ? node.x : null;
+	node.fy = node.held ? node.y : null;
+}
+
+/** Keeps the node where it is, whatever the layout does. */
+export function hold(node: SimNode): void {
+	node.held = true;
+	node.fx = node.x;
+	node.fy = node.y;
+}
+
+/** Gives all held nodes back to the layout. */
+export function releaseHeld(nodes: readonly SimNode[]): void {
+	for (const node of nodes) {
+		if (!node.held) continue;
+		node.held = false;
+		if (!node.frozenPin && !node.pinnedAnchor) unpin(node);
+	}
+}
+
+/** The node `id` and everything below it. */
+export function branchOf(nodes: readonly SimNode[], id: string): SimNode[] {
+	const children = new Map<string, SimNode[]>();
+	const branch: SimNode[] = [];
+	for (const node of nodes) {
+		if (node.id === id) branch.push(node);
+		else if (node.node.parent !== null) {
+			const siblings = children.get(node.node.parent);
+			if (siblings) siblings.push(node);
+			else children.set(node.node.parent, [node]);
+		}
+	}
+	for (const node of branch) branch.push(...(children.get(node.id) ?? []));
+	return branch;
+}
+
+/** Moves the nodes as one piece, with their pins. */
+export function moveBranch(branch: readonly SimNode[], dx: number, dy: number): void {
+	for (const node of branch) {
+		node.x += dx;
+		node.y += dy;
+		if (node.fx != null) node.fx = node.x;
+		if (node.fy != null) node.fy = node.y;
+	}
+}
+
 /**
  * Selects only nodes inside `rect` (plus pinned 1-hop boundary anchors so edges stay taut)
  * for force calculation. Off-screen non-boundary nodes are excluded from physics and stay frozen.
@@ -1458,8 +1525,7 @@ export function activeSimulationSubset(
 			if (node.pinnedAnchor) {
 				node.pinnedAnchor = false;
 				if (node.id !== draggedId && !node.frozenPin) {
-					node.fx = null;
-					node.fy = null;
+					unpin(node);
 				}
 			}
 			nodes.push(node);
@@ -1476,8 +1542,7 @@ export function activeSimulationSubset(
 			if (node.pinnedAnchor) {
 				node.pinnedAnchor = false;
 				if (!node.frozenPin) {
-					node.fx = null;
-					node.fy = null;
+					unpin(node);
 				}
 			}
 			node.vx = 0;
@@ -1532,8 +1597,7 @@ export function applyFreezeLocks(nodes: readonly SimNode[], freeIds?: ReadonlySe
 			if (node.frozenPin) {
 				node.frozenPin = false;
 				if (!node.pinnedAnchor) {
-					node.fx = null;
-					node.fy = null;
+					unpin(node);
 				}
 			}
 		} else {
@@ -1552,8 +1616,7 @@ export function clearFreezeLocks(nodes: readonly SimNode[]): void {
 		if (!node.frozenPin) continue;
 		node.frozenPin = false;
 		if (!node.pinnedAnchor) {
-			node.fx = null;
-			node.fy = null;
+			unpin(node);
 		}
 		node.vx = 0;
 		node.vy = 0;
@@ -1664,8 +1727,9 @@ export function edgeSegment(from: Point, fromR: number, to: Point, toR: number):
 	return { x1: from.x + ux * fromR, y1: from.y + uy * fromR, x2: to.x - ux * toR, y2: to.y - uy * toR };
 }
 
-const LABEL_FADE_START = 0.3;
-const LABEL_FADE_END = 0.6;
+// Below 0.45 a label is less than 7 px high.
+const LABEL_FADE_START = 0.45;
+const LABEL_FADE_END = 0.7;
 
 /**
  * Label opacity at a zoom level: labels fade out as you zoom out, like Obsidian.

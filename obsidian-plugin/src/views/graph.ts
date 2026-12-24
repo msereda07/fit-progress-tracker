@@ -30,16 +30,20 @@ import {
 	activeSimulationSubset,
 	applyDragPropagation,
 	applyFreezeLocks,
+	branchOf,
 	clampReleaseVelocity,
 	clearFreezeLocks,
 	createSimulation,
 	dragPropagationWeights,
 	edgeSegment,
+	hold,
 	labelOpacity,
 	maxCharsForTextWidth,
+	moveBranch,
 	neighbourMap,
 	oneHopFreeSet,
 	rebindSimulation,
+	releaseHeld,
 	seedNodes,
 } from "./graph-forces";
 import type { GraphConfig, GraphSimulation, GraphSliderKey, Point, SimLink, SimNode } from "./graph-forces";
@@ -127,13 +131,15 @@ export const VIEW_TYPE_GRAPH = "fit-tracker-graph";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const ALL_SUBJECTS_VALUE = "__all__";
-/** Dropdown entry of a map that shows another choice than all subjects. */
-const CHOSEN_SUBJECTS_VALUE = "__chosen__";
 const SELECTION_RING_GAP = 8;
 const SECTION_CORNER = 9;
 const LABEL_OFFSET = 16;
 const DRAG_THRESHOLD = 4;
-const DRAG_ALPHA_TARGET = 0.3;
+/** After a drop: enough for nodes that lie on each other to separate, too little for the springs to pull. */
+const DROP_ALPHA = 0.012;
+/** Below this zoom an icon or a badge is a few pixels: nodes are plain dots then, which also halves what the browser draws. */
+const FAR_SCALE = 0.35;
+const HOVER_DELAY_MS = 60;
 const FROZEN_DRAG_ALPHA_TARGET = 0.22;
 const FROZEN_RELEASE_ALPHA = 0.18;
 const FROZEN_VELOCITY_DECAY = 0.48;
@@ -348,6 +354,7 @@ export class GraphView extends ItemView {
 	private nodeEls = new Map<string, SVGGElement>();
 	private edgeEls = new Map<string, SVGLineElement>();
 	private hoverId: string | null = null;
+	private hoverTimer: number | undefined;
 	private drag: {
 		id: string;
 		x: number;
@@ -359,8 +366,16 @@ export class GraphView extends ItemView {
 		vx: number;
 		vy: number;
 		moved: boolean;
+		/** Where the graph is on the page; asking for it during the drag would force a page layout for every move. */
+		rect: { left: number; top: number };
+		/** What is below the node and moves with it 1:1. In Freeze mode `weights` moves the neighbours instead. */
+		branch: SimNode[];
 		weights: Map<string, number> | null;
+		/** How far the layout still had to settle; it waits until the drop. */
+		resumeAlpha: number;
 	} | null = null;
+	/** Nodes the user dropped somewhere; they stay there when the layout moves. */
+	private heldIds = new Set<string>();
 	private suppressClick = false;
 	private saveTimer: number | null = null;
 	private simRebindTimer: number | null = null;
@@ -389,12 +404,11 @@ export class GraphView extends ItemView {
 	private typesEl!: HTMLElement;
 	private typeLegendKey = "";
 	private statusEl!: HTMLElement;
-	private subjectDropdown!: DropdownComponent;
-	private freezeButtonEl!: HTMLButtonElement;
+	private allButtonEl!: HTMLElement;
 	private canvasEl!: HTMLElement;
 	private settingsEl: HTMLElement | null = null;
 	private helpEl: HTMLElement | null = null;
-	private subjectsEl: HTMLElement | null = null;
+	private popoverCloseEl: HTMLElement | null = null;
 	private colorPopoverEl: HTMLElement | null = null;
 	private colorPopoverNodeId: string | null = null;
 	private colorPopoverKeydown: ((event: KeyboardEvent) => void) | null = null;
@@ -418,7 +432,7 @@ export class GraphView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return "Study graph";
+		return "Study map";
 	}
 
 	getIcon(): string {
@@ -596,6 +610,7 @@ export class GraphView extends ItemView {
 		this.fitPending = !context.folder;
 		this.selectedId = null;
 		this.positions.clear();
+		this.heldIds.clear();
 		this.clearScanState();
 		await this.refresh();
 		this.app.workspace.requestSaveLayout();
@@ -652,7 +667,7 @@ export class GraphView extends ItemView {
 		if (lists.length > 0) return this.show([...shown, ...lists]);
 		const [only, second] = ownersOf(shown);
 		if (!this.deps.nextcloud?.connected() || only === undefined || second !== undefined) {
-			new Notice("No Nextcloud materials are downloaded for the subjects on the graph. The search button next to this one shows what is on Nextcloud.");
+			new Notice("No Nextcloud materials are downloaded for the subjects on the graph. \"Preview any subject on Nextcloud\" in the menu next to this button shows what is there.");
 			return;
 		}
 		// Nothing is here yet: show what there is on the server.
@@ -767,7 +782,7 @@ export class GraphView extends ItemView {
 		for (const gone of without(before, subjects)) {
 			// It gets a free spot when it comes back; its old one may be taken by then.
 			const prefix = `${subjectGroupId(gone.semester, gone.subject)}::`;
-			for (const id of [...this.positions.keys()]) if (id.startsWith(prefix)) this.positions.delete(id);
+			for (const ids of [this.positions, this.heldIds]) for (const id of [...ids.keys()]) if (id.startsWith(prefix)) ids.delete(id);
 			if (this.selectedId?.startsWith(prefix)) {
 				this.selectedId = null;
 				this.deps.onSubjectChange?.();
@@ -795,6 +810,7 @@ export class GraphView extends ItemView {
 		this.collapsedAbsorbedBy.clear();
 		this.collapsedAnchorPos.clear();
 		this.positions = new Map([...this.positions].map(([id, at]) => [prefix + id, { x: at.x, y: at.y }]));
+		this.heldIds = renamed(this.heldIds);
 		this.newNodeIds = renamed(this.newNodeIds);
 		this.knownManifestNodeIds = renamed(this.knownManifestNodeIds);
 		this.manuallyExpandedIds = renamed(this.manuallyExpandedIds);
@@ -1151,6 +1167,7 @@ export class GraphView extends ItemView {
 				this.selectedId = null;
 				this.closeColorPopover();
 				this.positions.clear();
+				this.heldIds.clear();
 				this.clearScanState();
 				this.drawn = [];
 				this.deps.onSubjectChange?.();
@@ -1160,7 +1177,6 @@ export class GraphView extends ItemView {
 			const colorsOf = (): string => subjects.map((s) => this.colorOf(s)).join();
 			const colors = colorsOf();
 			this.listed = listed;
-			this.renderSubjectDropdown();
 			this.renderSubjectLegend();
 			const same = subjects.length === this.drawn.length && subjects.every((s, i) => s === this.drawn[i]) && colors === colorsOf();
 			if (live && same && this.svgEl) {
@@ -1266,7 +1282,7 @@ export class GraphView extends ItemView {
 			this.groups = [];
 			this.collapsedHiddenCount = 0;
 			this.fitPending = true;
-			this.showMessage("No subject on the map. Choose one in the legend below.");
+			this.showMessage("No subject on the map. Choose one above.");
 			this.renderStatus();
 			return;
 		}
@@ -1280,91 +1296,58 @@ export class GraphView extends ItemView {
 		root.addClass("fit-graph");
 		root.style.setProperty("--fit-graph-line-size", String(this.config.lineSizeMultiplier));
 
-		const header = root.createDiv({ cls: "fit-graph-header" });
-		const heading = header.createDiv({ cls: "fit-graph-heading" });
-		this.subtitleEl = heading.createDiv({ cls: "fit-graph-subtitle", text: "Study map" });
-		const selectors = header.createDiv({ cls: "fit-graph-selectors" });
-		const subjectHost = selectors.createDiv({ cls: "fit-graph-subject" });
-		this.subjectDropdown = new DropdownComponent(subjectHost).setDisabled(true).onChange((subject) => {
-			const semester = this.active?.semester;
-			if (!semester || subject === CHOSEN_SUBJECTS_VALUE) return;
-			if (subject === ALL_SUBJECTS_VALUE) {
-				return this.setMultiSubjects({
-					label: this.multiScope?.label ?? semester,
-					semesters: this.multiScope?.semesters ?? [semester],
-					subjects: this.ordinarySubjects().map((s) => ({ semester: s.semester, subject: s.subject })),
-				});
-			}
-			return this.setSubject({ semester, subject });
+		root.addEventListener("keydown", (event) => {
+			if (event.key === "Escape") this.closePopovers();
 		});
-		this.subjectDropdown.selectEl.setAttr("aria-label", "Study graph subject");
-		const filterHost = selectors.createDiv({ cls: "fit-graph-filter" });
-		new DropdownComponent(filterHost)
+
+		const header = root.createDiv({ cls: "fit-graph-header" });
+		const subjects = header.createDiv({ cls: "fit-graph-subjects" });
+		this.subjectLegendEl = subjects.createDiv({
+			cls: "fit-graph-types fit-graph-subject-legend",
+			attr: { role: "group", "aria-label": "Subjects on the map" },
+		});
+		this.subjectChips.clear();
+		this.allButtonEl = subjects.createEl("button", { text: "All", cls: "fit-graph-type-chip fit-graph-all", attr: { type: "button" } });
+		this.allButtonEl.addEventListener("click", () => {
+			const semester = this.active?.semester;
+			if (semester) void this.setMultiSubjects({
+				label: this.multiScope?.label ?? semester,
+				semesters: this.multiScope?.semesters ?? [semester],
+				subjects: this.ordinarySubjects().map((s) => ({ semester: s.semester, subject: s.subject })),
+			});
+		});
+
+		const toolbar = header.createDiv({ cls: "fit-graph-toolbar" });
+		const filter = new DropdownComponent(toolbar.createDiv({ cls: "fit-graph-filter" }))
 			.addOptions(FILTER_LABELS)
 			.setValue(this.filter)
 			.onChange((value) => {
 				this.filter = value as GraphFilter;
 				this.updateClasses();
 			});
+		filter.selectEl.setAttr("aria-label", "Highlight items");
+		this.sharedButtonEl = toolbar.createEl("button", {
+			cls: "fit-graph-button",
+			attr: { type: "button", "aria-pressed": "false", title: "Show the shared materials from Nextcloud" },
+		});
+		setIcon(this.sharedButtonEl.createSpan({ cls: "fit-graph-button-icon" }), "cloud");
+		this.sharedButtonEl.createSpan({ text: "Nextcloud" });
+		this.sharedButtonEl.addEventListener("click", () => void this.toggleShared());
+		this.downloadButtonEl = toolbar.createEl("button", { cls: "fit-graph-button fit-graph-download is-hidden", attr: { type: "button" } });
+		this.downloadButtonEl.addEventListener("click", () => void this.downloadAll());
+		const more = toolbar.createEl("button", {
+			cls: "fit-graph-more clickable-icon",
+			attr: { type: "button", "aria-label": "More options", "aria-haspopup": "menu" },
+		});
+		setIcon(more, "more-horizontal");
+		more.addEventListener("click", (event) => this.moreMenu().showAtMouseEvent(event));
 
 		this.canvasEl = root.createDiv({ cls: "fit-graph-canvas" });
 		this.overlayEl = this.canvasEl.createDiv({ cls: "fit-graph-overlay" });
-		const toolbar = this.canvasEl.createDiv({ cls: "fit-graph-toolbar" });
-		const subjectsButton = toolbar.createEl("button", {
-			cls: "fit-graph-subjects-button",
-			attr: { type: "button", "aria-label": "Subjects — center a subject on screen", "aria-haspopup": "true" },
-		});
-		setIcon(subjectsButton.createSpan({ cls: "fit-graph-subjects-button-icon" }), "layers");
-		subjectsButton.createSpan({ text: "Subjects" });
-		setIcon(subjectsButton.createSpan({ cls: "fit-graph-subjects-button-icon" }), "chevron-down");
-		subjectsButton.addEventListener("click", () => this.toggleSubjects());
-		this.sharedButtonEl = toolbar.createEl("button", {
-			cls: "fit-graph-subjects-button",
-			attr: { type: "button", "aria-pressed": "false", title: "Show the shared materials downloaded from Nextcloud" },
-		});
-		setIcon(this.sharedButtonEl.createSpan({ cls: "fit-graph-subjects-button-icon" }), "cloud");
-		this.sharedButtonEl.createSpan({ text: "Nextcloud" });
-		this.sharedButtonEl.addEventListener("click", () => void this.toggleShared());
-		if (this.deps.nextcloud) {
-			const search = toolbar.createEl("button", {
-				cls: "fit-graph-tool-button clickable-icon",
-				attr: { type: "button", "aria-label": "Preview any subject on Nextcloud" },
-			});
-			setIcon(search, "search");
-			search.addEventListener("click", () => void this.openPreview());
-		}
-		this.downloadButtonEl = toolbar.createEl("button", { cls: "fit-graph-subjects-button fit-graph-download is-hidden", attr: { type: "button" } });
-		this.downloadButtonEl.addEventListener("click", () => void this.downloadAll());
-		this.freezeButtonEl = toolbar.createEl("button", {
-			cls: "fit-graph-tool-button clickable-icon",
-			attr: {
-				"aria-label": "Freeze layout (only dragged node + 1st-level children move with brief inertia)",
-				"aria-pressed": "false",
-				title: "Freeze layout",
-			},
-		});
-		setIcon(this.freezeButtonEl, "snowflake");
-		this.freezeButtonEl.addEventListener("click", () => this.toggleFreeze());
-		const helpButton = toolbar.createEl("button", {
-			cls: "fit-graph-tool-button clickable-icon",
-			attr: { "aria-label": "Legend & controls" },
-		});
-		setIcon(helpButton, "help-circle");
-		helpButton.addEventListener("click", () => this.toggleHelp());
-		const settingsButton = toolbar.createEl("button", {
-			cls: "fit-graph-tool-button clickable-icon",
-			attr: { "aria-label": "Graph settings" },
-		});
-		setIcon(settingsButton, "settings");
-		settingsButton.addEventListener("click", () => this.toggleSettings());
+		this.subtitleEl = this.canvasEl.createDiv({ cls: "fit-graph-subtitle", text: "Study map" });
 
 		const footer = root.createDiv({ cls: "fit-graph-footer" });
 		const footerLeft = footer.createDiv({ cls: "fit-graph-footer-left" });
-		this.subjectLegendEl = footerLeft.createDiv({
-			cls: "fit-graph-types fit-graph-subject-legend",
-			attr: { role: "group", "aria-label": "Subjects on the map" },
-		});
-		this.subjectChips.clear();
 		this.typesEl = footerLeft.createDiv({ cls: "fit-graph-types" });
 		this.typeLegendKey = "";
 		this.statusEl = footerLeft.createDiv({ cls: "fit-graph-status" });
@@ -1404,9 +1387,6 @@ export class GraphView extends ItemView {
 		this.frozen = !this.frozen;
 		this.clearFreezeInertiaTimer();
 		this.activeFreeIds = null;
-		this.freezeButtonEl.toggleClass("is-active", this.frozen);
-		this.freezeButtonEl.setAttr("aria-pressed", String(this.frozen));
-		this.freezeButtonEl.setAttr("title", this.frozen ? "Unfreeze layout" : "Freeze layout");
 		this.canvasEl.toggleClass("is-frozen", this.frozen);
 		if (this.frozen) {
 			applyFreezeLocks(this.simNodes);
@@ -1503,70 +1483,47 @@ export class GraphView extends ItemView {
 		this.settingsEl = null;
 		this.helpEl?.remove();
 		this.helpEl = null;
-		this.subjectsEl?.remove();
-		this.subjectsEl = null;
 		this.closeColorPopover();
 	}
 
-	private toggleSubjects(): void {
-		if (this.subjectsEl) {
-			this.subjectsEl.remove();
-			this.subjectsEl = null;
-			return;
-		}
-		this.closePopovers();
-		this.subjectsEl = this.canvasEl.createDiv({ cls: "fit-graph-popover fit-graph-subjects" });
-		this.renderSubjects();
+	/** The menu that opened the popover is closed by now, so the popover needs its own way out. */
+	private popoverClose(panel: HTMLElement): void {
+		const close = panel.createEl("button", { cls: "clickable-icon fit-graph-popover-close", attr: { type: "button", "aria-label": "Close" } });
+		setIcon(close, "x");
+		close.addEventListener("click", () => this.closePopovers());
+		this.popoverCloseEl = close;
 	}
 
-	private renderSubjects(): void {
-		const panel = this.subjectsEl;
-		if (!panel) return;
-		panel.empty();
-		panel.createDiv({ text: "Subjects", cls: "fit-graph-settings-heading" });
-		const groups = this.groups.filter((g) => g.nodeIds.some((id) => this.simNodeById.has(id)));
-		if (groups.length === 0) {
-			panel.createDiv({ text: "No subjects in view.", cls: "fit-graph-subjects-empty" });
+	/** What is not needed every day. */
+	private moreMenu(): Menu {
+		const menu = new Menu();
+		if (this.deps.nextcloud) {
+			menu.addItem((item) => item.setTitle("Preview any subject on Nextcloud").setIcon("search").onClick(() => void this.openPreview()));
+			menu.addSeparator();
 		}
-		const list = panel.createDiv({ cls: "fit-graph-subjects-list" });
-		for (const group of groups) {
-			let count = 0;
-			for (const id of group.nodeIds) {
-				const sim = this.simNodeById.get(id);
-				if (sim) count += 1 + (sim.node.collapsedCount ?? 0);
-			}
-			const btn = list.createEl("button", {
-				cls: `fit-graph-subject-item is-color-${group.colorIndex % GROUP_PALETTE_SIZE}`,
-				attr: { type: "button", title: `Center ${group.label} on screen` },
-			});
-			btn.createSpan({ cls: "fit-graph-subject-dot" });
-			btn.createSpan({ text: group.label, cls: "fit-graph-subject-label" });
-			btn.createSpan({ text: String(count), cls: "fit-graph-subject-count" });
-			btn.addEventListener("click", () => this.centerOnGroup(group.id));
-		}
-		if (groups.length > 1) {
-			const fitAll = panel.createEl("button", { text: "Fit all", cls: "fit-graph-subjects-fit", attr: { type: "button" } });
-			fitAll.addEventListener("click", () => this.fit(true));
-		}
+		return menu
+			.addItem((item) => item.setTitle("Freeze layout").setIcon("snowflake").setChecked(this.frozen).onClick(() => this.toggleFreeze()))
+			.addItem((item) =>
+				item
+					.setTitle("Arrange again")
+					.setIcon("wand-2")
+					.setDisabled(this.frozen || this.heldIds.size === 0)
+					.onClick(() => this.arrangeAgain()),
+			)
+			.addSeparator()
+			.addItem((item) => item.setTitle("Display settings").setIcon("sliders-horizontal").onClick(() => this.toggleSettings()))
+			.addItem((item) => item.setTitle("Legend and controls").setIcon("help-circle").onClick(() => this.toggleHelp()));
+	}
 
-		// Single-subject view: offer the semester's other subjects (opens the subject, then fits it on screen).
-		const others = this.multiScope ? [] : this.ordinarySubjects().filter((s) => s.subject !== this.active?.subject);
-		if (others.length > 0) {
-			panel.createDiv({ text: "Other subjects", cls: "fit-graph-settings-heading" });
-			const otherList = panel.createDiv({ cls: "fit-graph-subjects-list" });
-			for (const { semester, subject, label } of others) {
-				const btn = otherList.createEl("button", {
-					cls: "fit-graph-subject-item is-other",
-					attr: { type: "button", title: `Open ${subject} centered on screen` },
-				});
-				btn.createSpan({ cls: "fit-graph-subject-dot" });
-				btn.createSpan({ text: label, cls: "fit-graph-subject-label" });
-				btn.addEventListener("click", () => {
-					this.closePopovers();
-					void this.setSubject({ semester, subject });
-				});
-			}
+	private subjectMenu(entry: ListedSubject): Menu {
+		const menu = new Menu().addItem((item) =>
+			item.setTitle(`Show only ${chipText(entry.subject)}`).setIcon("focus").onClick(() => void this.setSubject({ semester: entry.semester, subject: entry.subject })),
+		);
+		const group = subjectGroupId(entry.semester, entry.subject);
+		if (this.groups.some((g) => g.id === group)) {
+			menu.addItem((item) => item.setTitle("Center on screen").setIcon("crosshair").onClick(() => this.centerOnGroup(group)));
 		}
+		return menu;
 	}
 
 	/** Smoothly pans & zooms so the given subject/group zone sits centered on screen. */
@@ -1595,6 +1552,8 @@ export class GraphView extends ItemView {
 		this.closePopovers();
 		const panel = this.canvasEl.createDiv({ cls: "fit-graph-popover fit-graph-help" });
 		this.helpEl = panel;
+		this.popoverClose(panel);
+		this.popoverCloseEl?.focus();
 		panel.createDiv({ text: "Legend", cls: "fit-graph-settings-heading" });
 		const grid = panel.createDiv({ cls: "fit-graph-help-legend" });
 		for (const entry of LEGEND) {
@@ -1604,7 +1563,8 @@ export class GraphView extends ItemView {
 		}
 		panel.createDiv({ text: "Controls", cls: "fit-graph-settings-heading" });
 		const tips = panel.createEl("ul", { cls: "fit-graph-help-tips" });
-		tips.createEl("li", { text: "Click a subject in the legend at the bottom to put it on the map or take it off. Nextcloud shows or hides their shared materials." });
+		tips.createEl("li", { text: "Click a subject at the top to put it on the map or take it off; right-click it to show only that one. Nextcloud shows or hides the shared materials." });
+		tips.createEl("li", { text: "Drag a node to move it with everything below it. It stays where you drop it; Arrange again in the menu undoes that." });
 		tips.createEl("li", { text: "~5 on a dashed node is an estimate from the number of pages. It does not count toward progress until you rate the item." });
 		tips.createEl("li", {
 			text: "Auto-collapse folds groups into proportionally larger parents to stay within Max nodes on screen (Settings); zoom in or click a +N parent to expand.",
@@ -1612,7 +1572,7 @@ export class GraphView extends ItemView {
 		tips.createEl("li", { text: "Click a gray node to scan depth-1 children (marks new files); click again to import." });
 		tips.createEl("li", { text: "Ctrl/Cmd-click, middle-click, or right-click a node with a URL to open it in Obsidian's browser." });
 		tips.createEl("li", { text: "Double-click a note or section hub to jump straight to that file or section." });
-		tips.createEl("li", { text: "Click the snowflake button to freeze the graph; dragged nodes + 1st-level children keep brief inertia, then stop." });
+		tips.createEl("li", { text: "Freeze layout stops all movement: a dragged node only takes its direct children along." });
 		tips.createEl("li", { text: "Subject zones separate into distinct blobs — tune Subject separation in Settings." });
 		tips.createEl("li", { text: "Right-click any node to set a custom color (uncolored children inherit it) or reset it." });
 		tips.createEl("li", { text: "Press Delete or right-click a node to convert it back to a link." });
@@ -1627,12 +1587,14 @@ export class GraphView extends ItemView {
 		this.closePopovers();
 		this.settingsEl = this.canvasEl.createDiv({ cls: "fit-graph-popover fit-graph-settings" });
 		this.renderSettings();
+		this.popoverCloseEl?.focus();
 	}
 
 	private renderSettings(): void {
 		const panel = this.settingsEl;
 		if (!panel) return;
 		panel.empty();
+		this.popoverClose(panel);
 
 		const displayBody = this.settingsGroup(panel, "display", "Display");
 		new Setting(displayBody).setName("Auto-collapse groups").addToggle((toggle) =>
@@ -2089,22 +2051,6 @@ export class GraphView extends ItemView {
 		return this.listed.filter((s) => sharedCode(s.subject) === null);
 	}
 
-	private renderSubjectDropdown(): void {
-		const all = this.ordinarySubjects();
-		const chosen = this.multiScope ? ownersOf(this.multiScope.subjects) : null;
-		const only = chosen === null ? this.active! : chosen.length === 1 && chosen[0]!.semester === this.active?.semester ? chosen[0]! : null;
-		const isAll = chosen !== null && chosen.length === all.length && all.every((s) => chosen.some((c) => sameSubject(c, s)));
-		this.subjectDropdown.selectEl.empty();
-		if (only === null && !isAll) this.subjectDropdown.addOption(CHOSEN_SUBJECTS_VALUE, `Chosen subjects (${chosen!.length})`);
-		if (all.length >= 2) this.subjectDropdown.addOption(ALL_SUBJECTS_VALUE, `All subjects (${all.length})`);
-		for (const { semester, subject, label } of this.listed) {
-			if (semester === this.active?.semester) this.subjectDropdown.addOption(subject, label);
-		}
-		if (only !== null && !this.listed.some((s) => sameSubject(s, only))) this.subjectDropdown.addOption(only.subject, chipText(only.subject));
-		const value = only !== null ? only.subject : isAll ? ALL_SUBJECTS_VALUE : CHOSEN_SUBJECTS_VALUE;
-		this.subjectDropdown.setValue(value).setDisabled(this.listed.length === 0);
-	}
-
 	/** One chip per subject of the semester, in its zone color. A pressed one is on the map. */
 	private renderSubjectLegend(): void {
 		const keyOf = (s: MapSubject): string => `${s.semester}/${s.subject}`;
@@ -2127,7 +2073,9 @@ export class GraphView extends ItemView {
 				});
 				chip.createSpan({ cls: "fit-graph-subject-dot" });
 				chip.createSpan({ text: chipText(entry.subject) });
+				chip.setAttr("title", `${entry.label}. Click to show or hide it, right-click for more.`);
 				chip.addEventListener("click", () => void this.toggleSubject(entry));
+				chip.addEventListener("contextmenu", (event) => this.subjectMenu(entry).showAtMouseEvent(event));
 				this.subjectChips.set(wanted[i]!, chip);
 			});
 		}
@@ -2140,6 +2088,9 @@ export class GraphView extends ItemView {
 			chip.setAttr("aria-pressed", String(on));
 			chip.toggleClass("is-hidden", !on);
 		});
+		const all = entries.length > 0 && entries.every((entry) => shown.some((s) => sameSubject(s, entry)));
+		this.allButtonEl.toggleClass("is-off", entries.length < 2);
+		this.allButtonEl.setAttr("aria-pressed", String(all));
 	}
 
 	/** One chip per node type present in the subject; clicking one hides or shows that type (saved with the graph settings). */
@@ -2420,6 +2371,7 @@ export class GraphView extends ItemView {
 				byId.set(existing.id, existing);
 				this.positions.set(existing.id, existing);
 			} else {
+				if (this.heldIds.has(candidate.id)) hold(candidate);
 				nextSimNodes.push(candidate);
 				byId.set(candidate.id, candidate);
 				this.positions.set(candidate.id, candidate);
@@ -2452,7 +2404,6 @@ export class GraphView extends ItemView {
 		this.nodeGroup = grouped.nodeGroup;
 		this.zonesDirty = true;
 		this.zoneTickCounter = 0;
-		if (this.subjectsEl) this.renderSubjects();
 
 		if (this.frozen) {
 			if (spawnSet.size > 0) {
@@ -2944,13 +2895,15 @@ export class GraphView extends ItemView {
 		const opacity = labelOpacity(this.viewport.scale, this.config.textFadeMultiplier);
 		this.canvasEl.style.setProperty("--fit-graph-label-opacity", opacity.toFixed(2));
 		this.svgEl?.toggleClass("is-labels-hidden", opacity <= 0.01);
+		this.svgEl?.toggleClass("is-far", this.viewport.scale < FAR_SCALE);
+		// Names of subjects and sections keep their size on the screen: they are what one looks for on a whole map.
+		this.zonesLayerEl?.style.setProperty("--fit-graph-unzoom", Math.max(1, 1 / this.viewport.scale).toFixed(2));
 	}
 
-	private toWorld(event: PointerEvent): Point {
-		const rect = this.svgEl?.getBoundingClientRect();
+	private toWorld(event: PointerEvent, rect: { left: number; top: number }): Point {
 		return {
-			x: (event.clientX - (rect?.left ?? 0) - this.viewport.tx) / this.viewport.scale,
-			y: (event.clientY - (rect?.top ?? 0) - this.viewport.ty) / this.viewport.scale,
+			x: (event.clientX - rect.left - this.viewport.tx) / this.viewport.scale,
+			y: (event.clientY - rect.top - this.viewport.ty) / this.viewport.scale,
 		};
 	}
 
@@ -3011,6 +2964,8 @@ export class GraphView extends ItemView {
 			this.simulation.stop();
 		} else if (this.frozen && !this.drag && !this.activeFreeIds) {
 			this.simulation.alphaTarget(0).stop();
+		} else if (this.drag?.moved && !this.frozen) {
+			this.drag.resumeAlpha = Math.max(this.drag.resumeAlpha, reheatAlpha ?? 0);
 		} else if (reheatAlpha !== undefined && reheatAlpha > this.simulation.alphaMin()) {
 			this.simulation.alpha(reheatAlpha).restart();
 		}
@@ -3248,6 +3203,7 @@ export class GraphView extends ItemView {
 		this.renderedNodeSig.clear();
 		this.lastNodePos.clear();
 		this.lastEdgeState.clear();
+		window.clearTimeout(this.hoverTimer);
 		this.hoverId = null;
 		this.overlayEl.empty();
 	}
@@ -3323,6 +3279,7 @@ export class GraphView extends ItemView {
 			// Every subject has its place by now, so a node without one was hidden or is new.
 			{ spawnFromParent: true },
 		);
+		for (const node of nodes) if (this.heldIds.has(node.id)) hold(node);
 		const known = nodes.filter((n) => this.positions.has(n.id)).length;
 		const byId = new Map<string, SimNode>(nodes.map((n) => [n.id, n]));
 		const allEdges = collapsed.edges.filter((e) => byId.has(e.from) && byId.has(e.to));
@@ -3344,7 +3301,6 @@ export class GraphView extends ItemView {
 		this.allEdges = allEdges;
 		this.edgeById = new Map(allEdges.map((e) => [e.id, e]));
 		this.neighbours = neighbourMap(allLinks);
-		if (this.subjectsEl) this.renderSubjects();
 		for (const node of nodes) this.positions.set(node.id, node);
 
 		// Refine viewport against seeded/collapsed coordinates when fitting or focusing a folder.
@@ -3357,7 +3313,7 @@ export class GraphView extends ItemView {
 			}
 		}
 
-		const svg = svgEl(this.canvasEl, "svg", { role: "group", "aria-label": "Study graph" }, "fit-graph-svg");
+		const svg = svgEl(this.canvasEl, "svg", { role: "group", "aria-roledescription": "Study map" }, "fit-graph-svg");
 		this.svgEl = svg;
 		const defs = svgEl(svg, "defs");
 		for (let i = 0; i < GROUP_PALETTE_SIZE; i++) {
@@ -3460,17 +3416,19 @@ export class GraphView extends ItemView {
 		}
 	}
 
-	/** Coalesces rapid simulation ticks into at most one DOM write per animation frame. */
+	/** Coalesces rapid pointer moves into at most one DOM write per animation frame. */
 	private schedulePositionUpdate(): void {
 		this.zonesDirty = true;
 		if (typeof requestAnimationFrame !== "function") {
-			this.updatePositions(false);
+			this.updatePositions(true);
 			return;
 		}
 		if (this.positionFrame !== null) return;
 		this.positionFrame = requestAnimationFrame(() => {
 			this.positionFrame = null;
-			this.updatePositions(false);
+			this.updatePositions(true);
+			// Children can come along from outside the screen.
+			if (this.drag?.branch.some((node) => !this.nodeEls.has(node.id))) this.syncViewportCulling();
 		});
 	}
 
@@ -3520,7 +3478,16 @@ export class GraphView extends ItemView {
 		}
 	}
 
+	/** Crossing a node on the way to another one does not dim the map; that takes a few frames when it is big. */
+	private hoverSoon(id: string | null): void {
+		window.clearTimeout(this.hoverTimer);
+		this.hoverTimer = window.setTimeout(() => {
+			if (!this.drag) this.setHover(id);
+		}, HOVER_DELAY_MS);
+	}
+
 	private setHover(id: string | null): void {
+		window.clearTimeout(this.hoverTimer);
 		if (this.hoverId === id) return;
 		this.hoverId = id;
 		const lit = id === null ? null : (this.neighbours.get(id) ?? new Set<string>());
@@ -3562,8 +3529,8 @@ export class GraphView extends ItemView {
 		if (isNew) classes.push("is-new");
 		if (isCluster) classes.push("is-cluster");
 		const group = svgEl(parent, "g", {}, classes.join(" "));
-		const tooltip = this.nodeTooltip(node);
-		svgEl(group, "title").textContent = tooltip;
+		// This also names the node for screen readers. An aria-label would make Obsidian draw a tooltip, and that throws on SVG elements.
+		svgEl(group, "title").textContent = this.nodeTooltip(node);
 		// Inner wrapper isolates CSS growth/scale animation from outer SVG `translate(x y)`.
 		const inner = svgEl(group, "g", {}, "fit-graph-node-inner");
 
@@ -3571,7 +3538,6 @@ export class GraphView extends ItemView {
 		if (isCluster) {
 			group.setAttribute("tabindex", "0");
 			group.setAttribute("role", "button");
-			group.setAttribute("aria-label", tooltip);
 			svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
 			const expand = (): void => {
 				if (sharedFolder) this.selectFolder(node);
@@ -3601,7 +3567,6 @@ export class GraphView extends ItemView {
 			if (sharedFolder) {
 				group.setAttribute("tabindex", "0");
 				group.setAttribute("role", "button");
-				group.setAttribute("aria-label", tooltip);
 				svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
 				group.addEventListener("click", () => {
 					if (!this.suppressClick) this.selectFolder(node);
@@ -3622,7 +3587,6 @@ export class GraphView extends ItemView {
 			if (node.kind === "item") {
 				group.setAttribute("tabindex", "0");
 				group.setAttribute("role", "button");
-				group.setAttribute("aria-label", tooltip);
 				svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
 				group.addEventListener("click", (event) => {
 					if (this.suppressClick) return;
@@ -3648,7 +3612,6 @@ export class GraphView extends ItemView {
 			if (node.kind === "external") {
 				group.setAttribute("tabindex", "0");
 				group.setAttribute("role", "button");
-				group.setAttribute("aria-label", node.title);
 				svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
 				group.addEventListener("click", (event) => {
 					if (this.suppressClick) return;
@@ -3673,7 +3636,6 @@ export class GraphView extends ItemView {
 					const isPageSectionNode = node.links.hub === null && node.links.page === null && node.links.foundIn !== null;
 					group.setAttribute("tabindex", "0");
 					group.setAttribute("role", "button");
-					group.setAttribute("aria-label", tooltip);
 					svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
 					group.addEventListener("click", (event) => {
 						if (this.suppressClick) return;
@@ -3706,10 +3668,8 @@ export class GraphView extends ItemView {
 				this.openExternal(node);
 			});
 		}
-		group.addEventListener("pointerenter", () => this.setHover(node.id));
-		group.addEventListener("pointerleave", () => {
-			if (!this.drag) this.setHover(null);
-		});
+		group.addEventListener("pointerenter", () => this.hoverSoon(node.id));
+		group.addEventListener("pointerleave", () => this.hoverSoon(null));
 		group.addEventListener("pointerdown", (event) => this.startDrag(event, sim, group));
 		group.addEventListener("pointermove", (event) => this.moveDrag(event, sim, group));
 		group.addEventListener("pointerup", (event) => this.endDrag(event, sim, group));
@@ -3789,7 +3749,8 @@ export class GraphView extends ItemView {
 		if (event.button !== 0) return;
 		this.cancelZoomAnimation();
 		this.suppressClick = false;
-		const down = this.toWorld(event);
+		const rect = this.svgEl?.getBoundingClientRect() ?? { left: 0, top: 0 };
+		const down = this.toWorld(event, rect);
 		this.drag = {
 			id: sim.id,
 			x: event.clientX,
@@ -3801,9 +3762,14 @@ export class GraphView extends ItemView {
 			vx: 0,
 			vy: 0,
 			moved: false,
+			rect,
+			branch: [],
 			weights: null,
+			resumeAlpha: 0,
 		};
 		group.setPointerCapture(event.pointerId);
+		// Now, and not with the first move: dimming the rest takes a few frames on a big map.
+		this.setHover(sim.id);
 	}
 
 	private moveDrag(event: PointerEvent, sim: SimNode, group: SVGGElement): void {
@@ -3823,12 +3789,12 @@ export class GraphView extends ItemView {
 				if (!this.activeSimNodeIds.has(sim.id)) this.rebuildActiveSimulation(FROZEN_DRAG_ALPHA_TARGET, true);
 				this.simulation?.velocityDecay(FROZEN_VELOCITY_DECAY).alphaTarget(FROZEN_DRAG_ALPHA_TARGET).restart();
 			} else {
-				drag.weights = dragPropagationWeights(sim.id, this.neighbours);
-				if (!this.activeSimNodeIds.has(sim.id)) this.rebuildActiveSimulation(DRAG_ALPHA_TARGET, true);
-				this.simulation?.velocityDecay(DEFAULT_VELOCITY_DECAY).alphaTarget(DRAG_ALPHA_TARGET).restart();
+				drag.branch = branchOf(this.simNodes, sim.id).slice(1);
+				if (this.simulation?.isRunning()) drag.resumeAlpha = this.simulation.alpha();
+				this.simulation?.stop();
 			}
 		}
-		const point = this.toWorld(event);
+		const point = this.toWorld(event, drag.rect);
 		const nextX = point.x + drag.offsetX;
 		const nextY = point.y + drag.offsetY;
 		const dx = nextX - drag.lastWorld.x;
@@ -3843,6 +3809,7 @@ export class GraphView extends ItemView {
 		sim.fy = nextY;
 		sim.x = nextX;
 		sim.y = nextY;
+		moveBranch(drag.branch, dx, dy);
 		if (drag.weights && drag.weights.size > 0) {
 			applyDragPropagation(this.simNodeById, drag.weights, dx, dy, this.activeSimNodeIds);
 		}
@@ -3857,6 +3824,8 @@ export class GraphView extends ItemView {
 		if (!drag.moved) return;
 		this.suppressClick = true;
 		group.removeClass("is-dragging");
+		this.heldIds.add(sim.id);
+		hold(sim);
 		if (this.frozen) {
 			sim.fx = null;
 			sim.fy = null;
@@ -3878,14 +3847,19 @@ export class GraphView extends ItemView {
 			this.syncViewportCulling();
 			this.scheduleFreezeInertiaStop(FREEZE_INERTIA_MS);
 		} else {
-			sim.fx = null;
-			sim.fy = null;
-			this.simulation?.alphaTarget(0);
 			this.updatePositions(true);
 			this.syncViewportCulling();
-			this.scheduleSimRebind();
+			this.simulation?.alphaTarget(0);
+			this.rebuildActiveSimulation(Math.max(DROP_ALPHA, drag.resumeAlpha), true);
 		}
-		if (!group.matches(":hover")) this.setHover(null);
+		this.setHover(group.matches(":hover") ? sim.id : null);
+	}
+
+	/** Lets the layout place the nodes again that the user had dropped somewhere. */
+	private arrangeAgain(): void {
+		this.heldIds.clear();
+		releaseHeld(this.simNodes);
+		this.rebuildActiveSimulation(GROWTH_ALPHA, true);
 	}
 
 	private nodeTooltip(node: GraphNode): string {
@@ -4000,17 +3974,16 @@ async function openVaultNote(app: App, absolute: string, target: NoteTarget | nu
 	}
 }
 
-/** Open (or focus) the graph in a main-pane tab, optionally for a specific subject. */
-export async function openGraph(plugin: Plugin, context?: GraphContext): Promise<void> {
+/** Open (or focus) the graph in a main-pane tab, optionally for a specific subject or several. */
+export async function openGraph(plugin: Plugin, context?: GraphContext | MapScope): Promise<void> {
 	const { workspace } = plugin.app;
-	let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(VIEW_TYPE_GRAPH)[0] ?? null;
-	if (!leaf) {
-		leaf = workspace.getLeaf("tab");
-		await leaf.setViewState({ type: VIEW_TYPE_GRAPH, active: true, state: context ? { ...context } : {} });
-	} else if (context && leaf.view instanceof GraphView) {
-		await leaf.view.setSubject(context);
-	}
+	const open = workspace.getLeavesOfType(VIEW_TYPE_GRAPH)[0];
+	const leaf = open ?? workspace.getLeaf("tab");
+	if (!open) await leaf.setViewState({ type: VIEW_TYPE_GRAPH, active: true, state: context ? { ...context } : {} });
+	// Before the view is used: after a restart Obsidian loads the view of a background tab only now.
 	await workspace.revealLeaf(leaf);
+	if (!open || !context || !(leaf.view instanceof GraphView)) return;
+	await ("subjects" in context ? leaf.view.setMultiSubjects(context) : leaf.view.setSubject(context));
 }
 
 /** Scope every open study graph view to the given left-menu folder selection (and zoom to section if applicable). */
@@ -4051,7 +4024,7 @@ export function register(plugin: Plugin, deps: GraphDeps): void {
 	plugin.registerView(VIEW_TYPE_GRAPH, (leaf) => new GraphView(leaf, deps, store));
 	plugin.addCommand({
 		id: "open-study-graph",
-		name: "Open study graph",
+		name: "Open study map",
 		callback: () => {
 			void openGraph(plugin);
 		},

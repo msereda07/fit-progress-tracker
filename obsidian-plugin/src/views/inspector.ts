@@ -1,5 +1,5 @@
 import { FileSystemAdapter, ItemView, Notice, normalizePath, setIcon, SliderComponent, TFile, ToggleComponent } from "obsidian";
-import type { Plugin, WorkspaceLeaf } from "obsidian";
+import type { Plugin, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import type { Backend } from "../backend";
 import type { PageCounts } from "../page-count";
 import { openInObsidianBrowser } from "./browser";
@@ -54,8 +54,14 @@ export interface InspectorHandle {
 	select(selection: Selection | null): Promise<void>;
 }
 
+const TABS = { details: "Details", assistant: "Assistant" };
+type Tab = keyof typeof TABS;
+
+/** The panel beside the map, notes and PDFs: what is selected, and later the AI chat. */
 export class InspectorView extends ItemView {
 	private readonly deps: InspectorDeps;
+	private tab: Tab = "details";
+	private tabEl: HTMLElement | null = null;
 	private selection: Selection | null = null;
 	private snapshot: InspectorSnapshot | null = null;
 	private error: ErrorModel | null = null;
@@ -78,11 +84,21 @@ export class InspectorView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return "FIT item inspector";
+		return "FIT Tracker";
 	}
 
 	getIcon(): string {
-		return "sliders-horizontal";
+		return "graduation-cap";
+	}
+
+	getState(): Record<string, unknown> {
+		return { tab: this.tab };
+	}
+
+	async setState(state: unknown, result: ViewStateResult): Promise<void> {
+		this.tab = (state as { tab?: unknown } | null)?.tab === "assistant" ? "assistant" : "details";
+		this.render();
+		await super.setState(state, result);
 	}
 
 	async onOpen(): Promise<void> {
@@ -102,6 +118,7 @@ export class InspectorView extends ItemView {
 			this.selection.semester !== selection.semester ||
 			this.selection.subject !== selection.subject;
 		this.selection = selection;
+		if (selection) this.tab = "details";
 		this.error = null;
 		this.addingSubtask = false;
 		this.sliderMoved = false;
@@ -185,7 +202,21 @@ export class InspectorView extends ItemView {
 		root.empty();
 
 		const header = root.createDiv({ cls: "fit-inspector-header" });
-		header.createSpan({ text: "FIT Tracker", cls: "fit-inspector-header-title" });
+		const tabs = header.createDiv({ cls: "fit-inspector-tabs", attr: { role: "tablist" } });
+		for (const [id, text] of Object.entries(TABS) as [Tab, string][]) {
+			const tab = tabs.createEl("button", {
+				text,
+				cls: "fit-inspector-tab",
+				attr: { type: "button", role: "tab", "aria-selected": String(id === this.tab) },
+			});
+			if (id === this.tab) this.tabEl = tab;
+			tab.addEventListener("click", () => {
+				this.tab = id;
+				this.render();
+				this.tabEl?.focus();
+				this.app.workspace.requestSaveLayout();
+			});
+		}
 		if (this.deps.openSettings) {
 			const settings = header.createEl("button", {
 				cls: "clickable-icon fit-inspector-icon-button",
@@ -193,6 +224,13 @@ export class InspectorView extends ItemView {
 			});
 			setIcon(settings, "settings-2");
 			settings.addEventListener("click", () => this.deps.openSettings?.());
+		}
+
+		// The chat goes here. No input until there is one that answers.
+		if (this.tab === "assistant") {
+			const section = root.createDiv({ cls: "fit-inspector-section" });
+			section.createDiv({ text: "The AI chat will be here in a later version.", cls: "fit-inspector-muted" });
+			return;
 		}
 
 		if (this.loadError) {
@@ -226,7 +264,7 @@ export class InspectorView extends ItemView {
 		const heading = this.deps.openGraph
 			? section.createEl("button", {
 				cls: "fit-inspector-heading fit-inspector-subject-link",
-				attr: { type: "button", "aria-label": `Open ${summary.code} study graph` },
+				attr: { type: "button", "aria-label": `Open ${summary.code} on the study map` },
 			})
 			: section.createDiv({ cls: "fit-inspector-heading" });
 		heading.createSpan({ text: summary.code, cls: "fit-inspector-code" });
@@ -443,7 +481,7 @@ export class InspectorView extends ItemView {
 			}
 		}
 		const remove = actions.createEl("button", {
-			cls: "mod-warning fit-inspector-remove",
+			cls: "fit-inspector-remove",
 			attr: { "aria-label": `Remove ${item.title}` },
 		});
 		setIcon(remove.createSpan({ cls: "fit-inspector-button-icon" }), "trash-2");
@@ -489,7 +527,7 @@ export class InspectorView extends ItemView {
 
 		if (link.linkId !== null) {
 			const remove = actions.createEl("button", {
-				cls: "mod-warning fit-inspector-remove",
+				cls: "fit-inspector-remove",
 				attr: { "aria-label": `Remove link ${link.title}` },
 			});
 			setIcon(remove.createSpan({ cls: "fit-inspector-button-icon" }), "trash-2");
@@ -645,7 +683,7 @@ export function register(plugin: Plugin, deps: InspectorDeps): InspectorHandle {
 
 	plugin.addCommand({
 		id: "open-item-inspector",
-		name: "Open item inspector",
+		name: "Open side panel",
 		callback: () => {
 			void reveal();
 		},

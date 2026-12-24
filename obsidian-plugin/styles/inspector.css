@@ -46,21 +46,48 @@
 	gap: var(--size-4-2);
 }
 
-/* ---- header (46px) ---- */
+/* ---- header: the tabs of the panel ---- */
+
+.workspace-leaf-content .view-content.fit-inspector {
+	padding: 0;
+}
 
 .fit-inspector-header {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	flex: none;
-	height: var(--size-4-12);
-	padding: 0 var(--size-4-5);
+	padding: 0 var(--size-4-3) 0 var(--size-4-5);
 	border-bottom: 1px solid var(--fit-line);
 }
 
-.fit-inspector-header-title {
+.fit-inspector-tabs {
+	display: flex;
+	gap: var(--size-4-5);
+}
+
+.fit-inspector .fit-inspector-tab {
+	height: var(--size-4-10);
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+	color: var(--fit-muted);
 	font-size: var(--font-ui-medium);
-	font-weight: var(--font-semibold);
+	cursor: pointer;
+}
+
+.fit-inspector .fit-inspector-tab:hover {
+	color: var(--fit-ink);
+}
+
+.fit-inspector .fit-inspector-tab[aria-selected="true"] {
+	/* Over the line of the header. */
+	margin-bottom: -1px;
+	border-bottom: 2px solid var(--fit-primary);
+	color: var(--fit-ink);
+	font-weight: var(--font-medium);
 }
 
 .fit-inspector-icon-button {
@@ -391,7 +418,7 @@
 	color: var(--fit-muted);
 }
 
-.fit-inspector-remove {
+.fit-inspector .fit-inspector-remove {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -399,6 +426,7 @@
 	width: 100%;
 	height: var(--input-height);
 	border-radius: var(--fit-radius-control);
+	color: var(--text-error); /* quiet: it is rarely the next step */
 }
 
 .fit-inspector-add {

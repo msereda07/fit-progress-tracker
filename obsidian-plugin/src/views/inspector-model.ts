@@ -18,7 +18,7 @@ export const MAX_RATING = 10;
 /** Slider position shown for an unrated item without a page count until the user rates it. */
 export const DEFAULT_RATING = 5;
 
-export const EMPTY_HINT = "Select a node to rate it, open its study note, or remove it.";
+export const EMPTY_HINT = "Select something on the study map to rate it, mark it done or open its note.";
 
 export interface ItemSelection {
 	kind?: "item";
@@ -75,7 +75,7 @@ export interface SummaryModel {
 	percentLabel: string;
 	/** 0..100 for the bar width. */
 	barPercent: number;
-	/** e.g. "5 unrated contributors excluded"; null when every contributor is rated. */
+	/** e.g. "5 items not rated yet"; null when every one is rated. */
 	unratedNote: string | null;
 	/** null for shared materials, which are synced and not imported. */
 	localUpdate: { kind: LocalUpdateKind; label: string } | null;
@@ -215,7 +215,7 @@ export function summaryModel(snapshot: InspectorSnapshot, semester: string, now:
 		percent,
 		percentLabel: percent === null ? "Not rated" : formatPercent(percent),
 		barPercent: Math.max(0, Math.min(100, percent ?? 0)),
-		unratedNote: unrated > 0 ? `${unrated} unrated contributor${unrated === 1 ? "" : "s"} excluded` : null,
+		unratedNote: unrated > 0 ? `${unrated} ${unrated === 1 ? "item" : "items"} not rated yet` : null,
 		localUpdate: snapshot.shared === undefined ? localUpdateModel(subject.last_local_update, now) : null,
 		manifestName: basename(subject.manifest),
 	};
@@ -295,7 +295,7 @@ export function itemModel(snapshot: InspectorSnapshot, selection: ItemSelection,
 	return {
 		id: item.id ?? itemSelector(item),
 		ref,
-		breadcrumb: `Selected item / ${sectionTitle}`,
+		breadcrumb: sectionTitle,
 		title: itemDisplayTitle(item),
 		type,
 		typeLabel: info.label,

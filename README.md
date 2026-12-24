@@ -11,11 +11,12 @@ Your study state stays in plain TOML files next to your notes and course files.
 - Add a folder that you already have on disk as a subject.
 - Download the shared student materials of a subject (lecture slides, notes, past exams) from the FIT Nextcloud, read-only and with their own progress.
 - Rate each item from 1 to 10 for complexity, add subtasks, and mark items as done.
-- Explore subjects in an interactive Study Graph:
+- See the progress of all subjects of a semester on one page.
+- Explore subjects on an interactive study map:
   - Node size reflects complexity, color reflects completion, and icons distinguish content types (`doc`, `web`, `img`, `code`, `video`, and unfetched links).
   - Unfetched or out-of-range links appear as gray nodes: click once to run a read-only depth-1 preview scan, click again to import, or press `Delete` / right-click a node to convert it back to a link.
-  - Scope the graph to any folder from Obsidian's File Explorer, view multi-subject tinted zones, freeze the layout, and auto-collapse dense subtrees within an adjustable on-screen node budget.
-- Open notes and course files directly from the graph and the item inspector.
+  - Scope the map to any folder from Obsidian's File Explorer, view several subjects as tinted zones, move nodes by hand, freeze the layout, and auto-collapse dense subtrees within an adjustable on-screen node budget.
+- Open notes and course files directly from the map and the side panel.
 
 Progress is weighted by complexity. Unrated items show separately and do not count.
 
@@ -46,40 +47,49 @@ The plugin contains its own copy of the CLI (`fpt-cli.mjs`). It runs the CLI wit
 
 ## Use the plugin
 
-Click the graduation-cap icon in the ribbon, or run **FIT Tracker: Open study workspace**.
+Click the graduation-cap icon in the ribbon, or run **FIT Tracker: Open home**. The plugin has three parts:
 
-- Select a semester, or add one with **Add semester…**.
-- In **Fetch**, use the default FIT Moodle **Start page URL** or enter any course URL. Click **Sign in to VUT Moodle** when authentication is needed.
-  - When a start page exposes a semester/subject catalog, pick one or more subjects from the probed list; otherwise enter a **Subject code** (and optional title).
-  - Expand **Additional settings** to adjust **Crawl depth**, **Allowed page URLs**, or **Allowed content types** right before clicking **Fetch**.
-- Turn on **Remember this device** to keep the VUT session until it expires. **Disconnect** deletes the session.
-- Click **Choose local folder** to add material that you already have.
-- Run **FIT Tracker: Import saved Moodle page** to import an HTML page that you saved from Moodle.
-- Open a course to see its Study Graph. Select an item to rate it, add subtasks, or mark it as done in the inspector.
+- **Home** lists the subjects of a semester with their progress. Click a subject to open it on the map, or **Study map** to see all of them.
+- **Study map** shows what each subject consists of.
+- The **FIT Tracker panel** in the right sidebar has two tabs. **Details** shows what you select on the map: rate it, add subtasks, mark it as done, or open its note. **Assistant** is empty for now; an AI chat will go there in a later version.
+
+To change the semester, click its name at the top of Home. To add one, choose **Add semester…** there.
+
+### Add material
+
+Click **Add material** on Home. In a semester without subjects it is open already.
+
+- **From Moodle or a web page**: use the default FIT Moodle **Start page URL** or enter any course URL. Click **Sign in to VUT Moodle** when authentication is needed.
+  - When a start page has a list of semesters and subjects, select one or more subjects from it. Otherwise enter a **Subject code** (and optional title).
+  - Expand **Additional settings** to change **Crawl depth**, **Allowed page URLs**, or **Allowed content types** before you click **Fetch**.
+  - Turn on **Remember this device** to keep the VUT session until it expires. **Disconnect** deletes the session.
+- **From a folder in this vault**: click **Choose folder** to track material that you already have.
+- To import an HTML page that you saved from Moodle, run **FIT Tracker: Import saved Moodle page**.
 
 The plugin does not store your password.
 
-![Study workspace with probed VUT Moodle catalog and crawl settings](docs/screenshots/study-workspace.png)
-*Study workspace: pick subjects from a probed semester catalog, configure crawl depth, URL whitelists, and content types, or adopt a local folder.*
+![Home with the subjects of a semester and their progress](docs/screenshots/home.png)
+*Home: every subject has the color it has on the map.*
 
-### Study Graph
+### Study map
 
-- **Folder scoping & subject zones**: Click any folder in Obsidian's left File Explorer (or right-click → **Show folder in Study Graph**) to scope the graph to that semester, subject, or section. Multi-subject views group each subject into a tinted zone with a **Subjects** toolbar menu to center any subject.
-- **Subject map**: The legend under the graph lists the subjects of the semester. Click a subject to put it on the map or take it off; the others keep their place, and the choice is still there after a restart. In the graph of one subject, the same click starts a map. **All subjects** in the dropdown shows every subject.
-- **Nextcloud**: This button above the graph shows or hides the shared materials of the subjects on the graph. The choice is remembered.
-- **Nextcloud preview**: The search button next to it lists all subjects on the share. Choose one to see its files, also when the subject is not in your workspace. Files that are not downloaded are gray. Click a gray file to see its path and size, and click it again to download it. To download a folder, right-click it. To download everything, use **Download N files** above the graph.
-- **Live updates**: The graph redraws when a `<CODE>.toml` file of a subject on it changes, also when the CLI, a sync, or another editor changed it. For this, the study folder must be inside the vault.
-- **Size by pages**: An unrated document is drawn by an estimate from its page count (PDF, DOCX, PPTX, Markdown, and plain text): 10 pages are about 2/10, 50 pages about 5/10, and 200 or more 10/10. The node stays dashed and shows, for example, `~5`. The estimate is not written to your study files and does not count toward progress. To accept it, press **Rate** in the inspector.
+- **Folder scoping & subject zones**: Click any folder in Obsidian's left File Explorer (or right-click → **Show folder in study map**) to scope the map to that semester, subject, or section. With several subjects, each one is a tinted zone.
+- **Subjects**: The row above the map lists the subjects of the semester. Click a subject to put it on the map or take it off; the others keep their place, and the choice is still there after a restart. **All** shows every subject. Right-click a subject to show only that one, or to center it on the screen.
+- **Move nodes**: Drag a node to move it with everything below it. Nothing else moves, and it stays where you drop it. To give all moved nodes back to the automatic layout, choose **Arrange again** in the **...** menu.
+- **Nextcloud**: This button above the map shows or hides the shared materials of the subjects on it. The choice is remembered.
+- **Nextcloud preview**: **Preview any subject on Nextcloud** in the **...** menu lists all subjects on the share. Choose one to see its files, also when the subject is not in your workspace. Files that are not downloaded are gray. Click a gray file to see its path and size, and click it again to download it. To download a folder, right-click it. To download everything, use **Download N files** above the map.
+- **Live updates**: The map redraws when a `<CODE>.toml` file of a subject on it changes, also when the CLI, a sync, or another editor changed it. For this, the study folder must be inside the vault.
+- **Size by pages**: An unrated document is drawn by an estimate from its page count (PDF, DOCX, PPTX, Markdown, and plain text): 10 pages are about 2/10, 50 pages about 5/10, and 200 or more 10/10. The node stays dashed and shows, for example, `~5`. The estimate is not written to your study files and does not count toward progress. To accept it, press **Rate** in the panel.
 - **Gray nodes & depth-1 preview scan**: Unfetched links appear as gray nodes. Click a gray node once to scan its depth-1 children (highlighting newly discovered links without downloading files); click again to import. Press `Delete` or right-click a fetched node to remove its local file and turn it back into a link.
 - **Quick navigation**: Double-click a note or section hub to jump straight to that file or section.
-- **Freeze mode**: Click the snowflake button in the graph toolbar to pin the layout; dragging a node still gives it and its direct children brief local inertia before settling.
-- **Auto-collapse groups & fast forces**: Powered by a spatial-hash force engine. Large graphs stay responsive by folding deeper or off-screen groups into proportionally larger `+N` parent nodes to stay near **Max nodes on screen** (configurable in the graph's Settings popover or by clicking the `N shown · M grouped` footer pill). Zoom in or click any `+N` parent node to expand it.
+- **Freeze layout**: This option in the **...** menu stops all automatic movement. A node that you drag then takes only its direct children along.
+- **Auto-collapse groups & fast forces**: Powered by a spatial-hash force engine. Large graphs stay responsive by folding deeper or off-screen groups into proportionally larger `+N` parent nodes to stay near **Max nodes on screen** (change it in **Display settings** in the **...** menu, or by clicking the `N shown · M grouped` footer pill). Zoom in or click any `+N` parent node to expand it.
 
-![Multi-subject Study Graph with color-tinted subject zones and auto-collapsed clusters](docs/screenshots/study-graph-zones.png)
-*Semester-wide Study Graph showing tinted subject zones (`IAL`, `IFJ`, `INP`) and auto-collapsed `+N` clusters within the on-screen node budget.*
+![Study map with five subjects as tinted zones](docs/screenshots/study-map.png)
+*All subjects of a semester on the map. From far away the nodes are plain dots; icons and names appear when you zoom in.*
 
-![Single-subject Study Graph alongside the FIT Tracker inspector](docs/screenshots/study-graph-inspector.png)
-*Single-subject view (`IAL · Algorithms`) with complexity-sized nodes, gray unfetched links, and the FIT Tracker inspector for ratings, subtasks, and study notes.*
+![Study map with one subject next to the FIT Tracker panel](docs/screenshots/study-map-panel.png)
+*One subject with a selected item: node size is complexity, color is completion, and the panel has its rating, subtasks, and note.*
 
 ### Shared materials (Nextcloud)
 
@@ -87,9 +97,9 @@ FIT students keep slides, notes, and past exams in a shared folder on `nextcloud
 
 1. In the plugin settings, paste the public link (`https://nextcloud.fit.vutbr.cz/s/...`) into **Share link**.
 2. A dialog checks the link once and lists your subjects that have a folder, with their sizes. Choose the subjects and click **Download**.
-3. The **FIT subjects** panel opens and shows the progress. There you can turn **Shared materials** on or off for each subject.
+3. Home opens and shows the progress. There you can turn **Shared materials** on or off for each subject.
 
-You can also download from the **Fetch** card. When the link is connected, **Fetch** also downloads the shared materials of the subjects that you select. The card shows the size of each subject and the total. To leave out the materials of a subject, turn off its **Nextcloud** switch. To download only the materials, turn on the switch and leave the subject itself unselected.
+You can also download with **Add material**. When the link is connected, **Fetch** also downloads the shared materials of the subjects that you select from the list of a start page. The list shows the size of each subject and the total. To leave out the materials of a subject, turn off its **Nextcloud** switch. To download only the materials, turn on the switch and leave the subject itself unselected.
 
 To download only some folders of a subject, or its recordings, click **...** next to **Sync** and then **Choose folders**. Recordings are off by default because they take many gigabytes.
 
@@ -97,12 +107,12 @@ To download only some folders of a subject, or its recordings, click **...** nex
 - To keep all shared materials apart from your subjects, turn on **One folder for all subjects** in the settings. The files then go into `Nextcloud/<CODE>/` at the top of your workspace. The setting also moves the files that are already downloaded, and Obsidian updates the links to them. Materials of a subject that is not in your workspace always go there.
 - **Changes available** shows that the shared folder changed. Nothing downloads until you click **Sync**.
 - A sync never overwrites a file that you edited. It saves the server version next to it as `<name> (server YYYY-MM-DD)`.
-- To delete a local file, select it in the Study Graph and press `Delete`. The server copy stays. To get the file back, click its folder in the graph and use **Deleted files** in the inspector.
+- To delete a local file, select it on the study map and press `Delete`. The server copy stays. To get the file back, click its folder on the map and use **Deleted files** in the panel.
 - **Full check** (in the **...** menu) compares every file. Use it if you think that a change was missed.
 
 **Keep the link private.** Anyone who has it can also change and delete the shared files. The plugin only lists and downloads. It stores the link in Obsidian's secret storage, not in your notes or in `data.json`. On Linux, Obsidian encrypts it only if a system keyring is available. **Disconnect** in the settings forgets the link; downloaded files stay.
 
-The plugin contacts the server when Obsidian starts (if a subject of the selected semester is turned on), when you connect a link, when you first open the FIT subjects panel, the **Fetch** card, or the plugin settings, when you click **Refresh** in the panel, when you preview a subject in the graph, and when you download.
+The plugin contacts the server when Obsidian starts (if a subject of the selected semester is turned on), when you connect a link, when you first open Home or the plugin settings, when you click **Refresh** on Home, when you preview a subject on the map, and when you download.
 
 ### Settings
 
@@ -114,7 +124,7 @@ The plugin contacts the server when Obsidian starts (if a subject of the selecte
 | Allowed content types | `Docs`, `Web`, `Images`, `Code`, `Video` (all enabled) | Resource types (`doc`, `web`, `img`, `code`, `video`) fetched automatically. |
 | Workspace root | the vault folder | The folder that contains the year folders, for example `2026-2027/`. |
 | Semester | the latest semester | `YEAR/TERM`, for example `2026-2027/winter`. |
-| Share link | none | Public Nextcloud link. Connecting it adds the **Nextcloud** switches to **Fetch** and the **Shared materials** switches to the FIT subjects panel. |
+| Share link | none | Public Nextcloud link. Connecting it adds the **Nextcloud** switches to **Add material** and the **Shared materials** switches to the subjects on Home. |
 | One folder for all subjects | off | Keeps shared materials in `Nextcloud/<CODE>/` at the top of the workspace instead of in `<subject>/Nextcloud/`. Changing it moves the downloaded files. |
 
 Keep the semester folders inside the vault. Obsidian can then open your notes.

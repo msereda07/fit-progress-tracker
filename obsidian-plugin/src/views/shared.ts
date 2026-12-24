@@ -36,7 +36,7 @@ export interface SharedDeps {
 	settings(): SharedSettings;
 	saveSettings(): Promise<void>;
 	openSettings(): void;
-	/** Leaves the settings and shows the FIT subjects panel, where downloads show their progress. */
+	/** Leaves the settings and shows Home, where downloads show their progress. */
 	showSubjects(): void;
 	openGraph(semester: string, subject: string): void;
 	/** A row or notice has something new to show. */
@@ -297,7 +297,7 @@ export class SharedMaterials {
 		return new Promise((resolve) => new SubjectPicker(this.app, options, resolve).open());
 	}
 
-	// ---- subjects panel ----
+	// ---- Home ----
 
 	/** What concerns all rows: no link yet, or a failed check. */
 	renderNotice(el: HTMLElement, semester: string): void {

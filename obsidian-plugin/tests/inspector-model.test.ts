@@ -66,7 +66,7 @@ describe("inspector model against a real list-items snapshot", () => {
 		const { item, summary } = model;
 
 		expect(item.title).toBe("ADT seznamy");
-		expect(item.breadcrumb).toBe("Selected item / Prednasky");
+		expect(item.breadcrumb).toBe("Prednasky");
 		expect(item.unrated).toBe(false);
 		expect(item.rating).toBe(7);
 		expect(item.slider).toMatchObject({ min: 1, max: 10, value: 7 });
@@ -91,7 +91,7 @@ describe("inspector model against a real list-items snapshot", () => {
 		expect(summary.percentLabel).toBe(`${snapshot.progress.percent}%`);
 		expect(snapshot.progress.unrated_items).toBeGreaterThan(0);
 		expect(summary.unratedNote).toBe(
-			`${snapshot.progress.unrated_items} unrated contributor${snapshot.progress.unrated_items === 1 ? "" : "s"} excluded`,
+			`${snapshot.progress.unrated_items} ${snapshot.progress.unrated_items === 1 ? "item" : "items"} not rated yet`,
 		);
 	});
 
