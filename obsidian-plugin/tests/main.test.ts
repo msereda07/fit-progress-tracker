@@ -35,6 +35,7 @@ vi.mock("obsidian", () => ({
 	TFolder: host.Stub,
 	ToggleComponent: host.Stub,
 	WorkspaceLeaf: host.Stub,
+	loadPdfJs: async () => ({}),
 	normalizePath: (path: string) => path,
 	setIcon: () => {},
 	setTooltip: () => {},

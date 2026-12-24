@@ -792,8 +792,24 @@
 	border-top: 1px solid var(--background-modifier-border);
 }
 
+.fit-start-catalog-line {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.fit-start-catalog-shared {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding-right: var(--size-2-2);
+}
+
 .fit-start-catalog-subject {
 	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
 	align-items: center;
 	gap: var(--size-4-2);
 	padding: var(--size-2-1) var(--size-2-2);

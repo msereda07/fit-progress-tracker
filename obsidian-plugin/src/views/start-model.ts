@@ -92,7 +92,7 @@ export function failureLabel(code?: string | null, message?: string | null): str
 
 // ---- activity: events -> progress and outcome rows ----
 
-export type ActivitySource = "local-folder" | "saved-import" | "moodle-import" | "links-import" | "crawl";
+export type ActivitySource = "local-folder" | "saved-import" | "moodle-import" | "links-import" | "crawl" | "nextcloud";
 export type ActivityStatus = "running" | "cancelling" | "done" | "failed" | "cancelled";
 export type RowState = "done" | "failed" | "muted";
 
@@ -559,6 +559,8 @@ export function crawlDestination(
 export type SemesterCheckState = "none" | "some" | "all";
 
 export interface CatalogCrawlTarget {
+	/** Its `catalogSubjectKey`. */
+	key: string;
 	semester: string;
 	code: string;
 	title: string;
@@ -569,6 +571,12 @@ export interface CatalogCrawlTarget {
 /** Stable selection key for a subject inside a detected catalog semester. */
 export function catalogSubjectKey(semesterId: string, subjectUrl: string): string {
 	return `${semesterId}\0${subjectUrl}`;
+}
+
+/** The code a catalog subject gets in the workspace, unless another subject of its semester has it. */
+export function catalogCode(subject: { code?: string | null; url: string }): string {
+	const code = (subject.code?.replace(/[^A-Za-z0-9]/g, "").toUpperCase() || defaultCrawlCode(subject.url)).slice(0, 12);
+	return /^[A-Z0-9]+$/.test(code) ? code : defaultCrawlCode(subject.url);
 }
 
 /** Returns whether none, some, or all subjects in `semester` are currently selected. */
@@ -621,12 +629,12 @@ export function selectedCatalogTargets(
 	for (const semester of catalog.semesters) {
 		const semKey = semester.semester_key && isSemester(semester.semester_key) ? semester.semester_key : fallbackSemester;
 		for (const subject of semester.subjects) {
-			if (!selected.has(catalogSubjectKey(semester.id, subject.url))) continue;
+			const key = catalogSubjectKey(semester.id, subject.url);
+			if (!selected.has(key)) continue;
 			if (!isSemester(semKey)) {
 				return { ok: false, message: "Choose or add a semester first." };
 			}
-			const baseCode = (subject.code?.replace(/[^A-Za-z0-9]/g, "").toUpperCase() || defaultCrawlCode(subject.url)).slice(0, 12);
-			let code = /^[A-Z0-9]+$/.test(baseCode) ? baseCode : defaultCrawlCode(subject.url);
+			let code = catalogCode(subject);
 			const seen = usedCodes.get(semKey) ?? new Set<string>();
 			if (seen.has(code)) {
 				let n = 2;
@@ -639,6 +647,7 @@ export function selectedCatalogTargets(
 			const dest = crawlDestination(workspaceRoot, semKey, code, subject.title, subject.url);
 			if (!dest.ok) return dest;
 			targets.push({
+				key,
 				semester: semKey,
 				code: dest.code,
 				title: subject.title,

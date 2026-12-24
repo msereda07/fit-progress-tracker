@@ -12,7 +12,7 @@ export class SubjectsView extends ItemView {
 	private readonly plugin: FitTrackerPlugin;
 	private loading = 0;
 	/** Where the shared-materials parts are drawn; they change on their own, without a reload of the list. */
-	private shared: { semester: string; notice: HTMLElement; rows: { el: HTMLElement; subject: Subject }[] } | null = null;
+	private shared: { semester: string; notice: HTMLElement; rows: { el: HTMLElement; code: string }[] } | null = null;
 
 	constructor(leaf: WorkspaceLeaf, plugin: FitTrackerPlugin) {
 		super(leaf);
@@ -73,7 +73,8 @@ export class SubjectsView extends ItemView {
 			heading.setText(`FIT subjects - ${semester}`);
 			const subjects = await backend.listSubjects(semester);
 			if (token !== this.loading) return;
-			this.renderSubjects(body, subjects, semester);
+			const others = backend.separateCodes().filter((code) => !subjects.some((s) => s.code === code));
+			this.renderSubjects(body, subjects, others, semester);
 		} catch (error) {
 			if (token !== this.loading) return;
 			body.empty();
@@ -87,19 +88,17 @@ export class SubjectsView extends ItemView {
 		const { semester, notice, rows } = this.shared;
 		notice.empty();
 		this.plugin.shared.renderNotice(notice, semester);
-		for (const { el, subject } of rows) {
+		for (const { el, code } of rows) {
 			el.empty();
-			this.plugin.shared.renderRow(el, semester, subject);
+			this.plugin.shared.renderRow(el, semester, code);
 		}
 	}
 
-	private renderSubjects(container: HTMLElement, subjects: Subject[], semester: string): void {
-		if (subjects.length === 0) {
-			container.createDiv({ text: "No subjects in this semester.", cls: "fit-tracker-muted" });
-			return;
-		}
+	/** `others`: codes of subjects that are not in the semester and have shared materials. */
+	private renderSubjects(container: HTMLElement, subjects: Subject[], others: string[], semester: string): void {
+		if (subjects.length === 0) container.createDiv({ text: "No subjects in this semester.", cls: "fit-tracker-muted" });
 		const notice = container.createDiv();
-		const rows: { el: HTMLElement; subject: Subject }[] = [];
+		const rows: { el: HTMLElement; code: string }[] = [];
 		const list = container.createEl("ul", { cls: "fit-tracker-subjects" });
 		for (const subject of subjects) {
 			const { progress } = subject;
@@ -127,7 +126,12 @@ export class SubjectsView extends ItemView {
 					`${progress.unrated_items} unrated`,
 			);
 			if (progress.unrated_items > 0) meta.addClass("fit-tracker-has-unrated");
-			rows.push({ el: row.createDiv(), subject });
+			rows.push({ el: row.createDiv(), code: subject.code });
+		}
+		for (const code of this.plugin.shared.connected() ? others : []) {
+			const row = list.createEl("li", { cls: "fit-tracker-subject" });
+			row.createSpan({ text: code, cls: "fit-tracker-code" });
+			rows.push({ el: row.createDiv(), code });
 		}
 		this.shared = { semester, notice, rows };
 		this.paintShared();

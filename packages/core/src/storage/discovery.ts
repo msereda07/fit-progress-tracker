@@ -44,7 +44,7 @@ function scan(dir: string | Buffer, prefix: string, manifestName: string, tracke
 		const relative = prefix === "" ? entry.lossy : `${prefix}/${entry.lossy}`;
 		if (stat.isDirectory()) {
 			// Shared materials have their own list.
-			if (prefix === "" && entry.lossy === SHARED_DIR && ownsSharedDir(dir.toString(), manifestName)) continue;
+			if (prefix === "" && entry.lossy === SHARED_DIR && ownsSharedDir(path.toString(), manifestName)) continue;
 			scan(path, relative, manifestName, tracked, found);
 		} else if (stat.isFile()) {
 			const reported = relative.replaceAll("\\", "/");

@@ -8,6 +8,8 @@ import type { GraphEdge, GraphLayout, GraphNode, NodeType, WorldRect } from "./g
 
 export interface GraphConfig {
 	showAttachments: boolean;
+	/** Show the shared materials (Nextcloud) of the subjects on the graph too. */
+	showShared: boolean;
 	/** Automatically replace groups of descendant nodes with proportionally larger parents to stay within `maxVisibleNodes`. */
 	autoCollapseGroups: boolean;
 	/** Target maximum number of nodes kept on screen via automatic parent collapsing to reduce lag. */
@@ -30,11 +32,12 @@ export interface GraphConfig {
 
 export type GraphSliderKey = Exclude<
 	keyof GraphConfig,
-	"showAttachments" | "autoCollapseGroups" | "hiddenTypes" | "nodeColors"
+	"showAttachments" | "showShared" | "autoCollapseGroups" | "hiddenTypes" | "nodeColors"
 >;
 
 export const OBSIDIAN_GRAPH_DEFAULTS: GraphConfig = {
 	showAttachments: false,
+	showShared: false,
 	autoCollapseGroups: true,
 	maxVisibleNodes: 80,
 	hiddenTypes: [],
@@ -90,7 +93,7 @@ export function parseGraphConfig(raw: unknown): Partial<GraphConfig> {
 	if (typeof raw !== "object" || raw === null) return {};
 	const source = raw as Record<string, unknown>;
 	const config: Partial<GraphConfig> = {};
-	for (const key of ["showAttachments", "autoCollapseGroups"] as const) {
+	for (const key of ["showAttachments", "showShared", "autoCollapseGroups"] as const) {
 		const value = source[key];
 		if (typeof value === "boolean") config[key] = value;
 	}
@@ -123,9 +126,21 @@ const COLLIDE_VEL_STRENGTH = 0.35;
 const SLEEP_MAX_MOVE_SQ = 0.18 * 0.18;
 const SLEEP_ALPHA_THRESHOLD = 0.12;
 const GROUP_GAP = 140;
+/** Two subjects push each other softly up to this multiple of the distance at which they touch. */
+const SUBJECT_SOFT_FACTOR = 1.35;
+/** A group's circle: at least this big, and this much wider than its outermost node. */
+export const GROUP_MIN_RADIUS = 48;
+export const GROUP_PADDING = 24;
 const GROUP_COHESION_SCALE = 0.065;
 const GROUP_OVERLAP_PUSH = 26;
 const GROUP_SOFT_PUSH = 7;
+
+const groupDistance = (r1: number, r2: number, sizeMultiplier: number): number =>
+	r1 + r2 + GROUP_GAP * Math.max(0.75, Math.min(1.5, sizeMultiplier));
+
+/** Distance between the centres of two subjects from which on neither moves the other. */
+export const subjectDistance = (r1: number, r2: number, sizeMultiplier: number): number =>
+	SUBJECT_SOFT_FACTOR * groupDistance(r1, r2, sizeMultiplier);
 
 export interface SimNode {
 	id: string;
@@ -1265,10 +1280,10 @@ class FastSimulation implements GraphSimulation {
 				groupPushX[g] = 0;
 				groupPushY[g] = 0;
 				if (needClusterSep) {
-					let maxR = 48;
+					let maxR = GROUP_MIN_RADIUS;
 					for (let k = start; k < end; k++) {
 						const idx = groupMembers[k]!;
-						const d = Math.hypot(px[idx]! - cx, py[idx]! - cy) + (rad[idx]! - COLLIDE_PADDING) + 24;
+						const d = Math.hypot(px[idx]! - cx, py[idx]! - cy) + (rad[idx]! - COLLIDE_PADDING) + GROUP_PADDING;
 						if (d > maxR) maxR = d;
 					}
 					groupRad[g] = maxR;
@@ -1311,7 +1326,7 @@ class FastSimulation implements GraphSimulation {
 
 			// 4b. O(G^2) blob-to-blob separation accumulated per group, then scattered in one O(N) pass.
 			if (needClusterSep) {
-				const softFactor = multiSubject ? 1.35 : 2.0;
+				const softFactor = multiSubject ? SUBJECT_SOFT_FACTOR : 2.0;
 				const strength = this.groupRepel;
 				for (let i = 0; i < gCount; i++) {
 					const cxi = groupCx[i]!;
@@ -1327,7 +1342,7 @@ class FastSimulation implements GraphSimulation {
 							dy = Math.sin(angle);
 							dist = 1;
 						}
-						const minDist = ri + groupRad[j]! + GROUP_GAP * Math.max(0.75, Math.min(1.5, size));
+						const minDist = groupDistance(ri, groupRad[j]!, size);
 						const softLimit = minDist * softFactor;
 						if (dist >= softLimit) continue;
 						const ux = dx / dist;

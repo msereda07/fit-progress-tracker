@@ -1,5 +1,6 @@
-// Shared materials of a subject: files from the FIT Nextcloud share, kept in `<subject>/Nextcloud/` with their own
-// `<CODE>.toml`. The list is addressed as `<CODE>/Nextcloud`. Everything here is local; the network half is
+// Shared materials of a subject: files from the FIT Nextcloud share with their own `<CODE>.toml`. They are in
+// `<subject>/Nextcloud/`, or with those of all other subjects in `Nextcloud/<CODE>/` at the top of the workspace. The
+// list is addressed as `<CODE>/Nextcloud` in both places. Everything here is local; the network half is
 // import/nextcloud.ts.
 
 import { createHash } from "node:crypto";
@@ -9,7 +10,7 @@ import type { SharedDeleted, SharedInfo } from "../contract";
 import type { Table, TomlDocument } from "../toml/document";
 import { ioError, rustJoin, safePath } from "./workspace";
 
-/** Folder inside a subject folder that holds its shared materials. */
+/** Folder of shared materials: inside a subject folder, or at the top of the workspace with one folder per subject. */
 export const SHARED_DIR = "Nextcloud";
 /** Sync state next to the shared list. It never holds the share link. */
 export const STATE_FILE = ".fit-nextcloud.json";
@@ -25,23 +26,48 @@ export function sharedCode(subject: string): string | null {
 	return subject.endsWith(`/${SHARED_DIR}`) ? subject.slice(0, -SHARED_DIR.length - 1) : null;
 }
 
-/** The shared list of the subject whose manifest is `manifest`, or null when there is none yet. */
-export function sharedManifest(manifest: string): string | null {
-	const path = rustJoin(nodePath.dirname(manifest), SHARED_DIR, nodePath.basename(manifest));
-	safePath(path);
-	return isFile(path) ? path : null;
-}
-
-/** Whether `subjectDir/Nextcloud` was made by a sync, and not by the user: it holds the shared list or the sync state. */
-export function ownsSharedDir(subjectDir: string, manifestName: string | undefined): boolean {
-	const dir = rustJoin(subjectDir, SHARED_DIR);
+/** Whether the shared folder `dir` was made by a sync, and not by the user: it holds the shared list or the sync state. */
+export function ownsSharedDir(dir: string, manifestName: string | undefined): boolean {
 	return isFile(rustJoin(dir, STATE_FILE)) || (manifestName !== undefined && isFile(rustJoin(dir, manifestName)));
 }
 
-/** Whether `dir`, the folder of `doc`, is a shared list: named `Nextcloud`, directly inside the subject of the same code. */
+/** Where the shared materials of `code` are when they are not in the subject's folder. */
+export const separateDir = (root: string, code: string): string => rustJoin(root, SHARED_DIR, code);
+
+/**
+ * The folder of the shared materials of `code`: the one a sync made, else the one the next sync makes. `separate` is
+ * only about a new folder. `subjectDir` is null for a subject that is not in the semester.
+ */
+export function sharedHome(root: string, subjectDir: string | null, code: string, separate: boolean): string {
+	const apart = separateDir(root, code);
+	if (subjectDir === null) return apart;
+	const inside = rustJoin(subjectDir, SHARED_DIR);
+	if (ownsSharedDir(inside, `${code}.toml`)) return inside;
+	return separate || ownsSharedDir(apart, `${code}.toml`) ? apart : inside;
+}
+
+/** The shared list of `code`, or null when there is none yet. */
+export function sharedList(root: string, subjectDir: string | null, code: string): string | null {
+	const path = rustJoin(sharedHome(root, subjectDir, code, false), `${code}.toml`);
+	if (!isFile(path)) return null;
+	safePath(path);
+	return path;
+}
+
+/** The workspace of a subject manifest: `<root>/<year>/<term>/<folder>/<CODE>.toml`. */
+export const rootOf = (manifest: string): string => nodePath.join(nodePath.dirname(manifest), "..", "..", "..");
+
+/** The shared list of the subject whose manifest is `manifest`, or null. */
+export const sharedManifest = (manifest: string): string | null =>
+	sharedList(rootOf(manifest), nodePath.dirname(manifest), nodePath.basename(manifest, ".toml"));
+
+/** Whether `dir`, the folder of `doc`, is a shared list: `Nextcloud` in the subject of the same code, or `Nextcloud/<CODE>`. */
 export function isSharedList(dir: string, doc: TomlDocument): boolean {
 	const full = nodePath.resolve(dir);
-	return nodePath.basename(full) === SHARED_DIR && isFile(nodePath.join(nodePath.dirname(full), `${doc.root.str("code") ?? ""}.toml`));
+	const parent = nodePath.dirname(full);
+	const code = doc.root.str("code") ?? "";
+	if (nodePath.basename(full) === SHARED_DIR) return isFile(nodePath.join(parent, `${code}.toml`));
+	return nodePath.basename(parent) === SHARED_DIR && nodePath.basename(full) === code;
 }
 
 export interface SharedFile {

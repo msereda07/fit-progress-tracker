@@ -114,12 +114,14 @@ export function detectGraphGroups(nodes: readonly GraphNode[], edges: readonly G
 	// 1. Explicit subject groups (multi-subject / semester view).
 	const explicitOrder: string[] = [];
 	const explicitLabel = new Map<string, string>();
+	const explicitColor = new Map<string, number>();
 	const explicitMembers = new Map<string, string[]>();
 	for (const node of nodes) {
 		if (!node.subjectGroup) continue;
 		if (!explicitMembers.has(node.subjectGroup)) {
 			explicitOrder.push(node.subjectGroup);
 			explicitLabel.set(node.subjectGroup, node.subjectGroupLabel ?? node.subjectGroup);
+			if (node.subjectColor !== undefined) explicitColor.set(node.subjectGroup, node.subjectColor);
 			explicitMembers.set(node.subjectGroup, []);
 		}
 		explicitMembers.get(node.subjectGroup)!.push(node.id);
@@ -130,7 +132,7 @@ export function detectGraphGroups(nodes: readonly GraphNode[], edges: readonly G
 			groups.push({
 				id: gid,
 				label: conciseGroupLabel(explicitLabel.get(gid) ?? gid),
-				colorIndex: idx % GROUP_PALETTE_SIZE,
+				colorIndex: (explicitColor.get(gid) ?? idx) % GROUP_PALETTE_SIZE,
 				nodeIds: memberIds,
 			});
 			for (const nid of memberIds) nodeGroup.set(nid, gid);

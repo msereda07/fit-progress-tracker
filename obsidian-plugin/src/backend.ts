@@ -12,7 +12,7 @@
 
 import { execFile, spawn } from "child_process";
 import type { ChildProcessWithoutNullStreams, ExecFileException } from "child_process";
-import { dirname, join, resolve } from "path";
+import { basename, dirname, join, resolve } from "path";
 import type {
 	AddResult,
 	AddSectionResult,
@@ -32,6 +32,7 @@ import type {
 	ListSubjectsResult,
 	MoodleCoursesResult,
 	NextcloudCheckResult,
+	NextcloudListResult,
 	NextcloudSubjectResult,
 	NextcloudSyncResult,
 	RateResult,
@@ -48,8 +49,8 @@ import type { LinksResult } from "./contract";
 import { Engine, EngineError } from "../../packages/core/src/engine";
 import type { AdoptRequest, ItemRef, ProjectNotesResult } from "../../packages/core/src/engine";
 import type { FetchType } from "../../packages/core/src/shared/whitelist";
-import { SHARED_DIR, sharedCode } from "../../packages/core/src/storage/shared";
-import { selectedManifest } from "../../packages/core/src/storage/subjects";
+import { sharedAddress, sharedCode, sharedHome } from "../../packages/core/src/storage/shared";
+import { findManifest, selectedManifest, separateLists } from "../../packages/core/src/storage/subjects";
 import { WriterQueue } from "./writer-queue";
 
 export type { AdoptRequest, ItemRef };
@@ -92,6 +93,8 @@ export interface BackendOptions {
 	allowTypes?: readonly FetchType[];
 	/** Clean fetched file, page, and section names (`--clean-names`). */
 	cleanNames?: boolean;
+	/** New shared materials go to `Nextcloud/<CODE>` in the workspace, not into the subject's folder (`--separate`). */
+	separateShared?: boolean;
 	timeoutMs?: number;
 	onStudyChanged?: (semester: string, subject: string) => Promise<void>;
 	/** Serialises study writes against imports per subject folder. Defaults to one queue shared by every Backend. */
@@ -204,6 +207,7 @@ export class Backend {
 	readonly allowUrls: readonly string[] | null;
 	readonly allowTypes: readonly FetchType[] | null;
 	readonly cleanNames: boolean;
+	readonly separateShared: boolean;
 	readonly timeoutMs: number;
 	private readonly engine: Engine;
 	private readonly queue: WriterQueue;
@@ -225,6 +229,7 @@ export class Backend {
 		this.allowUrls = options.allowUrls ?? null;
 		this.allowTypes = options.allowTypes ?? null;
 		this.cleanNames = Boolean(options.cleanNames);
+		this.separateShared = Boolean(options.separateShared);
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 		this.queue = options.queue ?? SHARED_QUEUE;
 		this.onStudyChanged = options.onStudyChanged;
@@ -545,7 +550,7 @@ export class Backend {
 	): EventRun<ImportResult> {
 		const args = ["--semester", semester, "--subject", code, "--url", url, ...this.crawlLimitArgs(false)];
 		if (parentId !== null && parentId.trim() !== "") args.push("--parent", parentId.trim());
-		return this.lockedEvents(this.subjectKey(semester, code), "import-node", () =>
+		return this.lockedEvents(this.folderOf(semester, code), "import-node", () =>
 			this.runEvents<ImportResult>("import-node", args, onEvent, session ? { session } : {}));
 	}
 
@@ -591,7 +596,7 @@ export class Backend {
 
 	/** Which subjects of a semester have a folder in the FIT Nextcloud share, and whether it changed. */
 	async nextcloudCheck(share: SharePayload, semester: string): Promise<NextcloudCheckResult> {
-		return (await this.runEvents<NextcloudCheckResult>("nextcloud-check", ["--semester", semester], () => {}, { session: share }).done).result;
+		return (await this.runEvents<NextcloudCheckResult>("nextcloud-check", semester === "" ? [] : ["--semester", semester], () => {}, { session: share }).done).result;
 	}
 
 	/** Folders and sizes of one subject in the share, and the free disk space. */
@@ -600,11 +605,17 @@ export class Backend {
 		return (await this.runEvents<NextcloudSubjectResult>("nextcloud-check", args, () => {}, { session: share }).done).result;
 	}
 
-	/** Download new and changed shared files of a subject. Holds only `<subject>/Nextcloud`: the subject stays editable. */
+	/** Every file the share has for a subject, which need not be in the workspace. */
+	async nextcloudList(share: SharePayload, code: string): Promise<NextcloudListResult> {
+		return (await this.runEvents<NextcloudListResult>("nextcloud-list", ["--subject", code], () => {}, { session: share }).done).result;
+	}
+
+	/** Download new and changed shared files of a subject. Holds only the folder of those: the subject stays editable. */
 	nextcloudSync(share: SharePayload, semester: string, code: string, onEvent: (event: ImportEvent) => void): EventRun<NextcloudSyncResult> {
 		const args = ["--semester", semester, "--subject", code];
 		if (this.allowTypes !== null) args.push("--allow-types", this.allowTypes.join(","));
-		return this.lockedEvents(this.subjectKey(semester, `${code}/${SHARED_DIR}`), "nextcloud-sync", () =>
+		if (this.separateShared) args.push("--separate", "true");
+		return this.lockedEvents(this.folderOf(semester, sharedAddress(code)), "nextcloud-sync", () =>
 			this.runEvents<NextcloudSyncResult>("nextcloud-sync", args, onEvent, { session: share, timeoutMs: SHARED_TIMEOUT_MS }));
 	}
 
@@ -628,7 +639,7 @@ export class Backend {
 		onEvent: (event: ImportEvent) => void,
 	): EventRun<ImportResult> {
 		const args = ["--semester", semester, "--subject", code, "--urls", urls.join(" ")];
-		return this.lockedEvents(this.subjectKey(semester, code), "import-links", () =>
+		return this.lockedEvents(this.folderOf(semester, code), "import-links", () =>
 			this.runEvents<ImportResult>("import-links", args, onEvent, session ? { session } : {}));
 	}
 
@@ -707,8 +718,10 @@ export class Backend {
 		return this.guard("list-sections", () => this.engine.listSections(semester, subject, { persist: this.mayPersist(semester, subject) }));
 	}
 
-	listItems(semester: string, subject: string): Promise<ListItemsResult> {
-		return this.guard("list-items", () => this.engine.listItems(semester, subject, { persist: this.mayPersist(semester, subject) }));
+	/** With its known list file (`manifest`) a subject is only read, so a live view never writes the files it watches. */
+	listItems(semester: string, subject: string, manifest?: string): Promise<ListItemsResult> {
+		return this.guard("list-items", () =>
+			this.engine.listItems(semester, subject, manifest === undefined ? { persist: this.mayPersist(semester, subject) } : { persist: false, manifest }));
 	}
 
 	createSubject(semester: string, code: string, title: string): Promise<CreateSubjectResult> {
@@ -755,13 +768,25 @@ export class Backend {
 		return this.study("remove-item", semester, subject, () => this.engine.removeItem(semester, subject, targetId), true);
 	}
 
-	/** Queue key of a subject: its folder, which is also the `--destination` of its imports. Null if it cannot be located. */
-	private subjectKey(semester: string, subject: string): string | null {
+	/** Codes of the subjects whose shared materials are in `Nextcloud/<CODE>`. None when that folder is not usable. */
+	separateCodes(): string[] {
 		try {
-			// The shared folder has a key of its own, also before its first sync has made its list.
+			return separateLists(this.root).map((path) => basename(path, ".toml"));
+		} catch {
+			return [];
+		}
+	}
+
+	/**
+	 * The folder of a subject or of its shared materials, for these also before their first download. Null if it cannot
+	 * be located. It is the queue key of all writes there, and the `--destination` of the subject's imports.
+	 */
+	folderOf(semester: string, subject: string): string | null {
+		try {
 			const code = sharedCode(subject);
-			const folder = dirname(resolve(selectedManifest(this.root, semester, code ?? subject)));
-			return code === null ? folder : join(folder, SHARED_DIR);
+			if (code === null) return dirname(resolve(selectedManifest(this.root, semester, subject)));
+			const own = findManifest(this.root, semester, code);
+			return resolve(sharedHome(this.root, own === undefined ? null : dirname(own), code, this.separateShared));
 		} catch {
 			return null;
 		}
@@ -781,7 +806,7 @@ export class Backend {
 	 * subject, because that would make the import fail with `changed since read`.
 	 */
 	private mayPersist(semester: string, subject: string): boolean {
-		const key = this.subjectKey(semester, subject);
+		const key = this.folderOf(semester, subject);
 		return key === null || !this.queue.isHeld(key);
 	}
 
@@ -792,7 +817,7 @@ export class Backend {
 	 * a failing refresh is logged, never reported as a failed write.
 	 */
 	private async study<T>(command: string, semester: string, subject: string, task: () => Promise<T>, notify = false): Promise<T> {
-		const key = this.subjectKey(semester, subject);
+		const key = this.folderOf(semester, subject);
 		const running = key === null ? undefined : this.queue.tags(key).find((tag) => tag === "import" || tag === "adopt");
 		if (running !== undefined) {
 			throw new BackendError("conflict", `${running} of ${subject} is running; try again when it finishes`, command);

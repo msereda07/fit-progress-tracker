@@ -150,8 +150,8 @@ describe("stable subject-scoped nodeColorKey", () => {
 		const ctx = { semester: "2026-2027/winter", subject: "IAL" };
 		const single = buildGraphLayout(makeSubjectData("IAL"));
 		const multi = buildMultiSubjectGraphLayout([
-			{ semester: "2026-2027/winter", data: makeSubjectData("IAL") },
-			{ semester: "2026-2027/winter", data: makeSubjectData("IFJ") },
+			{ semester: "2026-2027/winter", subject: "IAL", data: makeSubjectData("IAL") },
+			{ semester: "2026-2027/winter", subject: "IFJ", data: makeSubjectData("IFJ") },
 		]);
 
 		const singleKeys = new Set(single.nodes.map((n) => nodeColorKey(n, ctx)));
@@ -161,6 +161,8 @@ describe("stable subject-scoped nodeColorKey", () => {
 		const multiIfjKeys = new Set(multiIfjNodes.map((n) => nodeColorKey(n, null)));
 
 		expect(multiIalKeys).toEqual(singleKeys);
+		// The name an attachment's color was saved under before node ids were made of item ids.
+		expect(singleKeys).toContain("2026-2027/winter/IAL::attachment:attachment:item:s1:1:att-1");
 		for (const key of multiIalKeys) {
 			expect(multiIfjKeys.has(key)).toBe(false);
 		}

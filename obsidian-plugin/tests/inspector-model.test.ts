@@ -23,6 +23,7 @@ import {
 	type ItemSelection,
 	type LinkSelection,
 } from "../src/views/inspector-model";
+import { remoteUrl, withRemote } from "../src/shared-model";
 import { FPT_BIN } from "./support";
 
 const BIN = FPT_BIN;
@@ -108,6 +109,16 @@ describe("inspector model against a real list-items snapshot", () => {
 		});
 		expect(model.item.slider.value).toBe(DEFAULT_RATING);
 		expect(model.item.actions).toEqual({ notePath: model.item.actions.notePath, pdfPath: null, moodleUrl: null });
+	});
+
+	it("puts the slider of an unrated item where its pages suggest, and never moves a rating", () => {
+		const item = (selection: ItemSelection, pages: number) => {
+			const model = panelModel(snapshot, selection, NOW, () => pages);
+			if (model.state !== "item") throw new Error(`unexpected state ${model.state}`);
+			return model.item;
+		};
+		expect(item(unratedSel, 100)).toMatchObject({ unrated: true, rating: null, pagesLabel: "100 pages, about 7/10", slider: { value: 7 } });
+		expect(item(withSubtasks, 1)).toMatchObject({ rating: 7, pagesLabel: "1 page", slider: { value: 7 } });
 	});
 
 	it("reports missing files, recovery eligibility and pending reviews from backend facts", () => {
@@ -241,6 +252,21 @@ describe("inspector model against a real list-items snapshot", () => {
 		};
 		const promoted = panelModel(promotedSnap, linkSel, NOW);
 		expect(promoted.state).toBe("item");
+	});
+
+	it("shows a file that is only on Nextcloud with its size, in its folder too, and as an item once it is here", () => {
+		const local = { ...snapshot, items: [{ ...snapshot.items[0]!, path: "exams/a.pdf", source_url: null }] };
+		const remote = withRemote({ ...local, items: [] }, "IAL", "/w", [{ path: "exams/a.pdf", size: 2e6 }, { path: "exams/b.pdf", size: 1e6 }]);
+		const url = remoteUrl("exams/a.pdf");
+		const selection: LinkSelection = { kind: "link", semester: SEMESTER, subject: "IAL/Nextcloud", linkId: url, url };
+		expect(panelModel(remote, selection, NOW)).toMatchObject({
+			state: "link", link: { title: "a.pdf", reasonLabel: "On Nextcloud, not downloaded", remote: { path: "exams/a.pdf", sizeLabel: "2 MB" } },
+		});
+		const section = remote.sections.at(-1)!.id;
+		expect(panelModel(remote, { kind: "folder", semester: SEMESTER, subject: "IAL/Nextcloud", section }, NOW)).toMatchObject({
+			state: "folder", folder: { remote: { paths: ["exams/a.pdf", "exams/b.pdf"], sizeLabel: "3 MB" } },
+		});
+		expect(panelModel(local, selection, NOW).state).toBe("item");
 	});
 
 	it("removeItemMutation calls backend.removeItem then re-reads list-items", async () => {

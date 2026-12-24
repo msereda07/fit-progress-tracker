@@ -1,17 +1,17 @@
-// Shared materials: compares a subject's folder in the FIT Nextcloud share with `<subject>/Nextcloud/` and downloads
-// what is new or changed. Nothing is ever written to the share (see net/nextcloud.ts), a file the user edited is
+// Shared materials: compares a subject's folder in the FIT Nextcloud share with its local folder (storage/shared.ts)
+// and downloads what is new or changed. Nothing is ever written to the share (see net/nextcloud.ts), a file the user edited is
 // never replaced, and a file the user deleted is not downloaded again unless it is asked for by name.
 
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as nodePath from "node:path";
-import type { NextcloudCheckResult, NextcloudIssue, NextcloudSubjectResult, NextcloudSyncResult } from "../contract";
+import type { NextcloudCheckResult, NextcloudIssue, NextcloudListResult, NextcloudSubjectResult, NextcloudSyncResult } from "../contract";
 import { LiveError } from "../net/errors";
 import { isFatal, type NextcloudShare, type RemoteEntry, safeName } from "../net/nextcloud";
 import { matchFolders, RECORDINGS_DIR } from "../shared/nextcloud";
 import { classifyPath, type FetchType, typeAllowed } from "../shared/whitelist";
 import { adopt } from "../storage/adopt";
-import { ensureSection, GENERAL, sha256Hex, splitName, stemExt } from "../storage/adopt-scan";
+import { ensureSection, GENERAL, natural, sha256Hex, splitName, stemExt } from "../storage/adopt-scan";
 import { relativeFile } from "../storage/discovery";
 import { entries, field } from "../storage/manifest";
 import { recordDeleted } from "../storage/remove";
@@ -21,11 +21,11 @@ import {
 	itemPaths,
 	ownsSharedDir,
 	readState,
-	SHARED_DIR,
+	sharedHome,
 	type SharedState,
 	writeState,
 } from "../storage/shared";
-import { loadSubject, saveProgress, selectedManifest, subjectManifests } from "../storage/subjects";
+import { findManifest, loadSubject, saveProgress, separateLists, subjectManifests } from "../storage/subjects";
 import { ensureDir, ioError, rustJoin, safePath, writeAll } from "../storage/workspace";
 import { countEvent, fileEvent, type ImportSink, phaseEvent } from "./saved";
 
@@ -47,6 +47,8 @@ export interface SharedRequest {
 	only?: readonly string[];
 	/** Compare every file, also below folders that look unchanged. */
 	full?: boolean;
+	/** Put the files of a subject that has none yet into `Nextcloud/<CODE>/` at the top of the workspace. */
+	separate?: boolean;
 }
 
 export interface SharedLimits {
@@ -100,32 +102,47 @@ async function subjectFolder(share: NextcloudShare, code: string): Promise<strin
 	return found[0];
 }
 
-/** Compares the share's top level with every subject of a semester: two requests, whatever the number of subjects. */
-export async function checkShare(share: NextcloudShare, semesterDir: string): Promise<NextcloudCheckResult> {
+/** Every subject of the semester, then those that have only shared materials, each with the folder of those. */
+function withShared(semesterDir: string): [code: string, home: string][] {
+	const root = nodePath.join(semesterDir, "..", "..");
+	const codeOf = (manifest: string): string => nodePath.basename(manifest, ".toml");
+	const own = subjectManifests(semesterDir);
+	const codes = new Set(own.map(codeOf));
+	return [
+		...own.map((path): [string, string] => [codeOf(path), sharedHome(root, nodePath.dirname(path), codeOf(path), false)]),
+		...separateLists(root).filter((path) => !codes.has(codeOf(path))).map((path): [string, string] => [codeOf(path), nodePath.dirname(path)]),
+	];
+}
+
+/**
+ * Compares the share's top level with every subject of a semester: two requests, whatever the number of subjects.
+ * A null `semesterDir` only checks the link.
+ */
+export async function checkShare(share: NextcloudShare, semesterDir: string | null): Promise<NextcloudCheckResult> {
 	const top = (await share.list("")).entries.filter((e) => e.folder);
 	const recordings = top.some((e) => e.name === RECORDINGS_DIR) ? await recordingFolders(share) : [];
-	const subjects = subjectManifests(semesterDir).map((manifest) => {
-		const code = nodePath.basename(manifest, ".toml");
+	const subjects = (semesterDir === null ? [] : withShared(semesterDir)).map(([code, home]) => {
 		const folders = matchFolders(code, top.map((e) => e.name));
 		let state: SharedState | null = null;
 		try {
-			state = readState(rustJoin(nodePath.dirname(manifest), SHARED_DIR));
+			state = readState(home);
 		} catch {
 			// An unusable local folder is reported by the sync itself.
 		}
 		const saved = state?.folders.get(RECORDINGS_DIR);
 		const recorded = matchFolders(code, recordings.map((e) => e.name));
+		const folder = folders.length === 1 ? top.find((e) => e.name === folders[0]) : undefined;
 		const changed =
-			folders.length === 1 &&
-			(state?.folders.get("") !== top.find((e) => e.name === folders[0])?.etag ||
+			folder !== undefined &&
+			(state?.folders.get("") !== folder.etag ||
 				(saved !== undefined && recorded.length === 1 && saved !== recordings.find((e) => e.name === recorded[0])?.etag));
 		return { code, folders, synced: state !== null, changed };
 	});
-	return { folders: top.length, subjects };
+	return { folders: top.map(({ name, size }) => ({ name, size })), subjects };
 }
 
-export async function checkSubject(share: NextcloudShare, manifest: string): Promise<NextcloudSubjectResult> {
-	const code = nodePath.basename(manifest, ".toml");
+/** What can be chosen for one subject. `dir` is on the disk the files go to. */
+export async function checkSubject(share: NextcloudShare, code: string, dir: string): Promise<NextcloudSubjectResult> {
 	const folder = await subjectFolder(share, code);
 	const found = (await share.list(folder)).entries.filter((e) => !hidden(e.name));
 	const recordings = await recordingFolders(share);
@@ -135,8 +152,29 @@ export async function checkSubject(share: NextcloudShare, manifest: string): Pro
 		folders: found.filter((e) => e.folder && e.name !== RECORDINGS_DIR).map(({ name, size }) => ({ name, size })),
 		loose: found.reduce((sum, e) => sum + (e.folder ? 0 : e.size), 0),
 		recordings: recorded === undefined || second !== undefined ? null : (recordings.find((e) => e.name === recorded)?.size ?? null),
-		free: freeBytes(nodePath.dirname(manifest)),
+		free: freeBytes(dir),
 	};
+}
+
+/** Every file of a subject's folder that a sync could store, whatever the user chose. The recordings are not listed. */
+export async function listShared(share: NextcloudShare, code: string): Promise<NextcloudListResult> {
+	const folder = await subjectFolder(share, code);
+	const files: NextcloudListResult["files"] = [];
+	let level = [""];
+	for (let depth = 0; level.length > 0 && depth <= MAX_DEPTH; depth++) {
+		const next: string[] = [];
+		await each(level, async (at) => {
+			for (const entry of (await share.list(at === "" ? folder : `${folder}/${at}`)).entries) {
+				if (hidden(entry.name) || unusable(entry, at === "") !== null) continue;
+				const path = at === "" ? entry.name : `${at}/${entry.name}`;
+				if (entry.folder) next.push(path);
+				else files.push({ path, size: entry.size });
+			}
+			if (files.length + next.length > MAX_ENTRIES) throw fail("too-many-files");
+		});
+		level = next;
+	}
+	return { folder, files: files.sort((a, b) => natural(a.path, b.path)) };
 }
 
 const hidden = (name: string): boolean => name.startsWith(".") || name === "__pycache__";
@@ -184,13 +222,13 @@ class SharedSync {
 		private readonly limits: SharedLimits,
 		private readonly sink: ImportSink,
 		private readonly free: (dir: string) => number,
+		separate: boolean,
 	) {
-		const manifest = selectedManifest(root, semester, code);
-		const subject = nodePath.dirname(manifest);
-		this.dir = rustJoin(subject, SHARED_DIR);
-		this.list = rustJoin(this.dir, nodePath.basename(manifest));
+		const manifest = findManifest(root, semester, code);
+		this.dir = sharedHome(root, manifest === undefined ? null : nodePath.dirname(manifest), code, separate);
+		this.list = rustJoin(this.dir, `${code}.toml`);
 		safePath(this.dir);
-		if (stat(this.dir) !== undefined && !ownsSharedDir(subject, nodePath.basename(manifest)) && fs.readdirSync(this.dir).length > 0) {
+		if (stat(this.dir) !== undefined && !ownsSharedDir(this.dir, `${code}.toml`) && fs.readdirSync(this.dir).length > 0) {
 			throw new Error(`${this.dir} was not made by FIT Tracker; rename that folder, then sync again`);
 		}
 		const saved = readState(this.dir);
@@ -565,5 +603,5 @@ export async function syncShared(
 	sink: ImportSink,
 	free: (dir: string) => number = freeBytes,
 ): Promise<NextcloudSyncResult> {
-	return new SharedSync(share, root, semester, code, limits, sink, free).run(request);
+	return new SharedSync(share, root, semester, code, limits, sink, free, request.separate === true).run(request);
 }

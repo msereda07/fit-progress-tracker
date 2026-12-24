@@ -26,6 +26,7 @@ import {
 	toVaultPath,
 	truncateLabel,
 	viewportWorldRect,
+	withPageEstimates,
 	zoomAt,
 } from "../src/views/graph-layout";
 import { FPT_BIN } from "./support";
@@ -202,7 +203,7 @@ describe("graph layout edge cases and viewport", () => {
 		// No recorded finding note: the parent page has no hub either, so the page itself.
 		expect(open("p2", false)).toEqual({ path: "Info/ISS web/opora/index.md", anchor: null, url: deep });
 		expect(open("manual", false)).toBeNull();
-		expect(sectionTarget(byId.get("item:p1:1") as GraphNode, byId, false)).toBeNull();
+		expect(sectionTarget(byId.get("item:pg1") as GraphNode, byId, false)).toBeNull();
 
 		const note = `# IAL\n\n<a id="cm-4"></a>\n\n### [Other](x)\n\n<a id="cm-5"></a>\n\n### [ISS web](${web})\n`;
 		expect(targetLine(note, { path: "IAL.md", anchor: "cm-5", url: web })).toBe(6);
@@ -254,15 +255,30 @@ describe("graph layout edge cases and viewport", () => {
 		]);
 		const externals = layout.nodes.filter((n) => n.kind === "external").map((n) => [n.url, n.type, n.parent, n.dashed, n.gray, n.tone]);
 		expect(externals).toEqual([
-			["https://example.org/book", "web", "item:s:1", true, true, "gray"],
-			["https://example.org/x.pdf", "doc", "item:s:1", true, true, "gray"],
+			["https://example.org/book", "web", "item:w", true, true, "gray"],
+			["https://example.org/x.pdf", "doc", "item:w", true, true, "gray"],
 			["https://www.youtube.com/watch?v=y", "video", "course:IAL", true, true, "gray"],
 		]);
 		// A link two notes share is one node with an edge from each.
-		expect(layout.edges.filter((e) => e.to === "external:https://example.org/book").map((e) => e.from)).toEqual(["item:s:1", "course:IAL"]);
+		expect(layout.edges.filter((e) => e.to === "external:https://example.org/book").map((e) => e.from)).toEqual(["item:w", "course:IAL"]);
 		expect(layout.nodes.find((n) => n.kind === "item")?.type).toBe("doc");
 		expect(layout.nodes.find((n) => n.kind === "attachment")?.type).toBe("doc");
 		expect(buildGraphLayout(data, [])).toEqual(buildGraphLayout(data));
+	});
+
+	it("attaches the files outside all folders of a shared list to the subject", () => {
+		const file = (id: string, section: string, path: string): Item => ({
+			id, address: id, number: id, section, kind: "file", title: id, path, status: "TRACKED",
+			rating: null, done: false, state: "not done", progress: null, source_url: null, attachments: [], subtasks: [],
+		});
+		const data: ListItemsResult = {
+			...empty,
+			sections: [{ id: "n", title: "5_notes", path: null, source_url: null }, { id: "general", title: "General", path: null, source_url: null }],
+			items: [file("a", "n", "5_notes/a.pdf"), file("b", "general", "b.pdf")],
+		};
+		const parents = (d: ListItemsResult): (string | null)[][] => buildGraphLayout(d).nodes.slice(1).map((n) => [n.id, n.parent]);
+		expect(parents({ ...data, shared: { deleted: [] } as never })).toEqual([["section:n", "course:IAL"], ["item:a", "section:n"], ["item:b", "course:IAL"]]);
+		expect(parents(data)).toContainEqual(["item:b", "section:general"]);
 	});
 
 	it("renders direct crawl hierarchy and gray manifest [[links]] including chained parent links", () => {
@@ -291,10 +307,10 @@ describe("graph layout edge cases and viewport", () => {
 		const layout = buildGraphLayout(data);
 		expect(layout.nodes.filter((n) => n.kind === "section")).toHaveLength(0);
 		const edges = layout.edges.map((e) => `${e.from}>${e.to}`);
-		expect(edges).toContain("course:IAL>item:crawled:1");
-		expect(edges).toContain("item:crawled:1>item:crawled:2");
-		expect(edges).toContain("item:crawled:1>link:link-1");
-		expect(edges).toContain("item:crawled:1>link:link-2");
+		expect(edges).toContain("course:IAL>item:crawl-1");
+		expect(edges).toContain("item:crawl-1>item:crawl-2");
+		expect(edges).toContain("item:crawl-1>link:link-1");
+		expect(edges).toContain("item:crawl-1>link:link-2");
 		expect(edges).toContain("link:link-2>link:link-3");
 
 		const grayVideo = layout.nodes.find((n) => n.id === "link:link-1");
@@ -408,8 +424,8 @@ describe("graph layout edge cases and viewport", () => {
 		const layout = buildGraphLayout(data);
 		const byId = new Map(layout.nodes.map((n) => [n.id, n]));
 		const secNode = byId.get("section:page-section-1")!;
-		const rootNode = byId.get("item:crawl-section-1:1")!;
-		const lec1Node = byId.get("item:page-section-1:1")!;
+		const rootNode = byId.get("item:item-root")!;
+		const lec1Node = byId.get("item:item-lec1")!;
 		const lec2Link = byId.get("link:link-1")!;
 
 		expect(secNode).toBeDefined();
@@ -456,7 +472,7 @@ describe("graph layout edge cases and viewport", () => {
 		expect(isEdgeInRect({ x: -100, y: 100 }, { x: 300, y: 200 }, rect)).toBe(false);
 	});
 
-	it("builds a multi-subject grouped layout with namespaced IDs, separated cluster centers, and subjectContext", () => {
+	it("builds a multi-subject grouped layout with namespaced IDs and subjectContext, also for a shared list", () => {
 		const ial: ListItemsResult = {
 			...empty,
 			subject: { code: "IAL", title: "Algorithms", manifest: "/x/IAL/IAL.toml", folder: "/x/IAL" },
@@ -471,8 +487,10 @@ describe("graph layout edge cases and viewport", () => {
 		};
 
 		const multi = buildMultiSubjectGraphLayout([
-			{ semester: SEMESTER, data: ial, links: [] },
-			{ semester: SEMESTER, data: ios, links: [] },
+			{ semester: SEMESTER, subject: "IAL", data: ial, links: [] },
+			{ semester: SEMESTER, subject: "IOS", data: ios, links: [], color: 3 },
+			// The shared list of IAL: the same code, and here the same section id.
+			{ semester: SEMESTER, subject: "IAL/Nextcloud", data: { ...ial, subject: { ...ial.subject, title: "Shared materials", folder: "/x/IAL/Nextcloud" } } },
 		]);
 
 		expect(new Set(multi.nodes.map((n) => n.id)).size).toBe(multi.nodes.length);
@@ -484,7 +502,35 @@ describe("graph layout edge cases and viewport", () => {
 		expect(iosCourse.subjectGroupLabel).toBe("IOS · Operating Systems");
 		expect(ialCourse.subjectContext).toEqual({ semester: SEMESTER, subject: "IAL", folder: "/x/IAL" });
 		expect(iosCourse.subjectContext).toEqual({ semester: SEMESTER, subject: "IOS", folder: "/x/IOS" });
-		expect(Math.hypot(ialCourse.x - iosCourse.x, ialCourse.y - iosCourse.y)).toBeGreaterThan(200);
+		const shared = multi.nodes.filter((n) => n.subjectGroup === `subj:${SEMESTER}/IAL/Nextcloud`);
+		expect(shared.map((n) => n.kind)).toEqual(["course", "section"]);
+		expect(shared[0]!.subjectGroupLabel).toBe("IAL · Shared materials");
+		expect(shared[0]!.subjectContext).toEqual({ semester: SEMESTER, subject: "IAL/Nextcloud", folder: "/x/IAL/Nextcloud" });
+		expect([ialCourse.subjectColor, iosCourse.subjectColor]).toEqual([undefined, 3]);
+	});
+
+	it("sizes an unrated document by its pages, and leaves it unrated", () => {
+		const item = (id: string, rating: number | null, attachments: string[]): Item => ({
+			id, address: id, number: "1", section: "s", kind: "note", title: id, path: `${id}.md`, status: "TRACKED", rating, done: false,
+			state: "not done", progress: null, source_url: null, subtasks: [],
+			attachments: attachments.map((path, k) => ({ id: `a${k}`, path, source_url: null, status: "local", diagnostic: null, pending_reviews: 0 })),
+		});
+		const layout = buildGraphLayout({
+			...empty,
+			sections: [{ id: "s", title: "S", path: null, source_url: null }],
+			items: [item("open", null, ["slides.pdf", "slides.pdf"]), item("rated", 3, []), item("unknown", null, [])],
+		});
+		const find = (of: typeof layout, id: string) => of.nodes.find((n) => n.id === `item:${id}`)!;
+		expect(find(layout, "open").files).toEqual(["open.md", "slides.pdf"]);
+
+		const pages: Record<string, number> = { "open.md": 1, "slides.pdf": 49, "rated.md": 100 };
+		const pagesOf = (node: GraphNode) => node.files!.reduce<number | null>((sum, f) => (f in pages ? (sum ?? 0) + pages[f]! : sum), null);
+		const sized = withPageEstimates(layout, pagesOf);
+		expect(find(sized, "open")).toMatchObject({ pages: 50, estimate: 5, r: nodeRadius(5), rating: null, dashed: true, tone: "unrated" });
+		expect(matchesFilter(find(sized, "open"), "unrated")).toBe(true);
+		expect(find(sized, "rated")).toMatchObject({ pages: 100, estimate: undefined, r: nodeRadius(3), rating: 3 });
+		expect(find(sized, "unknown")).toBe(find(layout, "unknown"));
+		expect(withPageEstimates(sized, pagesOf)).toBe(sized);
 	});
 
 	it("uses actual filenames for file items and replaces legacy crawl-file titles and generic file link labels", () => {

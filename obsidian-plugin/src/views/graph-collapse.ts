@@ -12,6 +12,8 @@ export const DEFAULT_MIN_GROUP_SIZE = 2;
 export const DEFAULT_BUDGET_HYSTERESIS = 0.15;
 export const SMALL_GRAPH_NODE_THRESHOLD = 30;
 const HYSTERESIS_DIST_FACTOR_SQ = 0.78 * 0.78;
+/** N children of one parent settle in a disc of about this radius times sqrt(N) (measured with the default forces). */
+const HIDDEN_CHILD_SPREAD = 42;
 
 export interface CollapsePoint {
 	x: number;
@@ -241,6 +243,7 @@ export function collapseGraph(
 		const rootNode = byId.get(rootId)!;
 		effectiveDepth.set(rootId, 0);
 		estPos.set(rootId, positions?.get(rootId) ?? { x: rootNode.x, y: rootNode.y });
+		const live = positions?.has(rootId) ?? false;
 		const queue: string[] = [rootId];
 		for (let head = 0; head < queue.length; head++) {
 			const id = queue[head]!;
@@ -257,20 +260,20 @@ export function collapseGraph(
 				byId.get(kids[0]!)?.kind === "item" &&
 				(childrenOf.get(kids[0]!)?.length ?? 0) >= 2;
 			const nextDepth = isSingleRootBridge ? 0 : depth + 1;
-			for (const cid of kids) {
-				if (effectiveDepth.has(cid)) continue;
+			// A hidden child grows out of its parent on the live graph, so it lands near it however far off its layout
+			// spot is. Taking that spot would call the children of a big group off screen, and expand them all at once.
+			const reach = live ? HIDDEN_CHILD_SPREAD * Math.sqrt(kids.length) : Infinity;
+			kids.forEach((cid, k) => {
+				if (effectiveDepth.has(cid)) return;
 				effectiveDepth.set(cid, nextDepth);
 				const cNode = byId.get(cid)!;
-				const known = positions?.get(cid);
-				estPos.set(
-					cid,
-					known ?? {
-						x: pPos.x + (cNode.x - node.x),
-						y: pPos.y + (cNode.y - node.y),
-					},
-				);
+				const dx = cNode.x - node.x;
+				const dy = cNode.y - node.y;
+				const far = Math.hypot(dx, dy);
+				const shrink = far > reach ? (reach * Math.sqrt((k + 1) / kids.length)) / far : 1;
+				estPos.set(cid, positions?.get(cid) ?? { x: pPos.x + dx * shrink, y: pPos.y + dy * shrink });
 				queue.push(cid);
-			}
+			});
 		}
 	}
 

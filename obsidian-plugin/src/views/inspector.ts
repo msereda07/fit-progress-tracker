@@ -1,6 +1,7 @@
 import { FileSystemAdapter, ItemView, Notice, normalizePath, setIcon, SliderComponent, TFile, ToggleComponent } from "obsidian";
 import type { Plugin, WorkspaceLeaf } from "obsidian";
 import type { Backend } from "../backend";
+import type { PageCounts } from "../page-count";
 import { openInObsidianBrowser } from "./browser";
 import {
 	addSubtaskMutation,
@@ -17,6 +18,7 @@ import {
 	type ItemModel,
 	type LinkModel,
 	type Mutation,
+	type PanelModel,
 	type Selection,
 	type SummaryModel,
 } from "./inspector-model";
@@ -37,8 +39,12 @@ export interface InspectorDeps {
 	importNode?(context: { semester: string; subject: string }, target: { url: string; parentId: string | null }): Promise<void>;
 	/** Asked before an item is removed; false keeps it. */
 	confirmDelete?(context: { semester: string; subject: string }, itemId: string): Promise<boolean>;
-	/** Download deleted files of a shared list again (paths as in `SharedDeleted`). */
+	/** Download files of a shared list that are not here, also deleted ones (paths as in `SharedDeleted`). */
 	downloadDeleted?(context: { semester: string; subject: string }, paths: string[]): Promise<void>;
+	/** Page counts of documents, which suggest a rating for an unrated item. */
+	pages?: PageCounts;
+	/** Reads a subject's list. Default: from the backend, which knows only what is downloaded. */
+	listItems?(semester: string, subject: string): Promise<InspectorSnapshot>;
 }
 
 export interface InspectorHandle {
@@ -58,6 +64,8 @@ export class InspectorView extends ItemView {
 	/** Downloading deleted files again; other items stay editable meanwhile. */
 	private downloading = false;
 	private addingSubtask = false;
+	/** The user moved the slider and did not rate yet. */
+	private sliderMoved = false;
 	private loading = 0;
 
 	constructor(leaf: WorkspaceLeaf, deps: InspectorDeps) {
@@ -96,6 +104,7 @@ export class InspectorView extends ItemView {
 		this.selection = selection;
 		this.error = null;
 		this.addingSubtask = false;
+		this.sliderMoved = false;
 		if (subjectChanged) this.snapshot = null;
 		await this.reload();
 	}
@@ -112,7 +121,7 @@ export class InspectorView extends ItemView {
 		}
 		this.render();
 		try {
-			const snapshot = await this.deps.backend().listItems(selection.semester, selection.subject);
+			const snapshot = await this.read(selection);
 			if (token !== this.loading) return;
 			this.snapshot = snapshot;
 		} catch (error) {
@@ -121,6 +130,27 @@ export class InspectorView extends ItemView {
 			this.loadError = describeError(error);
 		}
 		this.render();
+		await this.countPages();
+	}
+
+	private read({ semester, subject }: Selection): Promise<InspectorSnapshot> {
+		return this.deps.listItems ? this.deps.listItems(semester, subject) : this.deps.backend().listItems(semester, subject);
+	}
+
+	private model(): PanelModel {
+		return panelModel(this.snapshot, this.selection, new Date(), (files) => this.deps.pages?.total(files) ?? null);
+	}
+
+	/** Counts the pages of the selected item when the graph did not do it yet, and shows them. */
+	private async countPages(): Promise<void> {
+		const before = this.model();
+		if (!this.deps.pages || before.state !== "item") return;
+		const token = this.loading;
+		await this.deps.pages.count(before.item.files);
+		const now = this.model();
+		if (token !== this.loading || now.state !== "item" || now.item.pagesLabel === before.item.pagesLabel) return;
+		// Never move a slider or empty a field that is in use; the next redraw shows the pages.
+		if (!this.sliderMoved && !this.addingSubtask) this.render();
 	}
 
 	private async mutate(mutation: Mutation): Promise<void> {
@@ -137,7 +167,7 @@ export class InspectorView extends ItemView {
 		} catch (error) {
 			this.error = describeError(error);
 			try {
-				const snapshot = await this.deps.backend().listItems(selection.semester, selection.subject);
+				const snapshot = await this.read(selection);
 				if (token === this.loading) this.snapshot = snapshot;
 			} catch {
 				// keep the previous snapshot; the write error above is the one to show
@@ -170,7 +200,7 @@ export class InspectorView extends ItemView {
 			return;
 		}
 
-		const model = panelModel(this.snapshot, this.selection, new Date());
+		const model = this.model();
 		if (model.summary) this.renderSummary(root, model.summary);
 		if (model.state === "item") {
 			this.renderItem(root, model.item);
@@ -281,6 +311,7 @@ export class InspectorView extends ItemView {
 
 		// Live preview while dragging; the write happens once on release.
 		slider.sliderEl.addEventListener("input", () => {
+			this.sliderMoved = true;
 			const current = Number(slider.sliderEl.value);
 			const fill = (current - item.slider.min) / (item.slider.max - item.slider.min);
 			slider.sliderEl.style.setProperty("--fit-fill", `${fill * 100}%`);
@@ -288,8 +319,13 @@ export class InspectorView extends ItemView {
 			value.removeClass("is-unrated");
 		});
 		slider.sliderEl.addEventListener("change", () => {
+			this.sliderMoved = false;
 			void this.mutate(rateMutation(item.ref, Number(slider.sliderEl.value)));
 		});
+
+		if (item.pagesLabel !== null) {
+			rating.createDiv({ text: item.pagesLabel, cls: "fit-inspector-small fit-inspector-muted" });
+		}
 
 		if (item.unrated) {
 			const rate = rating.createEl("button", {
@@ -431,15 +467,19 @@ export class InspectorView extends ItemView {
 		setIcon(typePill.createSpan({ cls: "fit-inspector-type-icon" }), link.icon);
 		typePill.createSpan({ text: link.typeLabel });
 		titles.createDiv({ text: link.title, cls: "fit-inspector-item-title" });
-		titles.createDiv({ text: link.url, cls: "fit-inspector-small fit-inspector-muted fit-inspector-url" });
+		titles.createDiv({
+			text: link.remote === null ? link.url : [link.remote.path, link.remote.sizeLabel].filter(Boolean).join(", "),
+			cls: "fit-inspector-small fit-inspector-muted fit-inspector-url",
+		});
 
 		if (this.deps.importNode) {
 			const importBtn = section.createEl("button", { cls: "mod-cta fit-inspector-open-note" });
 			setIcon(importBtn.createSpan({ cls: "fit-inspector-button-icon" }), "download");
-			importBtn.createSpan({ text: this.busy ? "Importing…" : "Import node" });
+			importBtn.createSpan({ text: link.remote === null ? (this.busy ? "Importing…" : "Import node") : this.busy ? "Downloading…" : "Download" });
 			importBtn.disabled = this.busy;
 			importBtn.addEventListener("click", () => void this.importLink(link));
 		}
+		if (link.remote !== null) return;
 
 		const actions = root.createDiv({ cls: "fit-inspector-section fit-inspector-actions-block" });
 		const links = actions.createDiv({ cls: "fit-inspector-actions" });
@@ -459,21 +499,28 @@ export class InspectorView extends ItemView {
 		}
 	}
 
-	/** A folder of shared materials: its deleted files, each of which can be downloaded again. */
+	/** A folder of shared materials: its files that are not here, never downloaded or deleted, which can be downloaded. */
 	private renderFolder(root: HTMLElement, folder: FolderModel): void {
 		const section = root.createDiv({ cls: "fit-inspector-section" });
 		const head = section.createDiv({ cls: "fit-inspector-row" });
 		head.createDiv({ text: folder.title, cls: "fit-inspector-item-title" });
 		head.createSpan({ text: folder.countLabel, cls: "fit-inspector-small fit-inspector-muted" });
-		if (folder.deleted.length === 0) {
-			section.createDiv({ text: "No deleted files.", cls: "fit-inspector-muted" });
-			return;
-		}
 		const download = (parent: HTMLElement, text: string, label: string, paths: string[]): void => {
 			const button = parent.createEl("button", { text, cls: "fit-inspector-link", attr: { "aria-label": label } });
 			button.disabled = this.downloading || !this.deps.downloadDeleted;
 			button.addEventListener("click", () => void this.downloadDeleted(paths));
 		};
+		const { paths, sizeLabel } = folder.remote;
+		if (paths.length > 0) {
+			const remoteHead = section.createDiv({ cls: "fit-inspector-row" });
+			remoteHead.createSpan({ text: `On Nextcloud, not downloaded (${paths.length})`, cls: "fit-inspector-strong" });
+			remoteHead.createSpan({ text: sizeLabel, cls: "fit-inspector-small fit-inspector-muted" });
+			download(remoteHead, this.downloading ? "Downloading\u2026" : "Download", "Download all files of this folder that are only on Nextcloud", paths);
+		}
+		if (folder.deleted.length === 0) {
+			section.createDiv({ text: "No deleted files.", cls: "fit-inspector-muted" });
+			return;
+		}
 		const deletedHead = section.createDiv({ cls: "fit-inspector-row" });
 		deletedHead.createSpan({ text: `Deleted files (${folder.deleted.length})`, cls: "fit-inspector-strong" });
 		download(deletedHead, this.downloading ? "Downloading\u2026" : "Download all", "Download all deleted files", folder.deleted.map(({ path }) => path));
@@ -528,7 +575,7 @@ export class InspectorView extends ItemView {
 				{ semester: selection.semester, subject: selection.subject },
 				{ url: link.url, parentId: link.parentId },
 			);
-			this.snapshot = await this.deps.backend().listItems(selection.semester, selection.subject);
+			this.snapshot = await this.read(selection);
 		} catch (error) {
 			this.error = describeError(error);
 		} finally {
@@ -538,6 +585,7 @@ export class InspectorView extends ItemView {
 	}
 
 	private renderFooter(root: HTMLElement, summary: SummaryModel): void {
+		if (summary.manifestName === "") return;
 		const footer = root.createDiv({ cls: "fit-inspector-footer" });
 		setIcon(footer.createSpan({ cls: "fit-inspector-footer-icon" }), "check");
 		footer.createSpan({ text: `Saved to ${summary.manifestName}`, cls: "fit-inspector-small fit-inspector-muted" });

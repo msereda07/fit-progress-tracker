@@ -65,6 +65,11 @@ The plugin does not store your password.
 ### Study Graph
 
 - **Folder scoping & subject zones**: Click any folder in Obsidian's left File Explorer (or right-click → **Show folder in Study Graph**) to scope the graph to that semester, subject, or section. Multi-subject views group each subject into a tinted zone with a **Subjects** toolbar menu to center any subject.
+- **Subject map**: The legend under the graph lists the subjects of the semester. Click a subject to put it on the map or take it off; the others keep their place, and the choice is still there after a restart. In the graph of one subject, the same click starts a map. **All subjects** in the dropdown shows every subject.
+- **Nextcloud**: This button above the graph shows or hides the shared materials of the subjects on the graph. The choice is remembered.
+- **Nextcloud preview**: The search button next to it lists all subjects on the share. Choose one to see its files, also when the subject is not in your workspace. Files that are not downloaded are gray. Click a gray file to see its path and size, and click it again to download it. To download a folder, right-click it. To download everything, use **Download N files** above the graph.
+- **Live updates**: The graph redraws when a `<CODE>.toml` file of a subject on it changes, also when the CLI, a sync, or another editor changed it. For this, the study folder must be inside the vault.
+- **Size by pages**: An unrated document is drawn by an estimate from its page count (PDF, DOCX, PPTX, Markdown, and plain text): 10 pages are about 2/10, 50 pages about 5/10, and 200 or more 10/10. The node stays dashed and shows, for example, `~5`. The estimate is not written to your study files and does not count toward progress. To accept it, press **Rate** in the inspector.
 - **Gray nodes & depth-1 preview scan**: Unfetched links appear as gray nodes. Click a gray node once to scan its depth-1 children (highlighting newly discovered links without downloading files); click again to import. Press `Delete` or right-click a fetched node to remove its local file and turn it back into a link.
 - **Quick navigation**: Double-click a note or section hub to jump straight to that file or section.
 - **Freeze mode**: Click the snowflake button in the graph toolbar to pin the layout; dragging a node still gives it and its direct children brief local inertia before settling.
@@ -80,20 +85,24 @@ The plugin does not store your password.
 
 FIT students keep slides, notes, and past exams in a shared folder on `nextcloud.fit.vutbr.cz`. The plugin can download them into your vault, per subject.
 
-1. In the plugin settings, turn on **Show shared materials**.
-2. At **Share link**, click **Link...**, then **Add secret...**. Enter a name and paste the public link (`https://nextcloud.fit.vutbr.cz/s/...`).
-3. Open the **FIT subjects** panel (**FIT Tracker: Open subjects panel**) and turn on **Shared materials** under a subject.
-4. Select the folders and click **Download**. Recordings are off by default because they take many gigabytes.
+1. In the plugin settings, paste the public link (`https://nextcloud.fit.vutbr.cz/s/...`) into **Share link**.
+2. A dialog checks the link once and lists your subjects that have a folder, with their sizes. Choose the subjects and click **Download**.
+3. The **FIT subjects** panel opens and shows the progress. There you can turn **Shared materials** on or off for each subject.
+
+You can also download from the **Fetch** card. When the link is connected, **Fetch** also downloads the shared materials of the subjects that you select. The card shows the size of each subject and the total. To leave out the materials of a subject, turn off its **Nextcloud** switch. To download only the materials, turn on the switch and leave the subject itself unselected.
+
+To download only some folders of a subject, or its recordings, click **...** next to **Sync** and then **Choose folders**. Recordings are off by default because they take many gigabytes.
 
 - The files go into `<subject>/Nextcloud/` and have their own list, ratings, and progress. The progress of the subject itself does not change.
+- To keep all shared materials apart from your subjects, turn on **One folder for all subjects** in the settings. The files then go into `Nextcloud/<CODE>/` at the top of your workspace. The setting also moves the files that are already downloaded, and Obsidian updates the links to them. Materials of a subject that is not in your workspace always go there.
 - **Changes available** shows that the shared folder changed. Nothing downloads until you click **Sync**.
 - A sync never overwrites a file that you edited. It saves the server version next to it as `<name> (server YYYY-MM-DD)`.
 - To delete a local file, select it in the Study Graph and press `Delete`. The server copy stays. To get the file back, click its folder in the graph and use **Deleted files** in the inspector.
 - **Full check** (in the **...** menu) compares every file. Use it if you think that a change was missed.
 
-**Keep the link private.** Anyone who has it can also change and delete the shared files. The plugin only lists and downloads. It stores the link in Obsidian's secret storage, not in your notes or in `data.json`. On Linux, Obsidian encrypts it only if a system keyring is available.
+**Keep the link private.** Anyone who has it can also change and delete the shared files. The plugin only lists and downloads. It stores the link in Obsidian's secret storage, not in your notes or in `data.json`. On Linux, Obsidian encrypts it only if a system keyring is available. **Disconnect** in the settings forgets the link; downloaded files stay.
 
-The plugin contacts the server when Obsidian starts (if a subject of the selected semester is turned on), when you open the FIT subjects panel or click **Refresh** there, when you open the plugin settings, and when you download.
+The plugin contacts the server when Obsidian starts (if a subject of the selected semester is turned on), when you connect a link, when you first open the FIT subjects panel, the **Fetch** card, or the plugin settings, when you click **Refresh** in the panel, when you preview a subject in the graph, and when you download.
 
 ### Settings
 
@@ -105,8 +114,8 @@ The plugin contacts the server when Obsidian starts (if a subject of the selecte
 | Allowed content types | `Docs`, `Web`, `Images`, `Code`, `Video` (all enabled) | Resource types (`doc`, `web`, `img`, `code`, `video`) fetched automatically. |
 | Workspace root | the vault folder | The folder that contains the year folders, for example `2026-2027/`. |
 | Semester | the latest semester | `YEAR/TERM`, for example `2026-2027/winter`. |
-| Show shared materials | off | Adds the **Shared materials** switch to each subject. |
-| Share link | none | Name of the secret that holds the public Nextcloud link. |
+| Share link | none | Public Nextcloud link. Connecting it adds the **Nextcloud** switches to **Fetch** and the **Shared materials** switches to the FIT subjects panel. |
+| One folder for all subjects | off | Keeps shared materials in `Nextcloud/<CODE>/` at the top of the workspace instead of in `<subject>/Nextcloud/`. Changing it moves the downloaded files. |
 
 Keep the semester folders inside the vault. Obsidian can then open your notes.
 
@@ -159,7 +168,7 @@ Notes:
 - A live import opens Chrome or Chromium for the sign-in. To use a different browser, add `--browser /path/to/browser`.
 - `crawl` (and `import-web`) follows whitelisted links up to `--depth` and saves pages as Markdown alongside downloaded files; links outside the whitelist or depth limit remain recorded as links.
 - A re-import keeps your note edits, ratings, and completion. If the source page changed, the new version goes into a separate copy.
-- `nextcloud-check` and `nextcloud-sync` need `--json --session-stdin`. They read the share link as one JSON line from standard input, for example `{"v":1,"share":"https://nextcloud.fit.vutbr.cz/s/..."}`, so that it does not appear in the process list.
+- `nextcloud-check`, `nextcloud-list`, and `nextcloud-sync` need `--json --session-stdin`. They read the share link as one JSON line from standard input, for example `{"v":1,"share":"https://nextcloud.fit.vutbr.cz/s/..."}`, so that it does not appear in the process list.
 - Run `fit-progress-tracker` without a command to start the interactive shell.
 - Run `fit-progress-tracker --help` for all commands, including subtasks and folder adoption.
 
@@ -169,6 +178,7 @@ Notes:
 My Vault/
 ├── .obsidian/plugins/fit-tracker/
 ├── .fpt.toml                  app preferences, for example the selected semester
+├── Nextcloud/ISS/             shared materials, if they are kept in one folder
 └── 2026-2027/
     └── winter/
         └── IAL-Algorithms/

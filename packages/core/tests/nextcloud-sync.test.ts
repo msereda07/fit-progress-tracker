@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { NextcloudSyncResult } from "../src/contract";
 import { Engine } from "../src/engine";
-import { checkShare, checkSubject, type SharedLimits, type SharedRequest, syncShared } from "../src/import/nextcloud";
+import { checkShare, checkSubject, listShared, type SharedLimits, type SharedRequest, syncShared } from "../src/import/nextcloud";
 import type { ImportSink } from "../src/import/saved";
 import { readState } from "../src/storage/shared";
 import { makeRoot, put, read, SEM, snapshot } from "./helpers";
@@ -414,8 +414,10 @@ describe("checks", () => {
 			expect(s.server.take()).toEqual(["PROPFIND ", "PROPFIND 0_zaznamy"]);
 			return found;
 		};
-		expect(await check()).toEqual({
-			folders: 4,
+		const first = await check();
+		expect(first.folders).toContainEqual({ name: "kpo-z", size: 1 });
+		expect(first).toEqual({
+			folders: expect.objectContaining({ length: 4 }),
 			subjects: [
 				{ code: "IFJ", folders: [], synced: false, changed: false },
 				{ code: "ISS", folders: ["iss"], synced: false, changed: true },
@@ -430,12 +432,91 @@ describe("checks", () => {
 
 	it("should_show_what_can_be_chosen", async () => {
 		const s = await setup();
-		expect(await checkSubject(s.server.share(), join(s.root, DIR, "ISS.toml"))).toEqual({
+		expect(await checkSubject(s.server.share(), "ISS", s.root)).toEqual({
 			folder: "iss",
 			folders: [{ name: "1_lectures", size: 18 }, { name: "5_notes", size: 13 }],
 			loose: 9,
 			recordings: 5,
 			free: expect.any(Number),
 		});
+	});
+});
+
+describe("one folder for all shared materials", () => {
+	const APART = "Nextcloud/ISS";
+	const FULL = { skip: [], recordings: false };
+	const at = (root: string) => fs.readdirSync(join(root)).sort();
+
+	it("should_put_a_new_subject_there_and_find_it_like_one_in_its_subject_folder", async () => {
+		const s = await setup();
+		const own = snapshot(join(s.root, DIR));
+		expect((await s.sync({ separate: true })).folder).toBe(join(s.root, APART));
+		expect(snapshot(join(s.root, DIR))).toEqual(own);
+		expect(await s.paths()).toEqual(["1_lectures/01.pdf", "1_lectures/02.pdf", "5_notes/deep/er/notes.md", "readme.txt"]);
+
+		// The rest of the program neither knows nor needs the choice.
+		const [first] = (await s.engine.listItems(SEM, ADDRESS)).items;
+		await s.engine.rate({ semester: SEM, subject: ADDRESS, item: first?.id as string }, 4);
+		expect((await checkShare(s.server.share(), join(s.root, SEM))).subjects[0]).toMatchObject({ synced: true, changed: false });
+		await s.remove("readme.txt");
+		expect((await s.sync()).added).toEqual([]);
+		expect(await s.deleted()).toEqual(["readme.txt"]);
+		expect((await s.sync({ only: ["readme.txt"] })).added).toEqual(["readme.txt"]);
+		expect(fs.existsSync(join(s.root, SHARED))).toBe(false);
+	});
+
+	it("should_leave_files_where_they_are", async () => {
+		const s = await setup();
+		await s.sync();
+		s.server.files.set("iss/new.pdf", "new");
+		expect((await s.sync({ separate: true })).added).toEqual(["new.pdf"]);
+		expect(at(s.root)).toEqual(["2026-2027"]);
+		// Moved by hand, or by the plugin: one rename, and nothing downloads again.
+		fs.mkdirSync(join(s.root, "Nextcloud"));
+		fs.renameSync(join(s.root, SHARED), join(s.root, APART));
+		s.server.take();
+		expect(await s.sync()).toMatchObject({ added: [], updated: [], removed_on_server: [] });
+		expect(s.server.take().filter((r) => r.startsWith("GET"))).toEqual([]);
+	});
+
+	it("should_take_subjects_that_the_semester_does_not_have", async () => {
+		const s = await setup();
+		const sync = (code: string) => syncShared(s.server.share(), s.root, SEM, code, FULL, { maxFileBytes: 1_000_000n }, { event() {}, cancelled: () => false }, PLENTY);
+		expect((await sync("IAL")).added).toEqual(["other.pdf"]);
+		expect((await s.engine.listItems(SEM, "IAL/Nextcloud")).items.map((i) => i.path)).toEqual(["other.pdf"]);
+		expect((await s.engine.listSubjects(SEM)).map((x) => x.code)).toEqual(["ISS"]);
+		await expect(sync("IDM")).rejects.toThrow("nextcloud: no-folder");
+		await expect(s.engine.listItems(SEM, "../IAL/Nextcloud")).rejects.toThrow("code must be uppercase");
+		expect(at(join(s.root, "Nextcloud"))).toEqual(["IAL"]);
+		expect((await checkShare(s.server.share(), join(s.root, SEM))).subjects.map((x) => [x.code, x.synced, x.changed])).toEqual([["ISS", false, true], ["IAL", true, false]]);
+
+		// The subject may come later: its materials are found where they are.
+		await s.engine.createSubject(SEM, "IAL", "Algorithms");
+		expect((await s.engine.listItems(SEM, "IAL/Nextcloud")).items).toHaveLength(1);
+		expect((await sync("IAL")).added).toEqual([]);
+	});
+
+	it("should_not_take_over_a_folder_the_user_made", async () => {
+		const s = await setup();
+		put(s.root, `${APART}/mine.pdf`, "mine");
+		await expect(s.sync({ separate: true })).rejects.toThrow("was not made by FIT Tracker");
+		await expect(s.engine.listItems(SEM, ADDRESS)).rejects.toThrow("no shared materials yet");
+		expect(snapshot(join(s.root, "Nextcloud"))).toEqual({ "ISS/mine.pdf": "mine" });
+	});
+});
+
+describe("listShared", () => {
+	it("should_name_every_file_a_sync_could_store_and_download_none", async () => {
+		const s = await setup({ ...FILES, "iss/0_zaznamy/own.txt": "x", "iss/ISS.toml": "x", "iss/10.txt": "ten", "iss/9.txt": "nine" });
+		const found = await listShared(s.server.share(), "ISS");
+		expect(found.folder).toBe("iss");
+		expect(found.files).toEqual([
+			{ path: "1_lectures/01.pdf", size: 8 }, { path: "1_lectures/02.pdf", size: 8 }, { path: "5_notes/deep/er/notes.md", size: 11 },
+			{ path: "9.txt", size: 4 }, { path: "10.txt", size: 3 }, { path: "readme.txt", size: 9 },
+		]);
+		expect(s.server.take().filter((r) => !r.startsWith("PROPFIND"))).toEqual([]);
+		await s.sync();
+		expect(await s.paths()).toEqual(expect.arrayContaining(found.files.map((f) => f.path)));
+		await expect(listShared(s.server.share(), "IDM")).rejects.toThrow("nextcloud: no-folder");
 	});
 });

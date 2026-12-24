@@ -9,12 +9,13 @@ import type { Backend, ItemRef } from "../backend";
 import { BackendError } from "../backend";
 import type { GraphLink, Int, Item, ListItemsResult, Progress, SubjectRef } from "../contract";
 import { toNumber, toNumberOrNull } from "../num";
-import { deletedIn, formatBytes } from "../shared-model";
-import { NODE_TYPE_INFO, nodeType, type NodeType } from "./graph-layout";
+import { pagesText, ratingFromPages } from "../page-count";
+import { deletedIn, formatBytes, remoteLinks, remotePath, remoteUrl } from "../shared-model";
+import { NODE_TYPE_INFO, itemFiles, nodeType, notePath, type NodeType } from "./graph-layout";
 
 export const MIN_RATING = 1;
 export const MAX_RATING = 10;
-/** Slider position shown for an unrated item until the user rates it. */
+/** Slider position shown for an unrated item without a page count until the user rates it. */
 export const DEFAULT_RATING = 5;
 
 export const EMPTY_HINT = "Select a node to rate it, open its study note, or remove it.";
@@ -78,7 +79,7 @@ export interface SummaryModel {
 	unratedNote: string | null;
 	/** null for shared materials, which are synced and not imported. */
 	localUpdate: { kind: LocalUpdateKind; label: string } | null;
-	/** Manifest file name for the "Saved to" footer, e.g. "IAL.toml". */
+	/** Manifest file name for the "Saved to" footer, e.g. "IAL.toml"; "" when nothing is downloaded yet. */
 	manifestName: string;
 }
 
@@ -104,6 +105,9 @@ export interface ItemModel {
 	slider: { min: number; max: number; value: number; fill: number };
 	/** "7 / 10", or "Unrated". */
 	ratingLabel: string;
+	/** Absolute paths of the item's documents, and their pages: "42 pages", or "42 pages, about 5/10" while unrated. */
+	files: string[];
+	pagesLabel: string | null;
 	done: boolean;
 	/** Items with subtasks derive completion from them, so the toggle is read-only. */
 	doneLocked: boolean;
@@ -132,6 +136,8 @@ export interface LinkModel {
 	parentId: string | null;
 	reason: string;
 	reasonLabel: string;
+	/** Set for a file that is only on Nextcloud: its path there, and its size. */
+	remote: { path: string; sizeLabel: string } | null;
 }
 
 export interface FolderModel {
@@ -140,6 +146,8 @@ export interface FolderModel {
 	countLabel: string;
 	/** Files deleted here that can be downloaded again; `name` is relative to the folder. */
 	deleted: { path: string; name: string; sizeLabel: string }[];
+	/** Files in here, at any depth, that are only on Nextcloud. */
+	remote: { paths: string[]; sizeLabel: string };
 }
 
 export type PanelModel =
@@ -256,7 +264,10 @@ function moodleUrl(item: Item): string | null {
 	return item.source_url ?? item.attachments.find((a) => a.source_url !== null)?.source_url ?? null;
 }
 
-export function itemModel(snapshot: InspectorSnapshot, selection: ItemSelection, item: Item): ItemModel {
+/** Pages of these files together as far as they are counted, or null. */
+export type PagesOf = (files: readonly string[]) => number | null;
+
+export function itemModel(snapshot: InspectorSnapshot, selection: ItemSelection, item: Item, pagesOf: PagesOf = () => null): ItemModel {
 	const ref: ItemRef = {
 		semester: selection.semester,
 		subject: selection.subject,
@@ -264,7 +275,10 @@ export function itemModel(snapshot: InspectorSnapshot, selection: ItemSelection,
 		item: itemSelector(item),
 	};
 	const sectionTitle = snapshot.sections.find((s) => s.id === item.section)?.title ?? item.section;
-	const value = toNumber(item.rating ?? DEFAULT_RATING);
+	const files = itemFiles(item).map((file) => notePath(snapshot.subject.folder, file));
+	const pages = pagesOf(files);
+	const estimate = item.rating === null && pages !== null ? ratingFromPages(pages) : null;
+	const value = toNumber(item.rating ?? estimate ?? DEFAULT_RATING);
 	const type = nodeType(item.path, item.source_url, item.node_type);
 	const info = NODE_TYPE_INFO[type];
 	const subtasks: SubtaskModel[] = item.subtasks.map((sub) => ({
@@ -290,6 +304,8 @@ export function itemModel(snapshot: InspectorSnapshot, selection: ItemSelection,
 		unrated: item.rating === null,
 		slider: { min: MIN_RATING, max: MAX_RATING, value, fill: sliderFill(value) },
 		ratingLabel: item.rating === null ? "Unrated" : `${item.rating} / ${MAX_RATING}`,
+		files,
+		pagesLabel: pages === null ? null : `${pagesText(pages)}${estimate === null ? "" : `, about ${estimate}/${MAX_RATING}`}`,
 		done: item.state === "done",
 		doneLocked: subtasks.length > 0,
 		subtasks,
@@ -328,6 +344,8 @@ function linkReasonLabel(reason: string): string {
 			return "Deleted from graph (link kept)";
 		case "removed":
 			return "Removed from panel (link kept)";
+		case "remote":
+			return "On Nextcloud, not downloaded";
 		default:
 			return "Not imported yet";
 	}
@@ -348,6 +366,7 @@ export function linkModel(selection: LinkSelection, stored: GraphLink | null): L
 		parentId: stored?.parent ?? selection.parentId ?? null,
 		reason,
 		reasonLabel: linkReasonLabel(reason),
+		remote: remotePath(url) === null ? null : { path: remotePath(url)!, sizeLabel: stored?.size === undefined ? "" : formatBytes(stored.size) },
 	};
 }
 
@@ -358,6 +377,7 @@ export function folderModel(snapshot: InspectorSnapshot, selection: FolderSelect
 	const count = snapshot.items.filter((item) => section === undefined || item.section === section.id).length;
 	// A section of a shared list is named after its folder and has no path of its own.
 	const inside = section === undefined ? "" : `${section.path ?? section.title}/`;
+	const remote = remoteLinks(snapshot).filter((link) => section === undefined || link.parent === section.id);
 	return {
 		title: section?.title ?? snapshot.subject.title ?? "",
 		countLabel: `${count} ${count === 1 ? "file" : "files"}`,
@@ -366,22 +386,26 @@ export function folderModel(snapshot: InspectorSnapshot, selection: FolderSelect
 			name: path.startsWith(inside) ? path.slice(inside.length) : path,
 			sizeLabel: size === null ? "" : formatBytes(size),
 		})),
+		remote: {
+			paths: remote.map((link) => remotePath(link.url)!),
+			sizeLabel: formatBytes(remote.reduce((sum, link) => sum + (link.size ?? 0), 0)),
+		},
 	};
 }
 
-export function panelModel(snapshot: InspectorSnapshot | null, selection: Selection | null, now: Date): PanelModel {
+export function panelModel(snapshot: InspectorSnapshot | null, selection: Selection | null, now: Date, pagesOf?: PagesOf): PanelModel {
 	if (!snapshot || !selection) return { state: "empty", summary: null, message: EMPTY_HINT };
 	const summary = summaryModel(snapshot, selection.semester, now);
 	if (isLinkSelection(selection)) {
 		const stored = findLink(snapshot.links, selection);
-		// If the link was imported into an item with the same source_url, switch to showing that item.
+		// If the link was imported into an item with the same source_url (or path, on Nextcloud), switch to showing that item.
 		if (!stored) {
-			const promoted = snapshot.items.find((i) => i.source_url === selection.url);
+			const promoted = snapshot.items.find((i) => i.source_url === selection.url || itemFiles(i).some((path) => remoteUrl(path) === selection.url));
 			if (promoted) {
 				return {
 					state: "item",
 					summary,
-					item: itemModel(snapshot, { semester: selection.semester, subject: selection.subject, section: promoted.section, address: itemSelector(promoted) }, promoted),
+					item: itemModel(snapshot, { semester: selection.semester, subject: selection.subject, section: promoted.section, address: itemSelector(promoted) }, promoted, pagesOf),
 				};
 			}
 			// If it had a manifest linkId and is no longer present, it was removed completely.
@@ -398,7 +422,7 @@ export function panelModel(snapshot: InspectorSnapshot | null, selection: Select
 	}
 	const item = findItem(snapshot.items, selection);
 	if (!item) return { state: "missing", summary, message: "This item is no longer in the subject. Select another node." };
-	return { state: "item", summary, item: itemModel(snapshot, selection, item) };
+	return { state: "item", summary, item: itemModel(snapshot, selection, item, pagesOf) };
 }
 
 // ---- mutations ----

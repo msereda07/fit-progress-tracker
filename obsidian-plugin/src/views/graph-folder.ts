@@ -91,10 +91,12 @@ export function resolveFolderTarget(folderPath: string, subjects: readonly Known
 		}
 	}
 
-	// A subject's shared materials are shown on their own, not in the map of all subjects.
-	const descendants = normalizedSubjects.filter((subj) => sharedCode(subj.subject) === null).filter(
+	const inside = normalizedSubjects.filter(
 		(subj) => norm === "" || (subj.vaultPath !== "" && subj.vaultPath.startsWith(`${norm}/`)),
 	);
+	// Shared materials are not part of the map of all subjects. A folder that holds nothing else shows them.
+	const own = inside.filter((subj) => sharedCode(subj.subject) === null);
+	const descendants = own.length > 0 ? own : inside;
 	if (descendants.length > 0) {
 		return { kind: "ancestor", folderPath: norm, subjects: descendants };
 	}

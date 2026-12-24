@@ -1,8 +1,12 @@
-import { isAbsolute, join } from "path";
-import { App, FileSystemAdapter, Notice, Plugin, PluginSettingTab, SecretComponent, Setting, TFolder, WorkspaceLeaf, normalizePath } from "obsidian";
+import { existsSync } from "fs";
+import { mkdir, rename, rmdir } from "fs/promises";
+import { dirname, isAbsolute, join, relative } from "path";
+import { App, FileSystemAdapter, Notice, Plugin, PluginSettingTab, Setting, TFolder, WorkspaceLeaf, loadPdfJs, normalizePath } from "obsidian";
+import { NEXTCLOUD_ORIGIN, shareToken } from "../../packages/core/src/shared/nextcloud";
 import { SHARED_DIR, sharedAddress } from "../../packages/core/src/storage/shared";
 import { Backend } from "./backend";
-import { hasSharedList, parseSharedSettings, type SharedSettings } from "./shared-model";
+import { PageCounts, type PdfReader } from "./page-count";
+import { parseSharedSettings, remotePath, type SharedSettings } from "./shared-model";
 import { SubjectsView, VIEW_TYPE_SUBJECTS } from "./view";
 import { InspectorView, VIEW_TYPE_INSPECTOR, register as registerInspector } from "./views/inspector";
 import { VIEW_TYPE_GRAPH, focusGraphFolder, openGraph, refreshGraphs, register as registerGraph } from "./views/graph";
@@ -54,6 +58,9 @@ export interface FitTrackerSettings {
 /** File name of the bundled TS CLI, installed next to main.js. */
 export const BUNDLED_CLI = "fpt-cli.mjs";
 
+/** Page counts of documents, next to main.js: they can always be counted again, so they are not in data.json. */
+export const PAGE_COUNTS = "page-counts.json";
+
 /** Range of the crawl depth setting. */
 export const MAX_DEPTH = 5;
 
@@ -69,6 +76,28 @@ const DEFAULT_SETTINGS: FitTrackerSettings = {
 	shared: parseSharedSettings(null),
 };
 
+/** Reads PDF files with Obsidian's own PDF.js. A broken or encrypted file rejects; nothing is shown for it. */
+async function openPdfs(): Promise<PdfReader> {
+	interface PdfWorker { destroy(): void }
+	const pdfjs = (await loadPdfJs()) as {
+		PDFWorker: new () => PdfWorker;
+		getDocument(source: { data: Uint8Array; worker: PdfWorker; verbosity: number }): { promise: Promise<{ numPages: number }>; destroy(): Promise<void> };
+	};
+	// Without it PDF.js starts a new worker for every file, which takes far longer than the counting.
+	const worker = new pdfjs.PDFWorker();
+	return {
+		pages: async (data) => {
+			const task = pdfjs.getDocument({ data, worker, verbosity: 0 });
+			try {
+				return (await task.promise).numPages;
+			} finally {
+				await task.destroy();
+			}
+		},
+		close: () => worker.destroy(),
+	};
+}
+
 export default class FitTrackerPlugin extends Plugin {
 	settings: FitTrackerSettings = { ...DEFAULT_SETTINGS };
 	/** Most recently clicked folder path in Obsidian's left File Explorer (vault-relative, normalized). */
@@ -79,25 +108,29 @@ export default class FitTrackerPlugin extends Plugin {
 		await this.loadSettings();
 
 		const openSettings = (): void => {
-			const settingApi = (this.app as unknown as { setting?: { open?: () => void; openTabById?: (id: string) => void } }).setting;
-			settingApi?.open?.();
-			settingApi?.openTabById?.(this.manifest.id);
+			this.settingApi()?.open?.();
+			this.settingApi()?.openTabById?.(this.manifest.id);
 		};
 		this.shared = new SharedMaterials(this.app, {
 			backend: () => this.backend(),
 			settings: () => this.settings.shared,
 			saveSettings: () => this.saveSettings(),
 			openSettings,
+			showSubjects: () => this.showSubjects(),
 			openGraph: (semester, subject) => void openGraph(this, { semester, subject }),
 			changed: () => {
 				for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_SUBJECTS)) {
 					if (leaf.view instanceof SubjectsView) leaf.view.paintShared();
+				}
+				for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_START)) {
+					if (leaf.view instanceof StartView) leaf.view.renderCatalogSection();
 				}
 			},
 			synced: async (semester, subject) => {
 				await this.syncVault(semester, subject);
 				await this.refreshViews();
 			},
+			move: (from, to) => this.moveFolder(from, to),
 		});
 		this.register(() => this.shared.dispose());
 
@@ -121,6 +154,8 @@ export default class FitTrackerPlugin extends Plugin {
 			{ semester, subject }: { semester: string; subject: string },
 			target: { url: string; parentId: string | null },
 		): Promise<void> => {
+			const remote = remotePath(target.url);
+			if (remote !== null) return this.shared.download(semester, subject, [remote]);
 			const moodlePayload = moodle.state === "connected" ? await moodle.payload().catch(() => null) : null;
 			const session = withSiteCookies(moodlePayload, await sites.cookies());
 			await this.backend().importNode(session, semester, subject, target.url, target.parentId, () => {}).done;
@@ -138,18 +173,38 @@ export default class FitTrackerPlugin extends Plugin {
 			return this.backend().scanNode(session, semester, subject, url);
 		};
 
+		const pages = this.pageCounts();
 		const inspector = registerInspector(this, {
 			backend: () => this.backend(),
+			pages,
 			openGraph: (semester, subject) => openGraph(this, { semester, subject }),
 			openUrl,
 			openSettings,
 			importNode,
 			confirmDelete: ({ semester, subject }, itemId) => this.shared.confirmDelete(semester, subject, itemId),
 			downloadDeleted: ({ semester, subject }, paths) => this.shared.download(semester, subject, paths),
+			listItems: (semester, subject) => this.shared.listItems(semester, subject),
 		});
 
 		registerGraph(this, {
 			backend: () => this.backend(),
+			pages,
+			nextcloud: {
+				connected: () => this.shared.connected(),
+				load: (code, again) => this.shared.load(code, again),
+				withRemote: (semester, code, local) => this.shared.withRemote(semester, code, local),
+				fetch: (semester, code, onEvent, all) => this.shared.fetch(semester, code, onEvent, all),
+				download: (semester, subject, paths) => this.shared.download(semester, subject, paths),
+				pick: async (shown) => {
+					const semester = shown ?? (await this.currentSemester());
+					if (semester === "") {
+						new Notice("Add a semester in the study workspace first.");
+						return null;
+					}
+					const code = await this.shared.pick(semester);
+					return code === null ? null : { semester, subject: sharedAddress(code) };
+				},
+			},
 			openUrl,
 			scanNode,
 			importNode,
@@ -235,6 +290,7 @@ export default class FitTrackerPlugin extends Plugin {
 
 		const start = registerStart(this, {
 			moodle,
+			shared: this.shared,
 			signIn: (request, context) => sites.signIn(request, context),
 			siteCookies: () => sites.cookies(),
 			rememberDevice: () => this.settings.rememberDevice,
@@ -302,24 +358,45 @@ export default class FitTrackerPlugin extends Plugin {
 		return this.settings.semester || ((await this.backend().listSemesters()).at(-1) ?? "");
 	}
 
-	/** Lists all tracked subjects and their shared lists across semesters as vault-relative folder paths. */
+	/** Lists all tracked subjects and the shared lists across semesters as vault-relative folder paths. */
 	private async collectKnownSubjectFolders(): Promise<KnownSubjectFolder[]> {
 		const backend = this.backend();
 		const base = this.vaultBasePath();
-		const semesters = await backend.listSemesters().catch(() => [] as string[]);
-		const perSemester = await Promise.all(
-			semesters.map(async (semester) => {
-				const subjects = await backend.listSubjects(semester).catch(() => []);
-				return subjects.flatMap((s) => {
-					const vaultPath = normalizeFolderPath(toVaultPath(s.folder, base));
-					return [
-						{ semester, subject: s.code, vaultPath },
-						...(hasSharedList(s) ? [{ semester, subject: sharedAddress(s.code), vaultPath: `${vaultPath}/${SHARED_DIR}` }] : []),
-					];
-				});
-			}),
-		);
-		return perSemester.flat();
+		const found = new Map<string, KnownSubjectFolder>();
+		const add = (semester: string, subject: string): void => {
+			const folder = backend.folderOf(semester, subject);
+			if (folder === null) return;
+			const vaultPath = normalizeFolderPath(toVaultPath(folder, base));
+			if (!found.has(vaultPath)) found.set(vaultPath, { semester, subject, vaultPath });
+		};
+		// The newest first: subjects of two years can have the same shared materials.
+		for (const semester of (await backend.listSemesters().catch(() => [] as string[])).reverse()) {
+			const subjects = await backend.listSubjects(semester).catch(() => []);
+			for (const { code } of subjects) {
+				add(semester, code);
+				if (this.shared.hasList(semester, code)) add(semester, sharedAddress(code));
+			}
+		}
+		const current = await this.currentSemester();
+		if (current !== "") for (const code of backend.separateCodes()) add(current, sharedAddress(code));
+		return [...found.values()];
+	}
+
+	/** Moves a folder of the workspace. In the vault Obsidian does it, which also keeps links to its files right. */
+	private async moveFolder(from: string, to: string): Promise<void> {
+		const { vault, fileManager } = this.app;
+		const base = this.vaultBasePath();
+		const [source, target] = [toVaultPath(from, base), toVaultPath(to, base)];
+		const folder = isAbsolute(source) || isAbsolute(target) ? null : vault.getAbstractFileByPath(source);
+		if (folder === null) {
+			await mkdir(dirname(to), { recursive: true });
+			await rename(from, to);
+		} else {
+			if (!existsSync(dirname(to))) await vault.createFolder(dirname(target));
+			await fileManager.renameFile(folder, target);
+		}
+		// Only an empty one goes.
+		if (relative(this.workspaceRoot(), dirname(from)) === SHARED_DIR) await rmdir(dirname(from)).catch(() => {});
 	}
 
 	private async handleFolderSelection(folderPath: string, openIfClosed: boolean): Promise<void> {
@@ -356,6 +433,13 @@ export default class FitTrackerPlugin extends Plugin {
 		return base !== "" && dir ? join(base, dir, BUNDLED_CLI) : "";
 	}
 
+	/** Undefined when the plugin folder is unknown (non-filesystem vault). */
+	private pageCounts(): PageCounts | undefined {
+		const base = this.vaultBasePath();
+		const dir = this.manifest.dir;
+		return base !== "" && dir ? new PageCounts({ cacheFile: join(base, dir, PAGE_COUNTS), base, openPdfs }) : undefined;
+	}
+
 	workspaceRoot(): string {
 		return this.settings.workspaceRoot.trim() || this.vaultBasePath();
 	}
@@ -367,6 +451,7 @@ export default class FitTrackerPlugin extends Plugin {
 			allowUrls: this.settings.allowUrls,
 			allowTypes: this.settings.allowTypes,
 			cleanNames: this.settings.cleanNames,
+			separateShared: this.settings.shared.separate,
 			root: this.workspaceRoot(),
 			onStudyChanged: async () => { await this.refreshViews(); },
 		});
@@ -379,6 +464,17 @@ export default class FitTrackerPlugin extends Plugin {
 				await backend.projectNotes(semester, subject.code);
 			}
 		}
+	}
+
+	/** Obsidian's settings window; not part of its public API. */
+	private settingApi(): { open?: () => void; close?: () => void; openTabById?: (id: string) => void } | undefined {
+		return (this.app as unknown as { setting?: ReturnType<FitTrackerPlugin["settingApi"]> }).setting;
+	}
+
+	/** Leaves the settings for the FIT subjects panel. */
+	showSubjects(): void {
+		this.settingApi()?.close?.();
+		void this.activateView();
 	}
 
 	async activateView(): Promise<void> {
@@ -401,7 +497,8 @@ export default class FitTrackerPlugin extends Plugin {
 		if (isAbsolute(semesterFolder)) return; // the workspace is outside this vault
 		let targetFolder = semesterFolder;
 		if (subject) {
-			const candidate = toVaultPath(join(this.workspaceRoot(), semester, subject), base);
+			const folder = this.backend().folderOf(semester, subject);
+			const candidate = folder === null ? semesterFolder : toVaultPath(folder, base);
 			if (!isAbsolute(candidate) && (await adapter.exists(candidate))) {
 				targetFolder = candidate;
 			}
@@ -607,33 +704,70 @@ class FitTrackerSettingTab extends PluginSettingTab {
 
 	private displayShared(): void {
 		const { containerEl } = this;
-		const { shared } = this.plugin.settings;
+		const { shared } = this.plugin;
+		const connected = shared.connected();
 		new Setting(containerEl).setName("Shared materials (Nextcloud)").setHeading();
+		const row = new Setting(containerEl).setName("Share link");
+		const semester = (): Promise<string> => this.plugin.currentSemester().catch(() => "");
+		// Must not return the row: a Setting has its own `then`, so a promise of one never settles and Obsidian hangs.
+		const describe = async (): Promise<void> => {
+			row.setDesc(
+				connected
+					? "Checking the link..."
+					: "Paste the public link to the shared folder. It is checked once, and then you choose which subjects to download.",
+			);
+			if (connected) row.setDesc(await shared.status(await semester()));
+		};
+		void describe();
+		row.addText((text) => {
+			const submit = async (): Promise<void> => {
+				const link = text.getValue();
+				if (link.trim() === "") return;
+				if (shareToken(link) === null) {
+					row.setDesc(`This is not a link of the form ${NEXTCLOUD_ORIGIN}/s/...`);
+					return;
+				}
+				text.setValue("");
+				void describe();
+				if (await shared.connect(link, await semester())) this.display();
+			};
+			text.setPlaceholder(connected ? "Paste a new link to replace it" : `${NEXTCLOUD_ORIGIN}/s/...`);
+			text.inputEl.type = "password";
+			text.inputEl.ariaLabel = "Share link";
+			text.inputEl.addEventListener("change", () => void submit());
+			// The pasted text is in the field a moment later.
+			text.inputEl.addEventListener("paste", () => window.setTimeout(() => void submit()));
+		});
 		new Setting(containerEl)
-			.setName("Show shared materials")
-			.setDesc("Adds a switch to each subject in the FIT subjects panel. It downloads the subject's files from the shared folder on nextcloud.fit.vutbr.cz. Nothing on the server is changed.")
+			.setName("One folder for all subjects")
+			.setDesc(
+				`On: everything from Nextcloud is in ${SHARED_DIR}/<subject> at the top of your workspace. Off: each subject has its own ${SHARED_DIR} folder; ` +
+					"only subjects that are not in your workspace stay at the top. Files that are already downloaded are moved.",
+			)
 			.addToggle((toggle) =>
-				toggle.setValue(shared.enabled).onChange(async (value) => {
-					shared.enabled = value;
-					await this.plugin.saveSettings();
+				toggle.setValue(this.plugin.settings.shared.separate).onChange(async (on) => {
+					toggle.setDisabled(true);
+					try {
+						const stayed = await shared.setSeparate(on);
+						if (stayed.length > 0) new Notice(`Not moved, because the new folder already exists: ${stayed.join(", ")}`);
+					} catch (error) {
+						new Notice(`FIT Tracker: ${error instanceof Error ? error.message : String(error)}`);
+					}
+					await this.plugin.refreshViews();
 					this.display();
 				}),
 			);
-		if (!shared.enabled) return;
-		const link = new Setting(containerEl).setName("Share link");
-		const report = async (): Promise<void> => {
-			link.setDesc("Checking the link...");
-			const status = await this.plugin.shared.status(await this.plugin.currentSemester());
-			link.setDesc(`${status} Keep this link private: it also lets others change the shared files.`);
-		};
-		link.addComponent((el) =>
-			new SecretComponent(this.app, el).setValue(shared.secret).onChange(async (name) => {
-				shared.secret = name;
-				await this.plugin.saveSettings();
-				await report();
-			}),
+		if (!connected) return;
+		row.addButton((button) => button.setButtonText("Choose subjects").setCta().onClick(() => this.plugin.showSubjects()));
+		row.addButton((button) =>
+			button
+				.setButtonText("Disconnect")
+				.setTooltip("Forget the link. Downloaded files stay.")
+				.onClick(async () => {
+					await shared.disconnect();
+					this.display();
+				}),
 		);
-		void report();
 	}
 
 	hide(): void {

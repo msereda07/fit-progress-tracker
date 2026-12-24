@@ -5,7 +5,7 @@ import * as nodePath from "node:path";
 import type { TomlDocument } from "../toml/document";
 import { load, replaceChecked } from "./manifest";
 import { type Progress, refreshProgress } from "./progress";
-import { sharedCode, sharedManifest } from "./shared";
+import { SHARED_DIR, sharedCode, sharedList } from "./shared";
 import { checkCode, comparePaths, ioError, isCode, isNotFound, readEntries, rustJoin, safePath, semesterParts } from "./workspace";
 
 export function absolute(path: string): string {
@@ -72,14 +72,25 @@ export function saveProgress(path: string, doc: TomlDocument, original: Uint8Arr
 	return stats;
 }
 
-/** The manifest of `subject`: a code (`ISS`), or `ISS/Nextcloud` for that subject's shared materials. */
+/** The shared lists that are not in a subject's folder: `Nextcloud/<CODE>/<CODE>.toml`. */
+export const separateLists = (root: string): string[] => subjectManifests(rustJoin(root, SHARED_DIR));
+
+/** The manifest of `subject`: a code (`ISS`), or `ISS/Nextcloud` for its shared materials, also without the subject itself. */
 export function selectedManifest(root: string, semester: string, subject: string): string {
 	const shared = sharedCode(subject);
 	if (shared !== null) {
-		const path = sharedManifest(selectedManifest(root, semester, shared));
+		const own = findManifest(root, semester, shared);
+		const path = sharedList(root, own === undefined ? null : nodePath.dirname(own), shared);
 		if (path === null) throw new Error(`subject has no shared materials yet: ${shared}`);
 		return path;
 	}
+	const selected = findManifest(root, semester, subject);
+	if (selected === undefined) throw new Error(`subject not found: ${subject}`);
+	return selected;
+}
+
+/** The manifest of the subject with this code, or undefined when the semester does not have it. */
+export function findManifest(root: string, semester: string, subject: string): string | undefined {
 	const dir = semesterDir(root, semester);
 	checkCode(subject);
 	let selected: string | undefined;
@@ -88,7 +99,6 @@ export function selectedManifest(root: string, semester: string, subject: string
 		if (selected !== undefined) throw new Error(`duplicate subject code: ${subject}`);
 		selected = path;
 	}
-	if (selected === undefined) throw new Error(`subject not found: ${subject}`);
 	return selected;
 }
 

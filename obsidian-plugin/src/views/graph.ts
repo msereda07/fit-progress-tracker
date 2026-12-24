@@ -11,12 +11,15 @@ import {
 	WorkspaceLeaf,
 	setIcon,
 } from "obsidian";
-import type { App } from "obsidian";
+import type { App, TAbstractFile } from "obsidian";
+import { join } from "node:path";
 import { linkDisplayTitle } from "../../../packages/core/src/shared/names";
-import { sharedCode } from "../../../packages/core/src/storage/shared";
+import { SHARED_DIR, sharedAddress, sharedCode } from "../../../packages/core/src/storage/shared";
 import { Backend, BackendError } from "../backend";
-import type { ListItemsResult, NoteLinks, ScanNodeResult } from "../contract";
-import { withSharedLists } from "../shared-model";
+import type { ListItemsResult, ScanNodeResult } from "../contract";
+import { type PageCounts, pagesText } from "../page-count";
+import { formatBytes, progressText, remoteLinks, remotePath, remoteUrl } from "../shared-model";
+import type { SharedMaterials } from "./shared";
 import { openInObsidianBrowser } from "./browser";
 import {
 	DISPLAY_SLIDERS,
@@ -24,7 +27,6 @@ import {
 	GRAPH_SLIDERS,
 	OBSIDIAN_GRAPH_DEFAULTS,
 	TEXT_SLIDERS,
-	WARMUP_TICKS,
 	activeSimulationSubset,
 	applyDragPropagation,
 	applyFreezeLocks,
@@ -63,6 +65,15 @@ import {
 	ancestorIds,
 	collapseGraph,
 } from "./graph-collapse";
+import {
+	type ListedSubject,
+	type MapScope,
+	type MapSubject,
+	type SubjectData,
+	SubjectStore,
+	parseMapScope,
+	sameSubject,
+} from "./graph-data";
 import { type FolderTarget, nodesForFolder } from "./graph-folder";
 import {
 	GROUP_PALETTE_SIZE,
@@ -102,17 +113,22 @@ import {
 	isNodeInRect,
 	matchesFilter,
 	notePath,
+	subjectGroupId,
 	toVaultPath,
 	viewportWorldRect,
+	withPageEstimates,
 	zoomAt,
 	zoomPercent,
 } from "./graph-layout";
+import { placeSubjects } from "./graph-map";
 import type { Selection } from "./inspector-model";
 
 export const VIEW_TYPE_GRAPH = "fit-tracker-graph";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const ALL_SUBJECTS_VALUE = "__all__";
+/** Dropdown entry of a map that shows another choice than all subjects. */
+const CHOSEN_SUBJECTS_VALUE = "__chosen__";
 const SELECTION_RING_GAP = 8;
 const SECTION_CORNER = 9;
 const LABEL_OFFSET = 16;
@@ -139,10 +155,12 @@ const SECTION_ZOOM_PADDING = 48;
 const PREVIEW_SECTION_MIN_LINKS = 2;
 const PREVIEW_DISTANCE = 68;
 const PREVIEW_FAN = 0.44;
-const LARGE_GRAPH_WARMUP_THRESHOLD = 180;
-const LARGE_GRAPH_WARMUP_TICKS = 30;
 const ZONE_TICK_STRIDE = 3;
 const POS_EPSILON = 0.05;
+/** A changed list file redraws the graph this much later, so a burst of writes is one redraw. */
+const LIVE_DELAY_MS = 300;
+/** A view gets its final size, and at a start also its styles, a moment after it opens: it is fitted again then. */
+const OPENING_MS = 1000;
 
 let svgIdCounter = 0;
 
@@ -184,6 +202,13 @@ export interface GraphDeps {
 	deleteNode?(context: GraphContext, itemId: string): Promise<void>;
 	/** Opens a web link in Obsidian's browser (with presaved auth when wired). Default: Obsidian Web Viewer or window.open. */
 	openUrl?(url: string): void | Promise<void>;
+	/** Page counts of documents; without them unrated documents all have one size. */
+	pages?: PageCounts;
+	/** The FIT Nextcloud share: files of any subject, also those that are not downloaded. */
+	nextcloud?: Pick<SharedMaterials, "connected" | "load" | "withRemote" | "fetch" | "download"> & {
+		/** Lets the user choose a subject of the share; null when nothing was chosen. */
+		pick(semester: string | null): Promise<GraphContext | null>;
+	};
 }
 
 const FILTER_LABELS: Record<GraphFilter, string> = {
@@ -219,21 +244,50 @@ function svgEl<K extends keyof SVGElementTagNameMap>(
 
 const coord = (n: number): string => n.toFixed(1);
 
-interface MultiSubjectScope {
-	label: string;
-	semester: string;
-	subjects: Array<{ semester: string; subject: string }>;
+/** Which subjects are on the map is not part of it: adding one or taking one off keeps the rest of the view. */
+const scopeKeyOf = (map: MapScope): string => `map:${map.label}:${map.semesters.join(",")}`;
+const singleKeyOf = ({ semester, subject }: MapSubject): string => `single:${semester}/${subject}`;
+
+/** "ISS", or "ISS Nextcloud" for its shared materials. */
+function chipText(subject: string): string {
+	const owner = sharedCode(subject);
+	return owner === null ? subject : `${owner} Nextcloud`;
+}
+
+/** The subject itself, also for its shared list. */
+const ownerOf = ({ semester, subject }: MapSubject): MapSubject => ({ semester, subject: sharedCode(subject) ?? subject });
+
+/** The subjects behind `lists`, each once. */
+function ownersOf(lists: readonly MapSubject[]): MapSubject[] {
+	const owners = lists.map(ownerOf);
+	return owners.filter((s, i) => owners.findIndex((other) => sameSubject(other, s)) === i);
 }
 
 /** Main-pane study map: a viewport-culled force-directed graph scoped to the selected folder with subject grouping & freeze mode. */
 export class GraphView extends ItemView {
 	private readonly deps: GraphDeps;
+	private readonly store: SubjectStore;
 	private subjectRef: GraphContext | null = null;
-	private multiScope: MultiSubjectScope | null = null;
+	private multiScope: MapScope | null = null;
 	private activeScopeKey = "";
+	/** Subjects the legend offers. */
+	private listed: ListedSubject[] = [];
+	/** What is drawn now, one entry per subject. */
+	private drawn: readonly SubjectData[] = [];
+	/** Subjects that should be drawn and cannot be read now. */
+	private unreadable: { name: string; message: string }[] = [];
+	/** Codes of the shared lists that are drawn with the files that are only on the server. */
+	private previews = new Set<string>();
+	/** Such lists as they were drawn last: the same object while nothing changed. */
+	private readonly previewData = new Map<string, { local: SubjectData | null; key: string; entry: SubjectData }>();
+	/** The running download of everything that is not here yet. */
+	private download: { text: string; cancel(): void } | null = null;
+	/** The list of the subject; null on a map, where every node knows its own subject. */
 	private data: ListItemsResult | null = null;
-	/** Unfetched links of the subject's notes, drawn as fallback gray nodes. */
-	private noteLinks: NoteLinks[] = [];
+	/** Vault paths of the drawn lists, and of the folders where a list may come or go. */
+	private watched: { lists: ReadonlySet<string>; semesters: readonly string[] } = { lists: new Set(), semesters: [] };
+	private liveTimer: number | null = null;
+	private counting: AbortController | null = null;
 	private baseLayout: GraphLayout | null = null;
 	private layout: GraphLayout | null = null;
 	private active: GraphContext | null = null;
@@ -251,6 +305,7 @@ export class GraphView extends ItemView {
 	private spawnClearTimer: number | null = null;
 	private viewport: Viewport = { scale: 1, tx: 0, ty: 0 };
 	private fitPending = true;
+	private openedAt = 0;
 	private focusedFolder: string | null = null;
 	private pendingZoomFolder: string | null = null;
 	private loading = 0;
@@ -327,7 +382,12 @@ export class GraphView extends ItemView {
 	};
 
 	private subtitleEl!: HTMLElement;
+	private sharedButtonEl!: HTMLElement;
+	private downloadButtonEl!: HTMLElement;
+	private subjectLegendEl!: HTMLElement;
+	private subjectChips = new Map<string, HTMLButtonElement>();
 	private typesEl!: HTMLElement;
+	private typeLegendKey = "";
 	private statusEl!: HTMLElement;
 	private subjectDropdown!: DropdownComponent;
 	private freezeButtonEl!: HTMLButtonElement;
@@ -338,8 +398,6 @@ export class GraphView extends ItemView {
 	private colorPopoverEl: HTMLElement | null = null;
 	private colorPopoverNodeId: string | null = null;
 	private colorPopoverKeydown: ((event: KeyboardEvent) => void) | null = null;
-	/** Other subjects of the semester (for single-subject view), loaded lazily when the Subjects popover opens. */
-	private semesterSubjects: Array<{ code: string; title: string }> | null = null;
 	private svgEl: SVGSVGElement | null = null;
 	private worldEl: SVGGElement | null = null;
 	private zonesLayerEl: SVGGElement | null = null;
@@ -349,9 +407,10 @@ export class GraphView extends ItemView {
 	private overlayEl!: HTMLElement;
 	private resizeObserver: ResizeObserver | null = null;
 
-	constructor(leaf: WorkspaceLeaf, deps: GraphDeps) {
+	constructor(leaf: WorkspaceLeaf, deps: GraphDeps, store = new SubjectStore()) {
 		super(leaf);
 		this.deps = deps;
+		this.store = store;
 	}
 
 	getViewType(): string {
@@ -367,12 +426,19 @@ export class GraphView extends ItemView {
 	}
 
 	getState(): Record<string, unknown> {
-		return { ...(this.subjectRef ?? {}) };
+		return { ...(this.multiScope ?? this.subjectRef ?? {}) };
 	}
 
 	async setState(state: unknown, result: ViewStateResult): Promise<void> {
 		const next = state as Partial<GraphContext> | null;
-		if (next?.semester && next.subject) {
+		const map = parseMapScope(state);
+		if (map) {
+			this.multiScope = map;
+			this.subjectRef = null;
+			this.activeScopeKey = "";
+			this.focusedFolder = null;
+			this.pendingZoomFolder = null;
+		} else if (next?.semester && next.subject) {
 			this.multiScope = null;
 			this.subjectRef = { semester: next.semester, subject: next.subject };
 			this.focusedFolder = next.folder ?? null;
@@ -391,10 +457,34 @@ export class GraphView extends ItemView {
 			nodeColors: { ...(loaded.nodeColors ?? {}) },
 		};
 		this.buildShell();
+		// The plugin, the CLI, a sync and an editor all change the same list files.
+		const { vault } = this.app;
+		this.registerEvent(vault.on("modify", (file) => this.onFileChanged(file, null)));
+		this.registerEvent(vault.on("create", (file) => this.onFileChanged(file, "")));
+		this.registerEvent(vault.on("delete", (file) => this.onFileChanged(file, "")));
+		this.registerEvent(vault.on("rename", (file, oldPath) => this.onFileChanged(file, oldPath)));
 		await this.refresh();
 	}
 
+	/** `oldPath` is null when the file only got other content. */
+	private onFileChanged(file: TAbstractFile, oldPath: string | null): void {
+		const mayBeList = (path: string): boolean =>
+			path.endsWith(".toml") && this.watched.semesters.some((folder) => path.startsWith(`${folder}/`));
+		// Any list can come or go, and any can be the repaired one while one is broken.
+		const anyList = oldPath !== null || this.unreadable.length > 0;
+		const relevant = this.watched.lists.has(file.path) || (anyList && (mayBeList(file.path) || mayBeList(oldPath ?? "")));
+		if (!relevant || this.liveTimer !== null) return;
+		this.liveTimer = window.setTimeout(() => {
+			this.liveTimer = null;
+			void this.refresh(true);
+		}, LIVE_DELAY_MS);
+	}
+
 	async onClose(): Promise<void> {
+		this.loading++; // nothing that is still being read is drawn any more
+		this.counting?.abort();
+		if (this.liveTimer !== null) window.clearTimeout(this.liveTimer);
+		this.liveTimer = null;
 		this.closePopovers();
 		this.cancelZoomAnimation();
 		this.cancelPendingFrames();
@@ -512,17 +602,215 @@ export class GraphView extends ItemView {
 	}
 
 	/** Show multiple subjects together as color-coded gradient blobs with strong inter-subject repulsion. */
-	async setMultiSubjects(scope: MultiSubjectScope): Promise<void> {
+	async setMultiSubjects(scope: MapScope): Promise<void> {
 		this.cancelZoomAnimation();
 		this.multiScope = scope;
 		this.subjectRef = null;
 		this.focusedFolder = null;
 		this.pendingZoomFolder = null;
-		this.fitPending = true;
-		this.selectedId = null;
-		this.positions.clear();
-		this.clearScanState();
+		this.activeScopeKey = ""; // the same subjects again also start from a fresh, fitted map
 		await this.refresh();
+		this.app.workspace.requestSaveLayout();
+	}
+
+	/** The subjects drawn now: those of the map, or the single one. */
+	private shownSubjects(): MapSubject[] {
+		return this.multiScope?.subjects ?? (this.active ? [this.active] : []);
+	}
+
+	/** Puts a subject on the map or takes it off, with its shared materials. */
+	private async toggleSubject({ semester, subject }: MapSubject): Promise<void> {
+		const shown = this.shownSubjects();
+		const rest = shown.filter((s) => !sameSubject(ownerOf(s), { semester, subject }));
+		await this.show(rest.length < shown.length ? rest : [...shown, { semester, subject }]);
+	}
+
+	/** The shared lists of `subjects` that are not among them. */
+	private sharedOf(subjects: readonly MapSubject[], listed: readonly ListedSubject[]): MapSubject[] {
+		return listed
+			.filter((entry) => sharedCode(entry.subject) !== null && !subjects.some((s) => sameSubject(s, entry)))
+			.filter((entry) => subjects.some((s) => sameSubject(s, ownerOf(entry))))
+			.map(({ semester, subject }) => ({ semester, subject }));
+	}
+
+	private sharedShown(): boolean {
+		return this.shownSubjects().some((s) => sharedCode(s.subject) !== null);
+	}
+
+	/** Shows or hides the shared materials of the subjects on the graph. Remembered for the graphs opened later. */
+	private async toggleShared(): Promise<void> {
+		const shown = this.shownSubjects();
+		const on = this.sharedShown();
+		if (on) {
+			const owners = ownersOf(shown).filter((s) => this.listed.some((entry) => sameSubject(entry, s)));
+			if (owners.length === 0) return void new Notice("This semester has only the Nextcloud materials of this subject, so there is nothing else to show.");
+			this.updateConfig({ showShared: false });
+			return this.show(owners);
+		}
+		this.updateConfig({ showShared: true });
+		const lists = this.sharedOf(shown, this.listed);
+		if (lists.length > 0) return this.show([...shown, ...lists]);
+		const [only, second] = ownersOf(shown);
+		if (!this.deps.nextcloud?.connected() || only === undefined || second !== undefined) {
+			new Notice("No Nextcloud materials are downloaded for the subjects on the graph. The search button next to this one shows what is on Nextcloud.");
+			return;
+		}
+		// Nothing is here yet: show what there is on the server.
+		if (await this.loadPreview(only.subject)) await this.show([...shown, { ...only, subject: sharedAddress(only.subject) }]);
+	}
+
+	/** Lets the user choose any subject of the share and shows its files, those that are not downloaded in gray. */
+	private async openPreview(): Promise<void> {
+		const chosen = await this.deps.nextcloud?.pick(this.active?.semester ?? null);
+		if (chosen && (await this.loadPreview(sharedCode(chosen.subject)!))) await this.setSubject(chosen);
+	}
+
+	/** Asks the server for the files of a subject; false when that failed, which the user is told. */
+	private async loadPreview(code: string): Promise<boolean> {
+		const notice = new Notice(`Reading ${code} from Nextcloud\u2026`, 0);
+		try {
+			await this.deps.nextcloud!.load(code, true);
+			this.previews.add(code);
+			return true;
+		} catch (error) {
+			new Notice(`${code}: ${error instanceof Error ? error.message : String(error)}`);
+			return false;
+		} finally {
+			notice.hide();
+		}
+	}
+
+	/** Reads one list. A previewed one, or one that is not downloaded at all, comes with the files on the server. */
+	private async readList(backend: Backend, subject: MapSubject, manifest: string | undefined): Promise<SubjectData> {
+		const { nextcloud } = this.deps;
+		const code = sharedCode(subject.subject);
+		if (code === null || !nextcloud?.connected() || !(this.previews.has(code) || manifest === undefined)) {
+			return this.store.read(backend, subject, manifest);
+		}
+		await nextcloud.load(code);
+		const local = manifest === undefined ? null : await this.store.read(backend, subject, manifest);
+		const data = nextcloud.withRemote(subject.semester, code, local?.data ?? null);
+		const key = remoteLinks(data).map((link) => link.id).join("\n");
+		const id = subjectGroupId(subject.semester, subject.subject);
+		const known = this.previewData.get(id);
+		if (known !== undefined && known.local === local && known.key === key) return known.entry;
+		const entry: SubjectData = { links: [], linked: true, ...local, semester: subject.semester, subject: subject.subject, data };
+		this.previewData.set(id, { local, key, entry });
+		return entry;
+	}
+
+	private remoteFiles(): { subject: SubjectData; count: number; size: number }[] {
+		return this.drawn
+			.map((subject) => ({ subject, links: sharedCode(subject.subject) === null ? [] : remoteLinks(subject.data) }))
+			.filter(({ links }) => links.length > 0)
+			.map(({ subject, links }) => ({ subject, count: links.length, size: links.reduce((sum, link) => sum + (link.size ?? 0), 0) }));
+	}
+
+	/** The button for all gray Nextcloud files on the graph; while it runs, it shows the progress and stops it. */
+	private renderDownload(): void {
+		const files = this.remoteFiles();
+		const count = files.reduce((sum, f) => sum + f.count, 0);
+		this.downloadButtonEl.toggleClass("is-hidden", count === 0 && this.download === null);
+		this.downloadButtonEl.setText(
+			this.download !== null
+				? `${this.download.text} \u00b7 Cancel`
+				: `Download ${count} ${count === 1 ? "file" : "files"}, ${formatBytes(files.reduce((sum, f) => sum + f.size, 0))}`,
+		);
+	}
+
+	private async downloadFiles(context: GraphContext, paths: string[]): Promise<void> {
+		new Notice(`Downloading ${paths.length} ${paths.length === 1 ? "file" : "files"}\u2026`);
+		try {
+			await this.deps.nextcloud!.download(context.semester, context.subject, paths);
+		} catch (error) {
+			new Notice(`Download failed: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	private async downloadAll(): Promise<void> {
+		if (this.download !== null) return this.download.cancel();
+		let stopped = false;
+		for (const { subject } of this.remoteFiles()) {
+			if (stopped) break;
+			const code = sharedCode(subject.subject)!;
+			const run = this.deps.nextcloud!.fetch(subject.semester, code, (event) => {
+				if (this.download === null) return;
+				this.download.text = progressText(event) ?? this.download.text;
+				this.renderDownload();
+			}, true);
+			this.download = {
+				text: `Starting ${code}`,
+				cancel: () => {
+					stopped = true;
+					run.cancel();
+				},
+			};
+			this.renderDownload();
+			try {
+				await run.done;
+			} catch (error) {
+				new Notice(stopped ? `${code}: stopped. Finished files are kept.` : `${code}: ${error instanceof Error ? error.message : String(error)}`);
+				stopped = true;
+			}
+		}
+		this.download = null;
+		this.renderDownload();
+	}
+
+	/** Shows exactly these lists. In the graph of one subject this is also the way to a map. */
+	private async show(subjects: MapSubject[]): Promise<void> {
+		const before = this.shownSubjects();
+		if (this.multiScope === null) this.becomeMap();
+		this.multiScope = { ...this.multiScope!, subjects };
+		const without = (some: readonly MapSubject[], others: readonly MapSubject[]): MapSubject[] =>
+			some.filter((s) => !others.some((other) => sameSubject(s, other)));
+		for (const gone of without(before, subjects)) {
+			// It gets a free spot when it comes back; its old one may be taken by then.
+			const prefix = `${subjectGroupId(gone.semester, gone.subject)}::`;
+			for (const id of [...this.positions.keys()]) if (id.startsWith(prefix)) this.positions.delete(id);
+			if (this.selectedId?.startsWith(prefix)) {
+				this.selectedId = null;
+				this.deps.onSubjectChange?.();
+			}
+		}
+		this.renderSubjectLegend();
+		this.app.workspace.requestSaveLayout();
+		await this.refresh();
+		// The zoom stays as it is, unless what was added is somewhere the user does not see.
+		const { width, height } = this.canvasSize();
+		const view = viewportWorldRect(this.viewport, width, height, 0);
+		const outside = without(subjects, before).some(({ semester, subject }) => {
+			const nodes = this.simNodes.filter((sim) => sim.node.subjectGroup === subjectGroupId(semester, subject));
+			return nodes.length > 0 && !nodes.some((sim) => isNodeInRect(sim, sim.node.r, sim.node.kind, view, this.config.nodeSizeMultiplier));
+		});
+		if (outside) this.fit(true);
+	}
+
+	/** Turns the graph of one subject into a map of that subject; everything on it stays where it is. */
+	private becomeMap(): void {
+		const { semester, subject } = this.active!;
+		const prefix = `${subjectGroupId(semester, subject)}::`;
+		const renamed = (ids: ReadonlySet<string>): Set<string> => new Set([...ids].map((id) => prefix + id));
+		this.syncCollapsedDescendantOffsets();
+		this.collapsedAbsorbedBy.clear();
+		this.collapsedAnchorPos.clear();
+		this.positions = new Map([...this.positions].map(([id, at]) => [prefix + id, { x: at.x, y: at.y }]));
+		this.newNodeIds = renamed(this.newNodeIds);
+		this.knownManifestNodeIds = renamed(this.knownManifestNodeIds);
+		this.manuallyExpandedIds = renamed(this.manuallyExpandedIds);
+		this.manuallyCollapsedIds = renamed(this.manuallyCollapsedIds);
+		this.autoExpandedIds = renamed(this.autoExpandedIds);
+		for (const [url, scan] of this.scannedUrls) this.scannedUrls.set(url, { ...scan, anchorNodeId: prefix + scan.anchorNodeId });
+		if (this.selectedId) this.selectedId = prefix + this.selectedId;
+		this.closeColorPopover();
+		this.clearCanvas(); // all node ids are new, so the next redraw is a full one
+		this.simNodes = [];
+		this.simNodeById = new Map();
+		this.multiScope = { label: semester, semesters: [semester], subjects: [{ semester, subject }] };
+		this.subjectRef = null;
+		this.focusedFolder = null;
+		this.pendingZoomFolder = null;
+		this.activeScopeKey = scopeKeyOf(this.multiScope);
 	}
 
 	/**
@@ -543,13 +831,19 @@ export class GraphView extends ItemView {
 			this.active = null;
 			this.activeScopeKey = "";
 			this.data = null;
+			this.drawn = [];
+			this.renderDownload();
+			this.unreadable = [];
+			this.watched = { lists: new Set(), semesters: [] };
 			this.baseLayout = null;
 			this.layout = null;
 			this.focusedFolder = null;
 			this.pendingZoomFolder = null;
 			this.clearScanState();
 			this.subtitleEl.setText(target.folderPath || "Vault");
-			this.typesEl.empty();
+			this.listed = [];
+			this.renderSubjectLegend();
+			this.renderTypeLegend();
 			this.renderStatus();
 			const label = target.folderPath ? `"${target.folderPath}"` : "the vault root";
 			this.showMessage(`No tracked subject in ${label}. Select a subject folder in the left menu.`);
@@ -562,10 +856,9 @@ export class GraphView extends ItemView {
 				await this.setSubject({ semester: only.semester, subject: only.subject });
 				return;
 			}
-			const semester = target.subjects[0]?.semester ?? "";
 			await this.setMultiSubjects({
 				label: target.folderPath || "All subjects",
-				semester,
+				semesters: [...new Set(target.subjects.map((s) => s.semester))],
 				subjects: target.subjects.map((s) => ({ semester: s.semester, subject: s.subject })),
 			});
 			return;
@@ -622,7 +915,12 @@ export class GraphView extends ItemView {
 
 	private updateSubtitle(): void {
 		if (this.multiScope) {
-			const count = this.multiScope.subjects.length;
+			const count = ownersOf(this.multiScope.subjects).length;
+			const only = this.drawn[0]?.data.subject;
+			if (count === 1 && only) {
+				this.subtitleEl.setText(`${only.code} · ${only.title}`);
+				return;
+			}
 			this.subtitleEl.setText(`${this.multiScope.label} · ${count} ${count === 1 ? "subject" : "subjects"}`);
 			return;
 		}
@@ -783,135 +1081,197 @@ export class GraphView extends ItemView {
 		return { nodes, edges, bounds: boundsOf(nodes) };
 	}
 
-	/** Re-read the TOML-backed snapshot(s) and redraw, keeping zoom, filter, selection and node positions. */
-	async refresh(): Promise<void> {
+	/**
+	 * Re-read the lists that changed on disk and redraw, keeping zoom, filter, selection and node positions.
+	 * `live`: a list file changed, so nothing is drawn again when the lists shown here did not.
+	 */
+	async refresh(live = false): Promise<void> {
 		if (!this.canvasEl) return;
 		const token = ++this.loading;
 		try {
 			const backend = this.deps.backend();
-
-			if (this.multiScope) {
-				const scope = this.multiScope;
-				const scopeKey = `multi:${scope.subjects.map((s) => `${s.semester}/${s.subject}`).join(",")}`;
-				const semesterSubjects = scope.semester ? await backend.listSubjects(scope.semester).catch(() => []) : [];
-				const loaded = await Promise.all(
-					scope.subjects.map(async (entry) => {
-						const [data, links] = await Promise.all([
-							backend.listItems(entry.semester, entry.subject),
-							Promise.resolve()
-								.then(() => backend.links(entry.semester, entry.subject))
-								.catch(() => null),
-						]);
-						return { semester: entry.semester, data, links: links?.notes ?? [] };
-					}),
-				);
-				if (token !== this.loading) return;
-				const scopeChanged = this.activeScopeKey !== scopeKey;
-				if (scopeChanged) {
-					this.fitPending = true;
-					this.selectedId = null;
-					this.closeColorPopover();
-					this.positions.clear();
-					this.clearScanState();
-					this.deps.onSubjectChange?.();
-				}
-				this.activeScopeKey = scopeKey;
-				this.active = scope.semester ? { semester: scope.semester, subject: ALL_SUBJECTS_VALUE } : null;
-				this.data = null;
-				this.noteLinks = [];
-
-				this.subjectDropdown.selectEl.empty();
-				this.subjectDropdown.addOption(ALL_SUBJECTS_VALUE, `All subjects (${scope.subjects.length})`);
-				for (const { code, label } of withSharedLists(semesterSubjects)) this.subjectDropdown.addOption(code, label);
-				this.subjectDropdown.setValue(ALL_SUBJECTS_VALUE).setDisabled(semesterSubjects.length === 0);
-
-				this.baseLayout = buildMultiSubjectGraphLayout(loaded);
-				const newlyAdded: string[] = [];
-				if (!scopeChanged && this.knownManifestNodeIds.size > 0) {
-					for (const node of this.baseLayout.nodes) {
-						if (!this.knownManifestNodeIds.has(node.id)) {
-							newlyAdded.push(node.id);
-							if (node.kind === "item" || node.kind === "external") this.newNodeIds.add(node.id);
-						}
-					}
-				}
-				this.knownManifestNodeIds = new Set(this.baseLayout.nodes.map((n) => n.id));
-				this.layout = this.buildEffectiveLayout(this.baseLayout);
-				if (newlyAdded.length > 0) this.markSpawning(newlyAdded);
-
-				this.renderTypeLegend();
-				this.renderStatus();
-				if (this.selectedId && !this.layout.nodes.some((n) => n.id === this.selectedId)) this.selectedId = null;
-				this.updateSubtitle();
-				this.renderGraph(newlyAdded.length > 0 ? GROWTH_ALPHA : SETTLE_ALPHA, newlyAdded.length > 0 ? new Set(newlyAdded) : undefined);
-				return;
-			}
-
-			const context = this.subjectRef ?? (await this.deps.context());
+			let map = this.multiScope;
+			let context = map ? null : (this.subjectRef ?? (await this.deps.context()));
 			if (token !== this.loading) return;
-			if (!context) {
+			if (!map && !context) {
 				this.showMessage("Select a subject folder in the left menu to see its study map.");
 				return;
 			}
-			if (context.folder && this.pendingZoomFolder === null && this.focusedFolder === null) {
+			if (context?.folder && this.pendingZoomFolder === null && this.focusedFolder === null) {
 				this.focusedFolder = context.folder;
 				this.pendingZoomFolder = context.folder;
 				this.fitPending = false;
 			}
-			const [subjects, data, links] = await Promise.all([
-				backend.listSubjects(context.semester),
-				backend.listItems(context.semester, context.subject),
-				// External nodes are extra: a failing `links` leaves the graph without them.
-				Promise.resolve()
-					.then(() => backend.links(context.semester, context.subject))
-					.catch(() => null),
+			const semesters = map ? map.semesters : [context!.semester];
+			const failures: { name: string; error: unknown }[] = [];
+			const [listed] = await Promise.all([
+				// One broken list stops the listing of its semester. The subjects known before are drawn all the same.
+				this.store.listed(backend, semesters).catch((error: unknown) => {
+					failures.push({ name: "The subject list", error });
+					return this.listed.filter((s) => semesters.includes(s.semester));
+				}),
+				this.deps.pages?.load(),
 			]);
 			if (token !== this.loading) return;
-			const scopeKey = `single:${context.semester}/${context.subject}`;
-			const subjectChanged = this.activeScopeKey !== scopeKey;
-			if (subjectChanged) {
+			// A graph that was opened for one folder stays with it.
+			const shared = this.config.showShared && this.focusedFolder === null ? this.sharedOf(map?.subjects ?? [context!], listed) : [];
+			if (shared.length > 0) {
+				if (context && this.activeScopeKey === singleKeyOf(context)) this.becomeMap();
+				const { semester, subject } = context ?? map!.subjects[0]!;
+				map = this.multiScope ?? { label: semester, semesters: [semester], subjects: [{ semester, subject }] };
+				map = this.multiScope = { ...map, subjects: [...map.subjects, ...shared] };
+				this.subjectRef = context = null;
+			}
+			const manifestOf = (subject: MapSubject): string | undefined => listed.find((s) => sameSubject(s, subject))?.manifest;
+			// A subject that is gone stays in the saved choice, and comes back with its folder.
+			const wanted: MapSubject[] = map
+				? map.subjects.filter((s) => manifestOf(s) !== undefined || this.previews.has(sharedCode(s.subject) ?? ""))
+				: [context!];
+			const loaded: SubjectData[] = [];
+			await Promise.all(
+				wanted.map(async (subject, i) => {
+					try {
+						loaded[i] = await this.readList(backend, subject, manifestOf(subject));
+						if (loaded[i].error !== undefined) failures.push({ name: subject.subject, error: loaded[i].error });
+					} catch (error) {
+						failures.push({ name: subject.subject, error });
+					}
+				}),
+			);
+			if (token !== this.loading) return;
+			const subjects = loaded.filter((s) => s !== undefined);
+			this.unreadable = failures.map(({ name, error }) => ({ name, message: error instanceof Error ? error.message : String(error) }));
+			this.watch(backend.root, semesters, subjects);
+			if (subjects.length === 0 && failures.length > 0) throw failures[0]!.error;
+
+			const scopeKey = map ? scopeKeyOf(map) : singleKeyOf(context!);
+			const scopeChanged = this.activeScopeKey !== scopeKey;
+			if (scopeChanged) {
 				this.fitPending = this.pendingZoomFolder === null;
 				this.selectedId = null;
 				this.closeColorPopover();
 				this.positions.clear();
 				this.clearScanState();
+				this.drawn = [];
 				this.deps.onSubjectChange?.();
 			}
 			this.activeScopeKey = scopeKey;
-			this.active = { semester: context.semester, subject: context.subject };
-			this.subjectDropdown.selectEl.empty();
-			if (subjects.length >= 2) {
-				this.subjectDropdown.addOption(ALL_SUBJECTS_VALUE, `All subjects (${subjects.length})`);
+			this.active = { semester: semesters[0]!, subject: map ? ALL_SUBJECTS_VALUE : context!.subject };
+			const colorsOf = (): string => subjects.map((s) => this.colorOf(s)).join();
+			const colors = colorsOf();
+			this.listed = listed;
+			this.renderSubjectDropdown();
+			this.renderSubjectLegend();
+			const same = subjects.length === this.drawn.length && subjects.every((s, i) => s === this.drawn[i]) && colors === colorsOf();
+			if (live && same && this.svgEl) {
+				this.renderStatus();
+			} else {
+				this.draw(subjects, scopeChanged || this.fitPending);
+				void this.countPages();
 			}
-			for (const { code, label } of withSharedLists(subjects)) this.subjectDropdown.addOption(code, label);
-			this.subjectDropdown.setValue(context.subject).setDisabled(subjects.length === 0);
-			this.data = data;
-			this.noteLinks = links?.notes ?? [];
-			this.baseLayout = buildGraphLayout(data, this.noteLinks);
-
-			// Detect newly added manifest nodes on the same subject so they grow smoothly from their parent and get marked new.
-			const newlyAdded: string[] = [];
-			if (!subjectChanged && this.knownManifestNodeIds.size > 0) {
-				for (const node of this.baseLayout.nodes) {
-					if (!this.knownManifestNodeIds.has(node.id)) {
-						newlyAdded.push(node.id);
-						if (node.kind === "item" || node.kind === "external") this.newNodeIds.add(node.id);
-					}
-				}
-			}
-			this.knownManifestNodeIds = new Set(this.baseLayout.nodes.map((n) => n.id));
-			this.layout = this.buildEffectiveLayout(this.baseLayout);
-			if (newlyAdded.length > 0) this.markSpawning(newlyAdded);
-
-			this.renderTypeLegend();
-			this.renderStatus();
-			if (this.selectedId && !this.layout.nodes.some((n) => n.id === this.selectedId)) this.selectedId = null;
-			this.updateSubtitle();
-			this.renderGraph(newlyAdded.length > 0 ? GROWTH_ALPHA : SETTLE_ALPHA, newlyAdded.length > 0 ? new Set(newlyAdded) : undefined);
+			void this.drawLinks(backend, subjects, token);
 		} catch (error) {
 			if (token !== this.loading) return;
 			this.showError(error);
 		}
+	}
+
+	private watch(root: string, semesters: readonly string[], subjects: readonly SubjectData[]): void {
+		const { adapter } = this.app.vault;
+		const base = adapter instanceof FileSystemAdapter ? adapter.getBasePath() : "";
+		this.watched = {
+			lists: new Set(subjects.map((s) => toVaultPath(s.data.subject.manifest, base))),
+			semesters: root ? [...semesters, SHARED_DIR].map((folder) => toVaultPath(join(root, folder), base)) : [],
+		};
+	}
+
+	/** Adds the unfetched links of the notes when the CLI has found them; the graph is on screen by then. */
+	private async drawLinks(backend: Backend, subjects: readonly SubjectData[], token: number): Promise<void> {
+		// Obsidian opens a view and then gives it its state: the first subject may be replaced at once.
+		await new Promise((resolve) => window.setTimeout(resolve));
+		if (token !== this.loading) return;
+		const linked = await Promise.all(subjects.map((s) => this.store.withLinks(backend, s)));
+		if (token !== this.loading || !this.canvasEl) return;
+		const news = linked.some((s, i) => s.links !== subjects[i]!.links);
+		if (news) this.draw(linked, false);
+		else this.drawn = linked;
+	}
+
+	/** Counts the pages of the files on the map in the background, and sizes unrated documents as the counts arrive. */
+	private async countPages(): Promise<void> {
+		const { pages } = this.deps;
+		if (!pages) return;
+		this.counting?.abort();
+		const counting = new AbortController();
+		this.counting = counting;
+		const paths = (this.baseLayout?.nodes ?? []).flatMap((node) => this.filesOf(node));
+		await pages.count(paths, counting.signal, (done) => {
+			if (!this.baseLayout || !this.svgEl) return;
+			this.baseLayout = withPageEstimates(this.baseLayout, this.pagesOf);
+			this.layout = this.buildEffectiveLayout(this.baseLayout);
+			// The nodes only change their size. Once all are counted they gently make room for each other.
+			this.applyLodUpdate(true, undefined, undefined, done ? undefined : 0);
+		});
+	}
+
+	private filesOf(node: GraphNode): string[] {
+		const folder = this.folderForNode(node);
+		return folder === null ? [] : (node.files ?? []).map((file) => notePath(folder, file));
+	}
+
+	private readonly pagesOf = (node: GraphNode): number | null => this.deps.pages?.total(this.filesOf(node)) ?? null;
+
+	private colorOf(subject: MapSubject): number | undefined {
+		return this.listed.find((entry) => sameSubject(entry, subject))?.color;
+	}
+
+	/** Draws `subjects`; nodes that were on the graph before stay where they are. */
+	private draw(subjects: readonly SubjectData[], reset: boolean): void {
+		const map = this.multiScope !== null;
+		const before = this.drawn;
+		this.drawn = subjects;
+		this.data = map ? null : subjects[0]!.data;
+		const layout = map
+			? buildMultiSubjectGraphLayout(subjects.map((s) => ({ ...s, color: this.colorOf(s) })))
+			: buildGraphLayout(subjects[0]!.data, subjects[0]!.links);
+		this.baseLayout = withPageEstimates(layout, this.pagesOf);
+
+		// New nodes of a subject that was here before grow out of their parent and are marked as new.
+		const known = this.knownManifestNodeIds;
+		const groupOf = (s: SubjectData): string | undefined => (map ? subjectGroupId(s.semester, s.subject) : undefined);
+		const wereHere = new Set(this.baseLayout.nodes.filter((n) => n.kind === "course" && known.has(n.id)).map((n) => n.subjectGroup));
+		const hadNoLinks = new Set(before.filter((s) => !s.linked).map(groupOf));
+		const added = new Set<string>();
+		for (const node of this.baseLayout.nodes) {
+			if (known.has(node.id) || !wereHere.has(node.subjectGroup)) continue;
+			added.add(node.id);
+			// The links of the notes come a moment after the rest; the first time they are not news.
+			const isNews = node.kind === "item" || (node.kind === "external" && !(node.reason === "external" && hadNoLinks.has(node.subjectGroup)));
+			if (isNews) this.newNodeIds.add(node.id);
+		}
+		this.knownManifestNodeIds = new Set(this.baseLayout.nodes.map((n) => n.id));
+		this.layout = this.buildEffectiveLayout(this.baseLayout);
+		if (added.size > 0) this.markSpawning(added);
+
+		const ids = new Set(this.layout.nodes.map((n) => n.id));
+		for (const id of [...this.newNodeIds]) if (!ids.has(id)) this.newNodeIds.delete(id);
+		if (this.selectedId && !ids.has(this.selectedId)) this.selectedId = null;
+		if (this.colorPopoverNodeId && !ids.has(this.colorPopoverNodeId)) this.closeColorPopover();
+		this.renderTypeLegend();
+		this.updateSubtitle();
+		this.renderDownload();
+		if (ids.size === 0) {
+			this.simNodes = [];
+			this.simNodeById = new Map();
+			this.groups = [];
+			this.collapsedHiddenCount = 0;
+			this.fitPending = true;
+			this.showMessage("No subject on the map. Choose one in the legend below.");
+			this.renderStatus();
+			return;
+		}
+		if (reset || !this.simulation || !this.svgEl) this.renderGraph(added.size > 0 ? GROWTH_ALPHA : reset ? SETTLE_ALPHA : 0, added);
+		else this.mergeLayoutLive(added);
 	}
 
 	private buildShell(): void {
@@ -926,21 +1286,14 @@ export class GraphView extends ItemView {
 		const selectors = header.createDiv({ cls: "fit-graph-selectors" });
 		const subjectHost = selectors.createDiv({ cls: "fit-graph-subject" });
 		this.subjectDropdown = new DropdownComponent(subjectHost).setDisabled(true).onChange((subject) => {
-			const semester = this.multiScope?.semester || this.active?.semester;
-			if (!semester) return;
+			const semester = this.active?.semester;
+			if (!semester || subject === CHOSEN_SUBJECTS_VALUE) return;
 			if (subject === ALL_SUBJECTS_VALUE) {
-				void this.deps
-					.backend()
-					.listSubjects(semester)
-					.then((list) => {
-						if (list.length === 0) return;
-						return this.setMultiSubjects({
-							label: semester,
-							semester,
-							subjects: list.map((s) => ({ semester, subject: s.code })),
-						});
-					});
-				return;
+				return this.setMultiSubjects({
+					label: this.multiScope?.label ?? semester,
+					semesters: this.multiScope?.semesters ?? [semester],
+					subjects: this.ordinarySubjects().map((s) => ({ semester: s.semester, subject: s.subject })),
+				});
 			}
 			return this.setSubject({ semester, subject });
 		});
@@ -965,6 +1318,23 @@ export class GraphView extends ItemView {
 		subjectsButton.createSpan({ text: "Subjects" });
 		setIcon(subjectsButton.createSpan({ cls: "fit-graph-subjects-button-icon" }), "chevron-down");
 		subjectsButton.addEventListener("click", () => this.toggleSubjects());
+		this.sharedButtonEl = toolbar.createEl("button", {
+			cls: "fit-graph-subjects-button",
+			attr: { type: "button", "aria-pressed": "false", title: "Show the shared materials downloaded from Nextcloud" },
+		});
+		setIcon(this.sharedButtonEl.createSpan({ cls: "fit-graph-subjects-button-icon" }), "cloud");
+		this.sharedButtonEl.createSpan({ text: "Nextcloud" });
+		this.sharedButtonEl.addEventListener("click", () => void this.toggleShared());
+		if (this.deps.nextcloud) {
+			const search = toolbar.createEl("button", {
+				cls: "fit-graph-tool-button clickable-icon",
+				attr: { type: "button", "aria-label": "Preview any subject on Nextcloud" },
+			});
+			setIcon(search, "search");
+			search.addEventListener("click", () => void this.openPreview());
+		}
+		this.downloadButtonEl = toolbar.createEl("button", { cls: "fit-graph-subjects-button fit-graph-download is-hidden", attr: { type: "button" } });
+		this.downloadButtonEl.addEventListener("click", () => void this.downloadAll());
 		this.freezeButtonEl = toolbar.createEl("button", {
 			cls: "fit-graph-tool-button clickable-icon",
 			attr: {
@@ -990,7 +1360,13 @@ export class GraphView extends ItemView {
 
 		const footer = root.createDiv({ cls: "fit-graph-footer" });
 		const footerLeft = footer.createDiv({ cls: "fit-graph-footer-left" });
+		this.subjectLegendEl = footerLeft.createDiv({
+			cls: "fit-graph-types fit-graph-subject-legend",
+			attr: { role: "group", "aria-label": "Subjects on the map" },
+		});
+		this.subjectChips.clear();
 		this.typesEl = footerLeft.createDiv({ cls: "fit-graph-types" });
+		this.typeLegendKey = "";
 		this.statusEl = footerLeft.createDiv({ cls: "fit-graph-status" });
 		const zoom = footer.createDiv({ cls: "fit-graph-zoom" });
 		this.zoomButton(zoom, "−", "Zoom out", () => this.zoomBy(1 / ZOOM_STEP));
@@ -1012,7 +1388,7 @@ export class GraphView extends ItemView {
 				const folder = this.pendingZoomFolder;
 				this.pendingZoomFolder = null;
 				this.zoomToFolder(folder, false);
-			} else if (this.fitPending) {
+			} else if (this.fitPending || Date.now() - this.openedAt < OPENING_MS) {
 				this.fit(false);
 			} else {
 				this.syncViewportCulling();
@@ -1060,6 +1436,9 @@ export class GraphView extends ItemView {
 	private renderStatus(): void {
 		if (!this.statusEl) return;
 		this.statusEl.empty();
+		for (const { name, message } of this.unreadable) {
+			this.statusEl.createSpan({ text: `${chipText(name)} cannot be read`, cls: "fit-graph-status-pill is-unreadable", attr: { title: message } });
+		}
 		if (this.frozen) {
 			const pill = this.statusEl.createEl("button", {
 				cls: "fit-graph-status-pill is-frozen",
@@ -1138,20 +1517,6 @@ export class GraphView extends ItemView {
 		this.closePopovers();
 		this.subjectsEl = this.canvasEl.createDiv({ cls: "fit-graph-popover fit-graph-subjects" });
 		this.renderSubjects();
-		void this.loadSemesterSubjects();
-	}
-
-	/** In single-subject view, list the semester's other subjects so they can be opened & centered too. */
-	private async loadSemesterSubjects(): Promise<void> {
-		const semester = this.multiScope?.semester || this.active?.semester;
-		if (!semester || this.multiScope) return;
-		try {
-			const list = await this.deps.backend().listSubjects(semester);
-			this.semesterSubjects = list.map((s) => ({ code: s.code, title: s.title }));
-		} catch {
-			this.semesterSubjects = null;
-		}
-		if (this.subjectsEl) this.renderSubjects();
 	}
 
 	private renderSubjects(): void {
@@ -1185,21 +1550,20 @@ export class GraphView extends ItemView {
 		}
 
 		// Single-subject view: offer the semester's other subjects (opens the subject, then fits it on screen).
-		const semester = this.active?.semester;
-		const others = this.multiScope || !semester ? [] : (this.semesterSubjects ?? []).filter((s) => s.code !== this.active?.subject);
-		if (others.length > 0 && semester) {
+		const others = this.multiScope ? [] : this.ordinarySubjects().filter((s) => s.subject !== this.active?.subject);
+		if (others.length > 0) {
 			panel.createDiv({ text: "Other subjects", cls: "fit-graph-settings-heading" });
 			const otherList = panel.createDiv({ cls: "fit-graph-subjects-list" });
-			for (const subject of others) {
+			for (const { semester, subject, label } of others) {
 				const btn = otherList.createEl("button", {
 					cls: "fit-graph-subject-item is-other",
-					attr: { type: "button", title: `Open ${subject.code} centered on screen` },
+					attr: { type: "button", title: `Open ${subject} centered on screen` },
 				});
 				btn.createSpan({ cls: "fit-graph-subject-dot" });
-				btn.createSpan({ text: subject.title && subject.title !== subject.code ? `${subject.code} · ${subject.title}` : subject.code, cls: "fit-graph-subject-label" });
+				btn.createSpan({ text: label, cls: "fit-graph-subject-label" });
 				btn.addEventListener("click", () => {
 					this.closePopovers();
-					void this.setSubject({ semester, subject: subject.code });
+					void this.setSubject({ semester, subject });
 				});
 			}
 		}
@@ -1240,6 +1604,8 @@ export class GraphView extends ItemView {
 		}
 		panel.createDiv({ text: "Controls", cls: "fit-graph-settings-heading" });
 		const tips = panel.createEl("ul", { cls: "fit-graph-help-tips" });
+		tips.createEl("li", { text: "Click a subject in the legend at the bottom to put it on the map or take it off. Nextcloud shows or hides their shared materials." });
+		tips.createEl("li", { text: "~5 on a dashed node is an estimate from the number of pages. It does not count toward progress until you rate the item." });
 		tips.createEl("li", {
 			text: "Auto-collapse folds groups into proportionally larger parents to stay within Max nodes on screen (Settings); zoom in or click a +N parent to expand.",
 		});
@@ -1718,11 +2084,72 @@ export class GraphView extends ItemView {
 		);
 	}
 
+	/** The subjects "All subjects" stands for: every one of the legend, without the shared lists. */
+	private ordinarySubjects(): ListedSubject[] {
+		return this.listed.filter((s) => sharedCode(s.subject) === null);
+	}
+
+	private renderSubjectDropdown(): void {
+		const all = this.ordinarySubjects();
+		const chosen = this.multiScope ? ownersOf(this.multiScope.subjects) : null;
+		const only = chosen === null ? this.active! : chosen.length === 1 && chosen[0]!.semester === this.active?.semester ? chosen[0]! : null;
+		const isAll = chosen !== null && chosen.length === all.length && all.every((s) => chosen.some((c) => sameSubject(c, s)));
+		this.subjectDropdown.selectEl.empty();
+		if (only === null && !isAll) this.subjectDropdown.addOption(CHOSEN_SUBJECTS_VALUE, `Chosen subjects (${chosen!.length})`);
+		if (all.length >= 2) this.subjectDropdown.addOption(ALL_SUBJECTS_VALUE, `All subjects (${all.length})`);
+		for (const { semester, subject, label } of this.listed) {
+			if (semester === this.active?.semester) this.subjectDropdown.addOption(subject, label);
+		}
+		if (only !== null && !this.listed.some((s) => sameSubject(s, only))) this.subjectDropdown.addOption(only.subject, chipText(only.subject));
+		const value = only !== null ? only.subject : isAll ? ALL_SUBJECTS_VALUE : CHOSEN_SUBJECTS_VALUE;
+		this.subjectDropdown.setValue(value).setDisabled(this.listed.length === 0);
+	}
+
+	/** One chip per subject of the semester, in its zone color. A pressed one is on the map. */
+	private renderSubjectLegend(): void {
+		const keyOf = (s: MapSubject): string => `${s.semester}/${s.subject}`;
+		const entries = this.ordinarySubjects();
+		const wanted = entries.map((s) => `${keyOf(s)}:${s.label}:${s.color}`);
+		// Kept while the subjects are the same, so a click or a live update does not take the keyboard focus away.
+		if (wanted.join("\n") !== [...this.subjectChips.keys()].join("\n")) {
+			this.subjectLegendEl.empty();
+			this.subjectChips.clear();
+			const semesters = new Set(entries.map((s) => s.semester));
+			let last = "";
+			entries.forEach((entry, i) => {
+				if (semesters.size > 1 && entry.semester !== last) {
+					this.subjectLegendEl.createSpan({ text: entry.semester, cls: "fit-graph-legend-semester" });
+				}
+				last = entry.semester;
+				const chip = this.subjectLegendEl.createEl("button", {
+					cls: `fit-graph-type-chip is-color-${entry.color % GROUP_PALETTE_SIZE}`,
+					attr: { type: "button", "aria-label": semesters.size > 1 ? `${entry.label}, ${entry.semester}` : entry.label },
+				});
+				chip.createSpan({ cls: "fit-graph-subject-dot" });
+				chip.createSpan({ text: chipText(entry.subject) });
+				chip.addEventListener("click", () => void this.toggleSubject(entry));
+				this.subjectChips.set(wanted[i]!, chip);
+			});
+		}
+		const shown = ownersOf(this.shownSubjects());
+		const shared = this.sharedShown();
+		this.sharedButtonEl.setAttr("aria-pressed", String(shared));
+		this.sharedButtonEl.toggleClass("is-active", shared);
+		[...this.subjectChips.values()].forEach((chip, i) => {
+			const on = shown.some((s) => sameSubject(s, entries[i]!));
+			chip.setAttr("aria-pressed", String(on));
+			chip.toggleClass("is-hidden", !on);
+		});
+	}
+
 	/** One chip per node type present in the subject; clicking one hides or shows that type (saved with the graph settings). */
 	private renderTypeLegend(): void {
-		this.typesEl.empty();
 		const present = new Set((this.layout?.nodes ?? []).flatMap((n) => (n.type === undefined ? [] : [n.type])));
 		const hidden = new Set(this.config.hiddenTypes);
+		const key = `${[...present].sort().join(",")}:${[...hidden].join(",")}`;
+		if (key === this.typeLegendKey) return;
+		this.typeLegendKey = key;
+		this.typesEl.empty();
 		for (const type of Object.keys(NODE_TYPE_INFO) as NodeType[]) {
 			if (!present.has(type)) continue;
 			const info = NODE_TYPE_INFO[type];
@@ -1740,8 +2167,10 @@ export class GraphView extends ItemView {
 		}
 	}
 
+	/** The web page of a node; a file on Nextcloud has none. */
 	private nodeUrl(node: GraphNode): string | null {
-		return node.url ?? node.links?.url ?? null;
+		const url = node.url ?? node.links?.url ?? null;
+		return url === null || remotePath(url) !== null ? null : url;
 	}
 
 	private openUrl(url: string): void {
@@ -1779,7 +2208,7 @@ export class GraphView extends ItemView {
 			parentId: node.parentItemId ?? null,
 			reason: node.reason,
 		});
-		if (this.deps.scanNode && !this.scannedUrls.has(node.url) && !this.scanningIds.has(node.id)) {
+		if (this.deps.scanNode && remotePath(node.url) === null && !this.scannedUrls.has(node.url) && !this.scanningIds.has(node.id)) {
 			void this.scanNodePreview(node);
 		}
 	}
@@ -1789,13 +2218,13 @@ export class GraphView extends ItemView {
 		const context = this.contextForNode(node);
 		const url = node.url;
 		if (!context || context.subject === ALL_SUBJECTS_VALUE || !url || !this.deps.scanNode || this.scanningIds.has(node.id)) return;
-		const loadToken = this.loading;
+		const scope = this.activeScopeKey;
 		this.scanningIds.add(node.id);
 		this.updateClasses();
 		this.renderStatus();
 		try {
 			const result = await this.deps.scanNode(context, url);
-			if (loadToken !== this.loading || !this.baseLayout) return;
+			if (scope !== this.activeScopeKey || !this.baseLayout) return;
 			this.scannedUrls.set(url, { anchorNodeId: node.id, result });
 			const prevIds = new Set(this.simNodes.map((s) => s.id));
 			this.layout = this.buildEffectiveLayout(this.baseLayout);
@@ -1822,9 +2251,12 @@ export class GraphView extends ItemView {
 		}
 	}
 
+	/** All that is drawn of a node or used by its event handlers, so an element is replaced when any of it changes. */
 	private nodeSignature(node: GraphNode): string {
 		const isNew = node.isNew || this.newNodeIds.has(node.id) ? 1 : 0;
-		return `${node.r.toFixed(2)}:${node.collapsedCount ?? 0}:${node.kind}:${node.tone}:${node.label}:${node.state ?? ""}:${node.rating ?? ""}:${node.preview ? 1 : 0}:${node.gray ? 1 : 0}:${isNew}`;
+		const drawn = `${node.r.toFixed(2)}:${node.collapsedCount ?? 0}:${node.kind}:${node.tone}:${node.state ?? ""}:${node.rating ?? ""}:${node.pages ?? ""}:${node.preview ? 1 : 0}:${node.gray ? 1 : 0}:${isNew}`;
+		const used = `${node.title}:${node.address}:${node.itemId}:${node.linkId}:${node.parentItemId}:${node.path}:${node.url}:${node.links ? JSON.stringify(node.links) : ""}`;
+		return `${drawn}:${used}`;
 	}
 
 	/** Translates cached positions of hidden descendants to match any movement of their collapsed parent. */
@@ -1854,12 +2286,14 @@ export class GraphView extends ItemView {
 		visible: readonly GraphNode[],
 		layoutEdges: readonly GraphEdge[],
 		hysteresisRatio = DEFAULT_BUDGET_HYSTERESIS,
+		/** All of `visible` is going to be on screen, whatever the viewport is now. */
+		fitted = false,
 	): CollapsedGraph {
 		const visibleIds = new Set(visible.map((n) => n.id));
 		const visibleEdges = layoutEdges.filter((e) => visibleIds.has(e.from) && visibleIds.has(e.to));
 		const { width, height } = this.canvasSize();
 		const viewportRect =
-			width > 0 && height > 0 ? viewportWorldRect(this.viewport, width, height, VIEWPORT_DOM_MARGIN_PX) : null;
+			!fitted && width > 0 && height > 0 ? viewportWorldRect(this.viewport, width, height, VIEWPORT_DOM_MARGIN_PX) : null;
 		return collapseGraph(visible, visibleEdges, {
 			maxVisibleNodes: this.config.autoCollapseGroups ? this.config.maxVisibleNodes : undefined,
 			viewportRect,
@@ -1870,6 +2304,39 @@ export class GraphView extends ItemView {
 			expandedIds: this.manuallyExpandedIds,
 			collapsedIds: this.manuallyCollapsedIds,
 		});
+	}
+
+	/**
+	 * Gives subjects that have no place on the graph yet a settled shape and a free spot. What is already there does not
+	 * move. Hidden nodes stay without a position: they grow out of their parent when it opens.
+	 */
+	private placeNewSubjects(visible: readonly GraphNode[], near?: Point): Set<string> {
+		const layout = this.layout!;
+		const placed = new Set(visible.filter((n) => this.positions.has(n.id)).map((n) => n.subjectGroup));
+		const fresh = visible.filter((n) => !placed.has(n.subjectGroup));
+		if (fresh.length === 0) return new Set();
+		const lod = this.buildLodView(fresh, layout.edges, 0, true);
+		for (const id of lod.expandedParentIds) this.autoExpandedIds.add(id);
+		const there = this.buildLodView(visible.filter((n) => placed.has(n.subjectGroup)), layout.edges).nodes.filter((n) => this.positions.has(n.id));
+		const spots = placeSubjects(layout, [...there, ...lod.nodes], lod.edges, this.positions, this.config, near);
+		for (const [id, at] of spots) this.positions.set(id, at);
+		return new Set(spots.keys());
+	}
+
+	/** Carry over live positions by URL so a gray link promoted to an imported item stays right in place. */
+	private carryPositionsByUrl(): void {
+		const key = (node: GraphNode): string => `${node.subjectGroup ?? ""} ${node.url}`;
+		const posByUrl = new Map<string, Point>();
+		for (const sim of this.simNodes) {
+			if (sim.node.url) posByUrl.set(key(sim.node), { x: sim.x, y: sim.y });
+		}
+		for (const node of this.layout!.nodes) {
+			if (this.positions.has(node.id)) continue;
+			// A shared file has no address of its own once it is here.
+			const url = node.url ?? (node.path === null ? undefined : remoteUrl(node.path));
+			const at = url === undefined ? undefined : posByUrl.get(key({ ...node, url }));
+			if (at) this.positions.set(node.id, at);
+		}
 	}
 
 	/** Marks all ancestors of `ids` as manually expanded so those target nodes become directly visible. */
@@ -1891,7 +2358,13 @@ export class GraphView extends ItemView {
 	}
 
 	/** Incrementally applies hierarchical parent collapse/expand changes without recreating the whole SVG. */
-	private applyLodUpdate(force = false, spawnIds?: ReadonlySet<string>, hysteresisRatio = DEFAULT_BUDGET_HYSTERESIS): void {
+	private applyLodUpdate(
+		force = false,
+		spawnIds?: ReadonlySet<string>,
+		hysteresisRatio = DEFAULT_BUDGET_HYSTERESIS,
+		/** When given, nodes that have their place keep it: the layout wakes up only for new ones, and this far for other sizes. */
+		resizeAlpha?: number,
+	): void {
 		const layout = this.layout;
 		if (!layout) return;
 		if (!this.simulation || !this.svgEl) {
@@ -1926,6 +2399,10 @@ export class GraphView extends ItemView {
 		if (spawnIds) {
 			for (const id of spawnIds) spawnSet.add(id);
 		}
+
+		const grows = (spawnIds?.size ?? 0) > 0 || collapsed.nodes.some((n) => !this.positions.has(n.id));
+		const resized = collapsed.nodes.some((n) => (this.simNodeById.get(n.id)?.node.r ?? n.r) !== n.r);
+		const settle = resizeAlpha === undefined ? (spawnSet.size > 0 ? GROWTH_ALPHA : SETTLE_ALPHA) : resized ? resizeAlpha : 0;
 
 		const seeded = seedNodes(
 			layout,
@@ -1991,7 +2468,7 @@ export class GraphView extends ItemView {
 		this.refreshResolvedColors();
 		this.syncViewportCulling();
 		this.renderStatus();
-		this.rebuildActiveSimulation(spawnSet.size > 0 ? GROWTH_ALPHA : SETTLE_ALPHA, true);
+		this.rebuildActiveSimulation(grows ? GROWTH_ALPHA : settle, true);
 		if (this.frozen && spawnSet.size > 0) this.scheduleFreezeInertiaStop(FREEZE_INERTIA_MS);
 	}
 
@@ -2022,19 +2499,37 @@ export class GraphView extends ItemView {
 		this.applyLodUpdate(true);
 	}
 
-	/** Incrementally merges newly added preview nodes into the live simulation without redrawing existing SVG elements. */
+	/** Incrementally merges the current layout into the live simulation without redrawing SVG elements that did not change. */
 	private mergeLayoutLive(spawnIds: ReadonlySet<string>): void {
 		const layout = this.layout;
 		if (!layout || !this.simulation || !this.svgEl) {
 			this.renderGraph(GROWTH_ALPHA, spawnIds);
 			return;
 		}
-		this.expandAncestorsOf(spawnIds);
+		// A whole folder of new files stays folded: opening it would put them all on screen.
+		if (spawnIds.size <= this.config.maxVisibleNodes) this.expandAncestorsOf(spawnIds);
+		this.carryPositionsByUrl();
 		const visible = this.visibleNodes();
 		const visibleIds = new Set(visible.map((n) => n.id));
 		const visibleEdges = layout.edges.filter((e) => visibleIds.has(e.from) && visibleIds.has(e.to));
 		this.isMultiSubject = this.multiScope !== null || detectGraphGroups(visible, visibleEdges).isMultiSubject;
-		this.applyLodUpdate(true, spawnIds);
+		const { width, height } = this.canvasSize();
+		const { scale, tx, ty } = this.viewport;
+		this.markSpawning(this.placeNewSubjects(visible, { x: (width / 2 - tx) / scale, y: (height / 2 - ty) / scale }));
+		this.applyLodUpdate(true, spawnIds, undefined, SETTLE_ALPHA);
+		// The node under the pointer or in the hand may be gone.
+		if (this.hoverId !== null && !this.simNodeById.has(this.hoverId)) this.setHover(null);
+		if (this.drag && !this.simNodeById.has(this.drag.id)) {
+			this.drag = null;
+			this.simulation.alphaTarget(0);
+		}
+		this.renderEmptyHint();
+	}
+
+	private renderEmptyHint(): void {
+		this.overlayEl.empty();
+		if (this.layout?.nodes.length !== 1) return;
+		this.overlayEl.createDiv({ text: "No sections or items in this subject yet.", cls: "fit-graph-message" });
 	}
 
 	private async importGrayNode(node: GraphNode): Promise<void> {
@@ -2049,7 +2544,7 @@ export class GraphView extends ItemView {
 		if (!importer) return;
 		this.importingIds.add(node.id);
 		this.updateClasses();
-		new Notice(`Importing ${node.label}…`);
+		new Notice(`${remotePath(url) === null ? "Importing" : "Downloading"} ${node.label}…`);
 		try {
 			const linkColorKey = nodeColorKey(node, this.active);
 			const linkOwnEntry = this.config.nodeColors[linkColorKey];
@@ -2064,7 +2559,7 @@ export class GraphView extends ItemView {
 			if (this.loading === loadBefore) await this.refresh();
 		} catch (error) {
 			this.pendingImportedColors.delete(url);
-			new Notice(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
+			new Notice(`${remotePath(url) === null ? "Import" : "Download"} failed: ${error instanceof Error ? error.message : String(error)}`);
 		} finally {
 			this.importingIds.delete(node.id);
 			this.updateClasses();
@@ -2223,6 +2718,19 @@ export class GraphView extends ItemView {
 			);
 			hasItems = true;
 		}
+		const context = this.contextForNode(node);
+		const inside = this.remoteFiles()
+			.filter(({ subject }) => context !== null && sameSubject(subject, context))
+			.flatMap(({ subject }) => remoteLinks(subject.data).filter((link) => link.parent === node.section));
+		if (context !== null && inside.length > 0) {
+			menu.addItem((item) =>
+				item
+					.setTitle(`Download ${inside.length} ${inside.length === 1 ? "file" : "files"}`)
+					.setIcon("download")
+					.onClick(() => void this.downloadFiles(context, inside.map((link) => remotePath(link.url)!))),
+			);
+			hasItems = true;
+		}
 		if (node.links?.url) {
 			menu.addItem((item) =>
 				item
@@ -2245,6 +2753,12 @@ export class GraphView extends ItemView {
 		this.addClusterMenuItems(menu, node);
 		const context = this.contextForNode(node);
 		const validContext = context !== null && context.subject !== ALL_SUBJECTS_VALUE;
+		if (url !== undefined && remotePath(url) !== null) {
+			menu.addItem((item) => item.setTitle("Download").setIcon("download").onClick(() => void this.importGrayNode(node)));
+			this.addColorMenuItems(menu, node, event);
+			menu.showAtMouseEvent(event);
+			return;
+		}
 		if (url !== undefined && validContext && this.deps.scanNode) {
 			menu.addItem((item) =>
 				item
@@ -2292,7 +2806,10 @@ export class GraphView extends ItemView {
 		const { width, height } = this.canvasSize();
 		if (width === 0 || height === 0) return;
 		this.fitPending = false;
-		const target = this.fitViewportForNodes(this.simNodes, width, height);
+		// A group that is folded because it is off screen may open once it is in view, and takes more room then.
+		this.syncCollapsedDescendantOffsets();
+		const shown = this.buildLodView(this.visibleNodes(), this.layout.edges, 0, true).nodes;
+		const target = this.fitViewportForNodes(seedNodes(this.layout, shown, this.positions, { spawnFromParent: true }), width, height);
 		if (animate) this.animateViewportTo(target);
 		else {
 			this.cancelZoomAnimation();
@@ -2544,12 +3061,12 @@ export class GraphView extends ItemView {
 					"fit-graph-zone-fill",
 				);
 				const labelEl = svgEl(groupEl, "text", {}, "fit-graph-zone-label");
-				labelEl.textContent = zone.group.label;
 				entry = { group: groupEl, path: pathEl, label: labelEl };
 				this.zoneEls.set(zone.group.id, entry);
 			}
 			if (shouldRecompute || newlyMounted) {
 				entry.path.setAttribute("d", zone.path);
+				entry.label.textContent = zone.group.label;
 				entry.label.setAttribute("x", coord(zone.labelX));
 				entry.label.setAttribute("y", coord(zone.labelY));
 			}
@@ -2606,7 +3123,8 @@ export class GraphView extends ItemView {
 				isNodeInRect(sim, sim.node.r, sim.node.kind, rect, size, labelHalfWidth);
 			let existing = this.nodeEls.get(sim.id);
 			const sig = this.nodeSignature(sim.node);
-			if (shouldMount && existing && this.renderedNodeSig.get(sim.id) !== sig) {
+			// A dragged node keeps its element: replacing it would end the drag. It is redrawn when the drag ends.
+			if (shouldMount && existing && sim.id !== this.drag?.id && this.renderedNodeSig.get(sim.id) !== sig) {
 				existing.remove();
 				this.nodeEls.delete(sim.id);
 				this.renderedNodeSig.delete(sim.id);
@@ -2759,18 +3277,7 @@ export class GraphView extends ItemView {
 		if (!layout) return;
 
 		this.syncCollapsedDescendantOffsets();
-
-		// Carry over live positions by URL so a gray link promoted to an imported item stays right in place.
-		const posByUrl = new Map<string, Point>();
-		for (const sim of this.simNodes) {
-			if (sim.node.url) posByUrl.set(sim.node.url, { x: sim.x, y: sim.y });
-		}
-		for (const node of layout.nodes) {
-			if (!this.positions.has(node.id) && node.url && posByUrl.has(node.url)) {
-				this.positions.set(node.id, posByUrl.get(node.url)!);
-			}
-		}
-
+		this.carryPositionsByUrl();
 		this.clearCanvas();
 		this.refreshResolvedColors();
 
@@ -2782,31 +3289,27 @@ export class GraphView extends ItemView {
 
 		const { width, height } = this.canvasSize();
 		const hasSize = width > 0 && height > 0;
-		let pendingFolder: string | null = null;
-		let didWholeFit = false;
-		if (hasSize) {
-			if (this.pendingZoomFolder !== null && this.data) {
-				pendingFolder = this.pendingZoomFolder;
-				this.pendingZoomFolder = null;
-				this.fitPending = false;
-				const matched = nodesForFolder(layout, this.data, pendingFolder);
-				if (matched.length > 0) {
-					this.expandAncestorsOf(matched.map((n) => n.id));
-					this.viewport = fitViewport(boundsOf(matched), width, height, SECTION_ZOOM_PADDING);
-				} else {
-					this.viewport = fitViewport(boundsOf(visible), width, height);
-				}
-			} else if (this.fitPending) {
-				this.fitPending = false;
-				this.viewport = fitViewport(boundsOf(visible), width, height);
-				didWholeFit = true;
-			}
+		let folderNodes: GraphNode[] = [];
+		if (hasSize && this.pendingZoomFolder !== null && this.data) {
+			folderNodes = nodesForFolder(layout, this.data, this.pendingZoomFolder);
+			this.pendingZoomFolder = null;
+			this.fitPending = folderNodes.length === 0;
+			this.expandAncestorsOf(folderNodes.map((n) => n.id));
+		}
+		const wholeFit = hasSize && this.fitPending;
+		if (wholeFit) {
+			this.fitPending = false;
+			this.openedAt = Date.now();
 		}
 
-		if (spawnIds && spawnIds.size > 0) this.expandAncestorsOf(spawnIds);
+		if (spawnIds && spawnIds.size <= this.config.maxVisibleNodes) this.expandAncestorsOf(spawnIds);
 		if (this.selectedId) this.expandAncestorsOf([this.selectedId]);
 
-		const collapsed = this.buildLodView(visible, layout.edges, didWholeFit ? 0 : DEFAULT_BUDGET_HYSTERESIS);
+		this.placeNewSubjects(visible);
+		if (folderNodes.length > 0) {
+			this.viewport = fitViewport(boundsOf(folderNodes.map((n) => ({ ...n, ...this.positions.get(n.id) }))), width, height, SECTION_ZOOM_PADDING);
+		}
+		const collapsed = this.buildLodView(visible, layout.edges, wholeFit ? 0 : DEFAULT_BUDGET_HYSTERESIS, wholeFit);
 		this.autoExpandedIds = collapsed.expandedParentIds;
 		this.collapsedAbsorbedBy = collapsed.absorbedBy;
 		this.collapsedHiddenCount = this.countHiddenNodes(collapsed.absorbedBy);
@@ -2817,7 +3320,8 @@ export class GraphView extends ItemView {
 			layout,
 			collapsed.nodes,
 			this.positions,
-			spawnIds ? { spawnFromParent: spawnIds } : undefined,
+			// Every subject has its place by now, so a node without one was hidden or is new.
+			{ spawnFromParent: true },
 		);
 		const known = nodes.filter((n) => this.positions.has(n.id)).length;
 		const byId = new Map<string, SimNode>(nodes.map((n) => [n.id, n]));
@@ -2845,23 +3349,10 @@ export class GraphView extends ItemView {
 
 		// Refine viewport against seeded/collapsed coordinates when fitting or focusing a folder.
 		if (hasSize) {
-			if (pendingFolder !== null && this.data) {
-				const seenSim = new Set<string>();
-				const matched: SimNode[] = [];
-				for (const n of nodesForFolder(layout, this.data, pendingFolder)) {
-					const repId = this.representativeOf.get(n.id) ?? n.id;
-					if (seenSim.has(repId)) continue;
-					const sim = byId.get(repId);
-					if (sim) {
-						seenSim.add(repId);
-						matched.push(sim);
-					}
-				}
-				this.viewport =
-					matched.length > 0
-						? this.fitViewportForNodes(matched, width, height, SECTION_ZOOM_PADDING)
-						: this.fitViewportForNodes(nodes, width, height);
-			} else if (didWholeFit) {
+			if (folderNodes.length > 0) {
+				const shown = new Set(folderNodes.map((n) => this.representativeOf.get(n.id) ?? n.id));
+				this.viewport = this.fitViewportForNodes(nodes.filter((n) => shown.has(n.id)), width, height, SECTION_ZOOM_PADDING);
+			} else if (wholeFit) {
 				this.viewport = this.fitViewportForNodes(nodes, width, height);
 			}
 		}
@@ -2922,19 +3413,6 @@ export class GraphView extends ItemView {
 		this.simulation = simulation;
 		this.activeSimNodeIds = initialSubset.onScreenIds;
 
-		if (known === 0 && initialSubset.nodes.length > 0) {
-			const ticks =
-				initialSubset.nodes.length > LARGE_GRAPH_WARMUP_THRESHOLD ? LARGE_GRAPH_WARMUP_TICKS : WARMUP_TICKS;
-			simulation.tick(ticks);
-			for (const parentId of collapsed.absorbedBy.keys()) {
-				const sim = byId.get(parentId);
-				if (sim) this.collapsedAnchorPos.set(parentId, { x: sim.x, y: sim.y });
-			}
-			if (didWholeFit && hasSize) {
-				this.viewport = this.fitViewportForNodes(nodes, width, height);
-			}
-		}
-
 		if (this.frozen) {
 			if (spawnIds && spawnIds.size > 0) {
 				const free = new Set<string>(spawnIds);
@@ -2960,9 +3438,7 @@ export class GraphView extends ItemView {
 			this.syncViewportCulling();
 		});
 		this.attachPanZoom(svg);
-		if (layout.nodes.length === 1) {
-			this.overlayEl.createDiv({ text: "No sections or items in this subject yet.", cls: "fit-graph-message" });
-		}
+		this.renderEmptyHint();
 
 		// Apply viewport transform and mount only the on-screen SVG zones/nodes/edges synchronously.
 		this.setViewport(this.viewport, { deferSimRebind: true, skipLodCheck: true, immediate: true });
@@ -2978,7 +3454,7 @@ export class GraphView extends ItemView {
 			return;
 		}
 
-		const alpha = known === 0 ? simulation.alpha() : known < nodes.length ? Math.max(reheat, GROWTH_ALPHA) : reheat;
+		const alpha = known < nodes.length ? Math.max(reheat, GROWTH_ALPHA) : reheat;
 		if (initialSubset.nodes.length > 0 && alpha > simulation.alphaMin()) {
 			simulation.alpha(alpha).restart();
 		}
@@ -3271,12 +3747,14 @@ export class GraphView extends ItemView {
 			this.renderTypeIcon(inner, node.type, r);
 		}
 		if (node.kind === "item") {
-			const statusText = node.state === "done" ? "✓" : node.rating !== null ? String(node.rating) : "";
+			const estimate = node.estimate === undefined ? "" : `~${node.estimate}`;
+			const statusText = node.state === "done" ? "✓" : node.rating !== null ? String(node.rating) : estimate;
 			if (statusText !== "") {
 				const bx = r * 0.72;
 				const by = -r * 0.72;
 				const pill = svgEl(inner, "g", { transform: `translate(${coord(bx)} ${coord(by)})` }, "fit-graph-status-pill");
-				svgEl(pill, "circle", { r: 7 }, "fit-graph-status-bg");
+				const half = Math.max(7, statusText.length * 3 + 1.5);
+				svgEl(pill, "rect", { x: -half, y: -7, width: half * 2, height: 14, rx: 7 }, "fit-graph-status-bg");
 				svgEl(pill, "text", { y: 0 }, "fit-graph-status-text").textContent = statusText;
 			}
 		}
@@ -3419,8 +3897,9 @@ export class GraphView extends ItemView {
 			return `${node.title} — double-click to jump to section in ${node.links.foundIn}${suffix}`;
 		}
 		if (node.kind !== "item") return `${node.title}${suffix}`;
+		const pages = node.pages === undefined ? "" : `, ${pagesText(node.pages)}${node.estimate === undefined ? "" : `, about ${node.estimate}/10`}`;
 		const rating = node.rating === null ? "unrated" : `rating ${node.rating}`;
-		return `${node.title} - ${rating}, ${node.state ?? "not done"}${suffix}`;
+		return `${node.title} - ${rating}${pages}, ${node.state ?? "not done"}${suffix}`;
 	}
 
 	private select(node: GraphNode): void {
@@ -3568,7 +4047,8 @@ export async function refreshGraphs(plugin: Plugin): Promise<void> {
 }
 
 export function register(plugin: Plugin, deps: GraphDeps): void {
-	plugin.registerView(VIEW_TYPE_GRAPH, (leaf) => new GraphView(leaf, deps));
+	const store = new SubjectStore();
+	plugin.registerView(VIEW_TYPE_GRAPH, (leaf) => new GraphView(leaf, deps, store));
 	plugin.addCommand({
 		id: "open-study-graph",
 		name: "Open study graph",

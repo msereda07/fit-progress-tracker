@@ -11,7 +11,8 @@ export const HELP = `Commands:
   --json --session-stdin check-moodle --url HTTPS_COURSE_URL [--destination SUBJECT_DIR] [--code CODE] [--depth N] [WHITELIST]
   --json --session-stdin import-moodle --url HTTPS_COURSE_URL --destination SUBJECT_DIR [--code CODE] [--depth N] [--max-file-mib N] [WHITELIST]
   --json --session-stdin nextcloud-check --semester YEAR/TERM [--subject CODE]
-  --json --session-stdin nextcloud-sync --semester YEAR/TERM --subject CODE [--allow-types TYPE,TYPE...] [--max-file-mib N]
+  --json --session-stdin nextcloud-list --subject CODE  (every file of the subject's shared folder; downloads nothing)
+  --json --session-stdin nextcloud-sync --semester YEAR/TERM --subject CODE [--separate] [--allow-types TYPE,TYPE...] [--max-file-mib N]
   create-subject --semester YEAR/TERM --code CODE --title TITLE
   list-semesters
   list-subjects --semester YEAR/TERM
@@ -77,5 +78,7 @@ their own site (from the plugin's sign-in tab), else they are fetched anonymousl
 A link redirected to a sign-in page (VUT SSO, Google, Microsoft) is reported as
 login-required.
 nextcloud-sync downloads a subject's folder of the public FIT Nextcloud share into
-SUBJECT/Nextcloud with its own list, addressed as --subject CODE/Nextcloud. It never
-changes the share, replaces an edited file or brings back a file deleted locally.`;
+SUBJECT/Nextcloud with its own list, addressed as --subject CODE/Nextcloud. With
+--separate, or when the semester does not have the subject, the files go to
+Nextcloud/CODE in the workspace; files that are already in one place stay there. It
+never changes the share, replaces an edited file or brings back a file deleted locally.`;

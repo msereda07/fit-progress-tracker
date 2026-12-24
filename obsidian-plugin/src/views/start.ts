@@ -16,9 +16,11 @@ import {
 import { BackendError } from "../backend";
 import type { Backend, EventRun } from "../backend";
 import type { AdoptResult, ImportEvent, NoteLinks, StartPageCatalog } from "../contract";
+import { formatBytes } from "../shared-model";
 import { tagInput } from "../tag-input";
 import { filterLinks, importMoreLabel, linkCount, linksNeedSession } from "./start-model";
 import type { MoodleConnection } from "../session";
+import type { SharedMaterials } from "./shared";
 import { openInObsidianBrowser } from "./browser";
 import { MOODLE_ORIGIN, signInRequests, withSiteCookies } from "../session-model";
 import type { ElectronCookie, SignInRequest } from "../session-model";
@@ -26,6 +28,7 @@ import {
 	activitySubject,
 	adoptRows,
 	adoptSummary,
+	catalogCode,
 	catalogSubjectKey,
 	checkCodeTitle,
 	countLabel,
@@ -89,6 +92,8 @@ export interface StartDeps {
 	updateCrawlSettings?(patch: Partial<CrawlSettingsState>): void | Promise<void>;
 	/** Open plugin settings tab. */
 	openSettings?(): void;
+	/** Files from the FIT Nextcloud share, fetched together with the subjects. */
+	shared?: Pick<SharedMaterials, "connected" | "check" | "renderNotice" | "folderOf" | "fetch">;
 	/** Folder holding the semester folders (`--root`). */
 	workspaceRoot(): string;
 	/** Vault base path on disk, used to turn a picked vault folder into `--folder`. */
@@ -170,6 +175,8 @@ export class StartView extends ItemView {
 	private probeError: string | null = null;
 	private catalog: StartPageCatalog | null = null;
 	private catalogSelected = new Set<string>();
+	/** Nextcloud switches the user changed, by the keys of `catalogSelected`. The others follow the selection. */
+	private catalogShared = new Map<string, boolean>();
 	private catalogExpanded = new Set<string>();
 	private catalogEl: HTMLElement | null = null;
 	private metaFieldsEl: HTMLElement | null = null;
@@ -269,6 +276,7 @@ export class StartView extends ItemView {
 			this.probeError = null;
 			this.catalog = null;
 			this.catalogSelected.clear();
+			this.catalogShared.clear();
 			this.catalogExpanded.clear();
 			this.renderCatalogSection();
 			return;
@@ -277,6 +285,7 @@ export class StartView extends ItemView {
 		if (normalized !== this.probedUrl) {
 			this.catalog = null;
 			this.catalogSelected.clear();
+			this.catalogShared.clear();
 			this.catalogExpanded.clear();
 			this.probeError = null;
 		}
@@ -306,6 +315,7 @@ export class StartView extends ItemView {
 			this.catalog = result;
 			if (changed) {
 				this.catalogSelected.clear();
+				this.catalogShared.clear();
 				this.catalogExpanded.clear();
 			}
 			this.renderCatalogSection();
@@ -315,6 +325,7 @@ export class StartView extends ItemView {
 			this.probedUrl = url;
 			this.catalog = null;
 			this.catalogSelected.clear();
+			this.catalogShared.clear();
 			this.catalogExpanded.clear();
 			this.probeError = error instanceof Error ? error.message : String(error);
 			this.renderCatalogSection();
@@ -349,7 +360,7 @@ export class StartView extends ItemView {
 		this.result = null;
 		this.cancelBatch = false;
 
-		if (this.catalog?.structured && this.catalogSelected.size > 0) {
+		if (this.catalog?.structured && this.catalogPicked().size > 0) {
 			await this.startCatalogCrawl();
 			return;
 		}
@@ -409,17 +420,36 @@ export class StartView extends ItemView {
 		this.render();
 	}
 
-	/** Sequentially crawls every subject selected in the detected semester/subject catalog. */
+	/** Whether the next Fetch also downloads the subject's Nextcloud materials. */
+	private wantsShared(key: string, code: string): boolean {
+		return (this.catalogShared.get(key) ?? this.catalogSelected.has(key)) && this.sharedFolder(code) !== null;
+	}
+
+	private sharedFolder(code: string): { name: string; size: number } | null {
+		const { shared } = this.deps;
+		return shared?.connected() ? shared.folderOf(this.semester, code) : null;
+	}
+
+	/** Catalog subjects the next Fetch does something for. */
+	private catalogPicked(): Set<string> {
+		return new Set([...this.catalogSelected, ...[...this.catalogShared].flatMap(([key, on]) => (on ? [key] : []))]);
+	}
+
+	/** Sequentially crawls every subject selected in the catalog, then downloads the selected Nextcloud materials. */
 	private async startCatalogCrawl(): Promise<void> {
 		if (!this.catalog) return;
-		const resolved = selectedCatalogTargets(this.catalog, this.catalogSelected, this.deps.workspaceRoot(), this.semester);
+		// Known already, unless Fetch comes right after the page opens.
+		await this.deps.shared?.check(this.semester);
+		const resolved = selectedCatalogTargets(this.catalog, this.catalogPicked(), this.deps.workspaceRoot(), this.semester);
 		if (!resolved.ok) {
 			this.error = { code: "usage", title: "Cannot fetch selected subjects", message: resolved.message };
 			this.render();
 			return;
 		}
 
-		const targets = resolved.targets;
+		const picked = resolved.targets;
+		const targets = picked.filter(({ key }) => this.catalogSelected.has(key));
+		const sharedTargets = picked.filter(({ key, code }) => this.wantsShared(key, code));
 		const moodle = this.deps.moodle.state === "connected" ? await this.deps.moodle.payload().catch(() => null) : null;
 		const session = withSiteCookies(moodle, await this.siteCookies());
 		let lastSubject: ImportedSubject | null = null;
@@ -473,6 +503,21 @@ export class StartView extends ItemView {
 			await this.notifyImported(subject);
 		}
 
+		for (const { semester, code } of sharedTargets) {
+			this.activity = startActivity("nextcloud", `${code} Nextcloud`);
+			this.render();
+			try {
+				if (this.cancelBatch) throw new BackendError("cancelled", "cancelled", "nextcloud-sync");
+				await this.begin(this.deps.shared!.fetch(semester, code, (e) => this.onEvent(e))).done;
+			} catch (error) {
+				this.failActivity(error);
+				this.run = null;
+				this.render();
+				return;
+			}
+			this.run = null;
+		}
+
 		if (lastSubject) {
 			const outcome = importOutcome(lastSnapshot);
 			if (importedCount > 1) {
@@ -482,7 +527,7 @@ export class StartView extends ItemView {
 		}
 		const base = this.activity ?? startActivity("crawl");
 		this.activity = finishActivity(base, "done", {
-			summary: importedCount > 1 ? `${importedCount} subjects fetched` : undefined,
+			summary: picked.length > 1 ? `${picked.length} subjects fetched` : undefined,
 		});
 		await this.refresh();
 	}
@@ -934,7 +979,7 @@ export class StartView extends ItemView {
 	}
 
 	private updateCrawlButton(): void {
-		const count = this.catalog?.structured ? this.catalogSelected.size : 0;
+		const count = this.catalog?.structured ? this.catalogPicked().size : 0;
 		if (this.crawlBtnEl) {
 			if (count > 0) {
 				this.crawlBtnEl.setText(`Fetch ${count} ${count === 1 ? "subject" : "subjects"}`);
@@ -947,7 +992,8 @@ export class StartView extends ItemView {
 		}
 	}
 
-	private renderCatalogSection(): void {
+	/** Draws the catalog again; also called when something new is known about the Nextcloud share. */
+	renderCatalogSection(): void {
 		const host = this.catalogEl;
 		if (!host) return;
 		host.empty();
@@ -1005,12 +1051,17 @@ export class StartView extends ItemView {
 					: `Select material (${this.catalog.semesters.length} ${this.catalog.semesters.length === 1 ? "semester" : "semesters"})`,
 			cls: "fit-start-small fit-start-strong",
 		});
+		const sharedSize = this.catalog.semesters
+			.flatMap((sem) => sem.subjects.map((subj) => ({ key: catalogSubjectKey(sem.id, subj.url), code: catalogCode(subj) })))
+			.reduce((sum, { key, code }) => sum + (this.wantsShared(key, code) ? this.sharedFolder(code)!.size : 0), 0);
+		if (sharedSize > 0) header.createSpan({ text: `Nextcloud up to ${formatBytes(sharedSize)}`, cls: "fit-start-small fit-start-muted" });
 		const headerActions = header.createDiv({ cls: "fit-start-catalog-actions" });
-		if (selectedCount > 0) {
+		if (this.catalogPicked().size > 0) {
 			headerActions
 				.createEl("button", { text: "Clear", cls: "fit-start-link is-small", attr: { type: "button" } })
 				.addEventListener("click", () => {
 					this.catalogSelected.clear();
+					this.catalogShared.clear();
 					this.renderCatalogSection();
 				});
 		}
@@ -1063,7 +1114,8 @@ export class StartView extends ItemView {
 				const subjectsEl = semEl.createDiv({ cls: "fit-start-catalog-subjects" });
 				for (const subj of sem.subjects) {
 					const key = catalogSubjectKey(sem.id, subj.url);
-					const row = subjectsEl.createEl("label", { cls: "fit-start-catalog-subject" });
+					const line = subjectsEl.createDiv({ cls: "fit-start-catalog-line" });
+					const row = line.createEl("label", { cls: "fit-start-catalog-subject" });
 					const boxEl = row.createEl("input", { type: "checkbox", cls: "fit-start-catalog-check" });
 					boxEl.checked = this.catalogSelected.has(key);
 					boxEl.disabled = disabled;
@@ -1076,8 +1128,31 @@ export class StartView extends ItemView {
 						row.createSpan({ text: subj.code, cls: "fit-start-catalog-code" });
 					}
 					row.createSpan({ text: subj.title, cls: "fit-start-catalog-subject-title" });
+					const code = catalogCode(subj);
+					const folder = this.sharedFolder(code);
+					if (!folder) continue;
+					const shared = line.createDiv({ cls: "fit-start-catalog-shared fit-start-small fit-start-muted" });
+					shared.createSpan({ text: `Nextcloud ${formatBytes(folder.size)}` });
+					new ToggleComponent(shared)
+						.setValue(this.wantsShared(key, code))
+						.setDisabled(disabled)
+						.setTooltip(`Fetch the Nextcloud materials of ${code}`)
+						.onChange((on) => {
+							this.catalogShared.set(key, on);
+							this.renderCatalogSection();
+						});
 				}
 			}
+		}
+
+		const { shared } = this.deps;
+		if (shared?.connected()) shared.renderNotice(box, this.semester);
+		else if (shared) {
+			const hint = box.createDiv({ cls: "fit-start-row fit-start-small fit-start-muted" });
+			hint.createSpan({ text: "Add the Nextcloud link in the settings to fetch shared materials too." });
+			hint
+				.createEl("button", { text: "Settings", cls: "fit-start-link is-small", attr: { type: "button" } })
+				.addEventListener("click", () => this.deps.openSettings?.());
 		}
 	}
 
@@ -1278,6 +1353,7 @@ export class StartView extends ItemView {
 				"saved-import": "Saved page",
 				"moodle-import": "Moodle",
 				"links-import": "Links",
+				nextcloud: "Nextcloud",
 				crawl: "Crawl",
 			}[activity.source],
 			cls: "fit-start-pill",

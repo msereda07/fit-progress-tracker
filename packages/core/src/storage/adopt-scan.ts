@@ -153,7 +153,7 @@ export async function walkDir(
 			walk.skipped.push([rel, "symlink"]);
 		} else if (stat.isDirectory()) {
 			// Shared materials have their own list.
-			if (top === undefined && name === SHARED_DIR && ownsSharedDir(dir, manifestName)) continue;
+			if (top === undefined && name === SHARED_DIR && ownsSharedDir(path, manifestName)) continue;
 			if (top === undefined) walk.top.push(name);
 			await walkDir(path, rel, top ?? name, manifestName, walk, hooks);
 		} else if (stat.isFile()) {
@@ -172,7 +172,16 @@ export function ensureSection(doc: TomlDocument, title: string): { id: string; i
 	const sections = entries(doc, "sections");
 	const existing = sections.find((s) => s.str("title") === title);
 	if (existing !== undefined) return { id: field(existing, "id"), isNew: false };
-	const ids = new Set(sections.map((s) => s.str("id")));
+	const id = sectionId(title, new Set(sections.map((s) => s.str("id"))));
+	doc.pushTable(doc.root, "sections", [
+		["id", id],
+		["title", title],
+	]);
+	return { id, isNew: true };
+}
+
+/** The ASCII id a new section with this title gets; `taken` are the ids of the others. */
+export function sectionId(title: string, taken: ReadonlySet<string | undefined>): string {
 	let base: string;
 	try {
 		base = slug(title).toLowerCase();
@@ -184,12 +193,8 @@ export function ensureSection(doc: TomlDocument, title: string): { id: string; i
 		}
 	}
 	let id = base;
-	for (let number = 2; ids.has(id); number++) id = `${base}-${number}`;
-	doc.pushTable(doc.root, "sections", [
-		["id", id],
-		["title", title],
-	]);
-	return { id, isNew: true };
+	for (let number = 2; taken.has(id); number++) id = `${base}-${number}`;
+	return id;
 }
 
 export function splitName(path: string): [string, string] {

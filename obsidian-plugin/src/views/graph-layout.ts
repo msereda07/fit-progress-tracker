@@ -6,6 +6,9 @@ import { itemDisplayTitle, linkDisplayTitle } from "../../../packages/core/src/s
 import { classifyPath, normalizeContentType } from "../../../packages/core/src/shared/whitelist";
 import type { CompletionState, GraphLink, Int, Item, ListItemsResult, NoteLinks, Section } from "../contract";
 import { toNumber } from "../num";
+import { ratingFromPages } from "../page-count";
+import { formatBytes, remotePath } from "../shared-model";
+import { GENERAL } from "../../../packages/core/src/storage/adopt-scan";
 
 export type GraphNodeKind = "course" | "section" | "item" | "attachment" | "external";
 export type GraphTone = "course" | "section" | "done" | "working" | "todo" | "unrated" | "attachment" | "gray";
@@ -122,6 +125,12 @@ export interface GraphNode {
 	number: string | null;
 	/** Subject-relative note path (item nodes) or attachment path. */
 	path: string | null;
+	/** Item nodes: subject-relative paths of its documents, see `itemFiles`. */
+	files?: string[];
+	/** Pages of these documents, once they are counted. */
+	pages?: number;
+	/** Complexity the pages suggest while the item is unrated. It sizes the node and is never a rating. */
+	estimate?: number;
 	parent: string | null;
 	/** Section nodes: the notes a click opens (see `sectionTarget`). */
 	links?: SectionLinks;
@@ -141,8 +150,12 @@ export interface GraphNode {
 	subjectGroupLabel?: string;
 	/** Owning subject metadata so multi-subject graphs open notes, scan, import, and delete against the right subject. */
 	subjectContext?: { semester: string; subject: string; folder: string };
+	/** Palette slot of the subject on the map; it stays the same whichever subjects are shown. */
+	subjectColor?: number;
 	/** Number of hidden descendant nodes currently collapsed into this parent node. */
 	collapsedCount?: number;
+	/** Attachments: the name their saved color has in the settings. */
+	colorId?: string;
 }
 
 export interface SectionLinks {
@@ -293,6 +306,7 @@ function isPageSection(section: Section): boolean {
 
 /** True when this subject uses a generic crawl hierarchy (with optional page-section hubs) rather than multi-section buckets. */
 function isCrawlHierarchy(data: ListItemsResult): boolean {
+	if (data.shared !== undefined) return false; // its sections are folders
 	if (
 		data.sections.some((s) => s.id.startsWith("crawl-")) &&
 		data.sections.every((s) => s.id.startsWith("crawl-") || isPageSection(s))
@@ -328,6 +342,7 @@ function addAttachments(nodes: GraphNode[], edges: GraphEdge[], item: Item, item
 			path: attachment.path,
 			parent: itemNodeId,
 			type: nodeType(attachment.path, attachment.source_url),
+			colorId: `attachment:item:${item.section}:${item.number}:${attachment.id ?? `#${k}`}`,
 		});
 		edges.push({ id: `${itemNodeId}>${attachmentId}`, from: itemNodeId, to: attachmentId });
 	});
@@ -336,6 +351,14 @@ function addAttachments(nodes: GraphNode[], edges: GraphEdge[], item: Item, item
 function itemKey(item: Item): string {
 	return item.id ?? `${item.section}:${item.number}`;
 }
+
+/** The files of an item: its own and its attachments, each once. */
+export function itemFiles(item: Pick<Item, "path" | "attachments">): string[] {
+	return [...new Set([item.path, ...item.attachments.map((a) => a.path)])].filter((path) => path !== null);
+}
+
+/** By id and not by place in the section, so a node keeps its position when an item before it comes or goes. */
+const itemNodeId = (item: Item): string => `item:${itemKey(item)}`;
 
 type CrawlTreeEntry =
 	| { kind: "item"; key: string; nodeId: string; item: Item }
@@ -356,7 +379,7 @@ function buildCrawlItemTree(nodes: GraphNode[], edges: GraphEdge[], data: ListIt
 
 	for (const item of data.items) {
 		const idKey = itemKey(item);
-		const nodeId = `item:${item.section}:${item.number}`;
+		const nodeId = itemNodeId(item);
 		manifestIdToNodeId.set(idKey, nodeId);
 		const entry: CrawlTreeEntry = { kind: "item", key: `i:${idKey}`, nodeId, item };
 		itemKeyToEntry.set(idKey, entry);
@@ -504,6 +527,7 @@ function buildCrawlItemTree(nodes: GraphNode[], edges: GraphEdge[], data: ListIt
 					parentItemId: item.parent ?? null,
 					number: item.number,
 					path: item.path,
+					files: itemFiles(item),
 					parent: parentNodeId,
 					type: nodeType(item.path, item.source_url, item.node_type),
 					url: item.source_url ?? undefined,
@@ -567,7 +591,7 @@ export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLink
 			const groupIds = new Set(groups.map((g) => g.id));
 			for (const group of groups) {
 				for (const item of group.items) {
-					if (item.id !== null) manifestIdToNodeId.set(item.id, `item:${group.id}:${item.number}`);
+					if (item.id !== null) manifestIdToNodeId.set(item.id, itemNodeId(item));
 				}
 			}
 
@@ -576,13 +600,17 @@ export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLink
 				const centre = start + wedge / 2;
 				const sectionId = `section:${group.id}`;
 				const section = group.section;
+				// In a shared list the sections are the server's folders. "General" is not one: it holds the files outside all folders.
+				const general = data.shared !== undefined && group.title === GENERAL;
+				const outside = (item: Item): boolean => general && item.path?.includes("/") !== true;
+				const isFolder = !general || !group.items.every(outside);
 				// A resolved page's section hangs off the section it was found in.
 				const parentId = section?.parent !== undefined && section.parent !== group.id && groupIds.has(section.parent) ? `section:${section.parent}` : courseId;
 				const page =
 					section?.parent === undefined
 						? null
 						: (group.items.find((i) => i.source_url !== null && i.source_url === section.source_url && (i.path ?? "").endsWith(".md"))?.path ?? null);
-				nodes.push({
+				if (isFolder) nodes.push({
 					id: sectionId,
 					kind: "section",
 					label: group.title,
@@ -608,20 +636,21 @@ export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLink
 						url: section?.parent === undefined ? null : (section.source_url ?? null),
 					},
 				});
-				edges.push({ id: `${parentId}>${sectionId}`, from: parentId, to: sectionId });
+				if (isFolder) edges.push({ id: `${parentId}>${sectionId}`, from: parentId, to: sectionId });
 
 				const count = group.items.length;
 				group.items.forEach((item, itemIndex) => {
 					const angle = start + ((itemIndex + 0.5) / count) * wedge;
 					const rating = effectiveRating(item);
 					const r = nodeRadius(rating);
-					const itemNodeId = `item:${group.id}:${item.number}`;
+					const nodeId = itemNodeId(item);
 					const x = itemRing * Math.cos(angle);
 					const y = itemRing * Math.sin(angle);
-					const itemParentNode = item.parent ? (manifestIdToNodeId.get(item.parent) ?? sectionId) : sectionId;
+					const home = outside(item) ? courseId : sectionId;
+					const itemParentNode = item.parent ? (manifestIdToNodeId.get(item.parent) ?? home) : home;
 					const displayTitle = itemDisplayTitle(item);
 					nodes.push({
-						id: itemNodeId,
+						id: nodeId,
 						kind: "item",
 						label: truncateLabel(displayTitle),
 						fullLabel: displayTitle,
@@ -639,12 +668,13 @@ export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLink
 						parentItemId: item.parent ?? null,
 						number: item.number,
 						path: item.path,
+						files: itemFiles(item),
 						parent: itemParentNode,
 						type: nodeType(item.path, item.source_url, item.node_type),
 						url: item.source_url ?? undefined,
 					});
-					edges.push({ id: `${itemParentNode}>${itemNodeId}`, from: itemParentNode, to: itemNodeId });
-					addAttachments(nodes, edges, item, itemNodeId, x, y, r, angle);
+					edges.push({ id: `${itemParentNode}>${nodeId}`, from: itemParentNode, to: nodeId });
+					addAttachments(nodes, edges, item, nodeId, x, y, r, angle);
 				});
 				start += wedge;
 			});
@@ -656,87 +686,60 @@ export function buildGraphLayout(data: ListItemsResult, links: readonly NoteLink
 	return { nodes, edges, bounds: boundsOf(nodes) };
 }
 
-export interface MultiSubjectLayoutInput {
-	semester: string;
-	data: ListItemsResult;
-	links?: readonly NoteLinks[];
+/** `layout` with the known page counts: a document that is not rated gets the size its pages suggest, and stays unrated. */
+export function withPageEstimates(layout: GraphLayout, pagesOf: (node: GraphNode) => number | null): GraphLayout {
+	let changed = false;
+	const nodes = layout.nodes.map((node) => {
+		const pages = node.files === undefined || node.files.length === 0 ? undefined : (pagesOf(node) ?? undefined);
+		if (pages === node.pages) return node;
+		changed = true;
+		const estimate = node.rating === null && pages !== undefined ? ratingFromPages(pages) : undefined;
+		return { ...node, pages, estimate, r: nodeRadius(node.rating ?? estimate ?? null) };
+	});
+	return changed ? { ...layout, nodes } : layout;
 }
 
-const MULTI_SUBJECT_GAP = 320;
+export interface MultiSubjectLayoutInput {
+	semester: string;
+	/** Address of the list: a code, or `ISS/Nextcloud`. The list itself knows only its code, which the two share. */
+	subject: string;
+	data: ListItemsResult;
+	links?: readonly NoteLinks[];
+	color?: number;
+}
+
+/** Id of a subject's group on the map; its nodes are `<group id>::<node id>`. */
+export const subjectGroupId = (semester: string, subject: string): string => `subj:${semester}/${subject}`;
 
 /**
- * Composes multiple subjects into a single grouped graph layout with well-spaced initial cluster centers,
- * namespaced node/edge IDs, and per-node `subjectGroup` + `subjectContext` metadata.
+ * Composes several subjects into one grouped graph with namespaced node/edge ids and per-node `subjectGroup` +
+ * `subjectContext`. Every subject keeps its own coordinates around 0,0: `placeSubjects` finds each a spot of its own.
  */
 export function buildMultiSubjectGraphLayout(subjects: readonly MultiSubjectLayoutInput[]): GraphLayout {
-	if (subjects.length === 0) {
-		return { nodes: [], edges: [], bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
-	}
-	const built = subjects.map((entry) => {
-		const layout = buildGraphLayout(entry.data, entry.links ?? []);
-		const b = layout.bounds;
-		const w = Math.max(220, b.maxX - b.minX);
-		const h = Math.max(220, b.maxY - b.minY);
-		const cx = (b.minX + b.maxX) / 2;
-		const cy = (b.minY + b.maxY) / 2;
-		const radius = Math.hypot(w / 2, h / 2);
-		return { entry, layout, cx, cy, radius };
-	});
-
-	const count = built.length;
-	const maxRadius = Math.max(...built.map((b) => b.radius), 180);
-	const ringRadius =
-		count === 1
-			? 0
-			: count === 2
-				? maxRadius + MULTI_SUBJECT_GAP * 0.65
-				: Math.max(maxRadius * 1.45, (count * (maxRadius * 1.55 + MULTI_SUBJECT_GAP)) / (2 * Math.PI));
-
-	const allNodes: GraphNode[] = [];
-	const allEdges: GraphEdge[] = [];
-
-	built.forEach((item, index) => {
-		const code = item.entry.data.subject.code || `SUBJ-${index + 1}`;
-		const title = item.entry.data.subject.title ?? "";
-		const groupId = `subj:${item.entry.semester}/${code}`;
-		const groupLabel = title && title !== code ? `${code} · ${title}` : code;
+	const nodes: GraphNode[] = [];
+	const edges: GraphEdge[] = [];
+	for (const { semester, subject, data, links, color } of subjects) {
+		const layout = buildGraphLayout(data, links);
+		const code = data.subject.code || subject;
+		const title = data.subject.title ?? "";
+		const groupId = subjectGroupId(semester, subject);
 		const prefix = `${groupId}::`;
-		const angle = count === 1 ? 0 : -Math.PI / 2 + (2 * Math.PI * index) / count;
-		const targetX = ringRadius * Math.cos(angle);
-		const targetY = ringRadius * Math.sin(angle);
-		const dx = targetX - item.cx;
-		const dy = targetY - item.cy;
-		const subjectContext = {
-			semester: item.entry.semester,
-			subject: code,
-			folder: item.entry.data.subject.folder,
+		const shared = {
+			subjectGroup: groupId,
+			subjectGroupLabel: title && title !== code ? `${code} · ${title}` : code,
+			subjectColor: color,
+			subjectContext: { semester, subject, folder: data.subject.folder },
 		};
-
-		for (const node of item.layout.nodes) {
-			allNodes.push({
-				...node,
-				id: `${prefix}${node.id}`,
-				parent: node.parent === null ? null : `${prefix}${node.parent}`,
-				x: round(node.x + dx),
-				y: round(node.y + dy),
-				subjectGroup: groupId,
-				subjectGroupLabel: groupLabel,
-				subjectContext,
-			});
+		for (const node of layout.nodes) {
+			nodes.push({ ...node, ...shared, id: `${prefix}${node.id}`, parent: node.parent === null ? null : `${prefix}${node.parent}` });
 		}
-		for (const edge of item.layout.edges) {
-			allEdges.push({
-				id: `${prefix}${edge.id}`,
-				from: `${prefix}${edge.from}`,
-				to: `${prefix}${edge.to}`,
-			});
-		}
-	});
-
-	return { nodes: allNodes, edges: allEdges, bounds: boundsOf(allNodes) };
+		for (const edge of layout.edges) edges.push({ id: `${prefix}${edge.id}`, from: `${prefix}${edge.from}`, to: `${prefix}${edge.to}` });
+	}
+	return { nodes, edges, bounds: boundsOf(nodes) };
 }
 
 function linkTooltip(link: GraphLink): string {
+	if (link.reason === "remote") return `${remotePath(link.url)} - on Nextcloud, ${formatBytes(link.size ?? 0)} (click again to download)`;
 	const status =
 		link.reason === "deleted"
 			? "deleted link (click to scan, click again to import)"
@@ -767,6 +770,8 @@ function addManifestLinks(
 
 	const sectionNodeIds = new Set(nodes.filter((n) => n.kind === "section").map((n) => n.section as string));
 	const resolveOwner = (link: GraphLink): string => {
+		// Its parent is a folder; an item may have the same id.
+		if (link.reason === "remote") return link.parent === null ? courseId : `section:${link.parent}`;
 		if (link.parent) {
 			const itemNode = manifestIdToNodeId.get(link.parent);
 			if (itemNode && byId.has(itemNode)) return itemNode;

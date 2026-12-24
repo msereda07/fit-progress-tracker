@@ -42,6 +42,8 @@ export interface ListOptions {
 	 * the same progress in memory and never writes, for callers that must not touch a manifest an import holds.
 	 */
 	persist?: boolean;
+	/** The subject's list file, when the caller knows it: finding it by code reads every list of the semester. */
+	manifest?: string;
 }
 
 export class Engine {
@@ -112,7 +114,7 @@ export class Engine {
 
 	listItems(semester: string, subject: string, options: ListOptions = {}): Promise<ListItemsResult> {
 		return this.run(() => {
-			const path = selectedManifest(this.root, semester, subject);
+			const path = options.manifest ?? selectedManifest(this.root, semester, subject);
 			const { doc, bytes } = loadSubject(path);
 			const found = statuses(nodePath.dirname(path), doc);
 			const roots = entries(doc, "items");

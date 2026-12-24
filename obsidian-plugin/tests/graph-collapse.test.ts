@@ -309,5 +309,31 @@ describe("hierarchical parent collapsing (LOD)", () => {
 		expect(steady.absorbedBy.has("section:s1")).toBe(false);
 		expect(steady.nodes).toHaveLength(12);
 	});
-});
 
+	it("counts the hidden children of a big group as near their parent on a live graph, not at their far layout spots", () => {
+		const nodes: GraphNode[] = [
+			makeNode({ id: "course:A", kind: "course", title: "A", r: 32 }),
+			...["s1", "s2"].flatMap((s, i) => [
+				makeNode({ id: s, kind: "section", title: s, parent: "course:A", r: 21, x: 200, y: i * 200 }),
+				...Array.from({ length: 100 }, (_, k) =>
+					makeNode({ id: `${s}:${k}`, kind: "item", title: `I${k}`, parent: s, x: 7000 * Math.cos(k), y: 7000 * Math.sin(k) }),
+				),
+			]),
+		];
+		const edges = nodes.filter((n) => n.parent !== null).map((n) => ({ id: `${n.parent}->${n.id}`, from: n.parent!, to: n.id }));
+		const at = (positions: [string, number, number][], view: number) =>
+			collapseGraph(nodes, edges, {
+				maxVisibleNodes: 80,
+				hysteresisRatio: 0,
+				positions: new Map(positions.map(([id, x, y]) => [id, { x, y }])),
+				viewportRect: { minX: 200 - view, minY: -view, maxX: 200 + view, maxY: view },
+			});
+		// All 200 children would show up on this screen, so both groups stay closed, also when only the hub was ever drawn.
+		expect(at([["course:A", 0, 0], ["s1", 200, 0], ["s2", 200, 200]], 1500).nodes).toHaveLength(3);
+		expect(at([["course:A", 0, 0]], 1500).nodes).toHaveLength(3);
+		// Close to one group only a part of it is on screen, so it opens.
+		const close = at([["course:A", 0, 0], ["s1", 200, 0], ["s2", 200, 1500]], 200);
+		expect(close.absorbedBy.has("s1")).toBe(false);
+		expect(close.absorbedBy.has("s2")).toBe(true);
+	});
+});

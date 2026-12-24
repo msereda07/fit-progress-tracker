@@ -1,8 +1,11 @@
 // Pure model of a subject's shared materials (files from the FIT Nextcloud share): saved choices, texts and row states.
 // Must not import "obsidian": it is unit-tested directly in Node.
 
-import { sharedAddress, sharedManifest } from "../../packages/core/src/storage/shared";
-import type { ImportEvent, NextcloudCheckResult, NextcloudSyncResult, SharedDeleted, Subject } from "./contract";
+import { classifyPath } from "../../packages/core/src/shared/whitelist";
+import { matchFolders, RECORDINGS_DIR } from "../../packages/core/src/shared/nextcloud";
+import { sectionId } from "../../packages/core/src/storage/adopt-scan";
+import { DELETED_SCHEME, sharedAddress, sharedManifest } from "../../packages/core/src/storage/shared";
+import type { GraphLink, ImportEvent, ListItemsResult, NextcloudCheckResult, NextcloudListResult, NextcloudSyncResult, SharedDeleted, Subject } from "./contract";
 
 /** The stdin line of the `nextcloud-*` commands. `share` is the link and must not reach a log or a message. */
 export interface SharePayload {
@@ -27,6 +30,8 @@ export interface SharedSettings {
 	enabled: boolean;
 	/** Name of the secret that holds the share link, never the link itself. */
 	secret: string;
+	/** Keep the files of all subjects in one `Nextcloud` folder instead of inside each subject. */
+	separate: boolean;
 	/** Choices by `sharedKey`. */
 	subjects: Record<string, SharedChoice>;
 }
@@ -48,7 +53,12 @@ export function parseSharedSettings(raw: unknown): SharedSettings {
 			recordings: value.recordings === true,
 		};
 	}
-	return { enabled: saved.enabled === true, secret: typeof saved.secret === "string" && /^[a-z0-9-]+$/.test(saved.secret) ? saved.secret : "", subjects };
+	return {
+		enabled: saved.enabled === true,
+		secret: typeof saved.secret === "string" && /^[a-z0-9-]+$/.test(saved.secret) ? saved.secret : "",
+		separate: saved.separate === true,
+		subjects,
+	};
 }
 
 /** Whether the subject has a shared list on disk. */
@@ -66,6 +76,68 @@ export function withSharedLists(subjects: readonly Pick<Subject, "code" | "title
 		{ code: subject.code, label: `${subject.code} - ${subject.title}` },
 		...(hasSharedList(subject) ? [{ code: sharedAddress(subject.code), label: `${subject.code} - Shared materials` }] : []),
 	]);
+}
+
+export type RemoteFile = NextcloudListResult["files"][number];
+
+/** Address of a file that is only on the server, as a link of its list. */
+export const remoteUrl = (path: string): string => `${DELETED_SCHEME}${path}`;
+export const remotePath = (url: string): string | null => (url.startsWith(DELETED_SCHEME) ? url.slice(DELETED_SCHEME.length) : null);
+
+/** The files of a list from `withRemote` that are only on the server. */
+export const remoteLinks = (data: Pick<ListItemsResult, "links">): GraphLink[] => (data.links ?? []).filter((link) => link.reason === "remote");
+
+/**
+ * The shared list of `code` with `files`, which are on the server and not on disk, as links. `local` is null before the
+ * first download. A file the user deleted is left out: its folder lists it.
+ */
+export function withRemote(local: ListItemsResult | null, code: string, folder: string, files: readonly RemoteFile[]): ListItemsResult {
+	const data: ListItemsResult = local ?? {
+		subject: { code, title: "Shared materials", manifest: "", folder },
+		sections: [],
+		items: [],
+		shared: { deleted: [] },
+		untracked: [],
+		progress: { rated_items: 0, unrated_items: 0, completed_weight: 0, total_weight: 0, percent: null, bar: "" },
+	};
+	const known = new Set([
+		...(data.shared?.deleted ?? []).map((file) => file.path),
+		...data.items.flatMap((item) => [item.path, ...item.attachments.map((a) => a.path)]),
+	]);
+	const sections = [...data.sections];
+	const links = files.filter(({ path }) => !known.has(path)).map(({ path, size }): GraphLink => {
+		const names = path.split("/");
+		let parent: string | null = null;
+		if (names.length > 1) {
+			const title = names[0]!;
+			let section = sections.find((s) => s.title === title);
+			if (section === undefined) {
+				// The id a download will give it, so its node stays the same one.
+				section = { id: sectionId(title, new Set(sections.map((s) => s.id))), title, path: null, source_url: null };
+				sections.push(section);
+			}
+			parent = section.id;
+		}
+		return { id: remoteUrl(path), url: remoteUrl(path), title: names.at(-1)!, parent, type: classifyPath(path), reason: "remote", size };
+	});
+	return { ...data, sections, links: [...(data.links ?? []), ...links] };
+}
+
+/** A subject's folder at the top of the share. */
+export interface ShareFolder {
+	code: string;
+	name: string;
+	size: number;
+}
+
+/** The folders of the share that can be a subject, one per code. */
+export function shareSubjects(folders: NextcloudCheckResult["folders"]): ShareFolder[] {
+	const found = new Map<string, ShareFolder>();
+	for (const { name, size } of folders) {
+		const code = name.toUpperCase().replace(/[^A-Z0-9]/g, "");
+		if (name !== RECORDINGS_DIR && !name.startsWith(".") && matchFolders(code, [name]).length > 0 && code !== "" && !found.has(code)) found.set(code, { code, name, size });
+	}
+	return [...found.values()].sort((a, b) => (a.code < b.code ? -1 : 1));
 }
 
 /** "225 MB", "1.6 GB": decimal units, as file managers show them. */
@@ -106,7 +178,7 @@ export function describeSharedError(error: unknown, sync: boolean): SharedError 
 			return { message, action: "retry" };
 		case "link-invalid":
 		case "link-refused":
-			return { message: "The shared link no longer works.", action: "settings" };
+			return { message: "The shared link does not work.", action: "settings" };
 		case "busy":
 			return { message: "The Nextcloud server is busy. Try again in a few minutes.", action: "retry" };
 		case "connect-failed":
@@ -142,6 +214,18 @@ export interface SyncSummary {
 	text: string;
 	/** What the user should look at; empty when all went well. */
 	details: { heading: string; rows: { name: string; note: string }[] }[];
+}
+
+/** What two downloads of one subject did together; `again` got the files that `first` left out. */
+export function joinResults(first: NextcloudSyncResult, again: NextcloudSyncResult, asked: readonly string[]): NextcloudSyncResult {
+	const left = (issues: NextcloudSyncResult["failed"]) => issues.filter(({ path }) => !asked.includes(path));
+	return {
+		...first,
+		added: [...first.added, ...again.added],
+		copied: [...first.copied, ...again.copied],
+		skipped: left(first.skipped),
+		failed: [...left(first.failed), ...again.failed],
+	};
 }
 
 export function syncSummary(code: string, result: NextcloudSyncResult): SyncSummary {

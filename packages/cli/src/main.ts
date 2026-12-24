@@ -10,7 +10,7 @@ import { probeStartPage } from "@fpt/core/src/import/start-page";
 import { runExplicit, runSelection } from "@fpt/core/src/import/live";
 import { endpointId } from "@fpt/core/src/import/moodle";
 import { countEvent, type ImportReport, type ImportSink, importSaved } from "@fpt/core/src/import/saved";
-import { checkShare, checkSubject, syncShared } from "@fpt/core/src/import/nextcloud";
+import { checkShare, checkSubject, listShared, syncShared } from "@fpt/core/src/import/nextcloud";
 import { checkCourse, importCourse, listCourses, sessionCheck } from "@fpt/core/src/import/session";
 import { importLinks, run as webRun, unresolvedLinks } from "@fpt/core/src/import/web";
 import { NextcloudShare } from "@fpt/core/src/net/nextcloud";
@@ -167,6 +167,7 @@ const NO_SEMESTER_FALLBACK = new Set([
 	"probe-start-page",
 	"session-check",
 	"check-moodle",
+	"nextcloud-list",
 ]);
 
 export async function dispatch(root: string, args: readonly string[], active: string | null, out: Out): Promise<void> {
@@ -180,6 +181,7 @@ export async function dispatch(root: string, args: readonly string[], active: st
 	if (command === "crawl" || command === "import-node" || command === "scan-node") {
 		resolved = expandSwitch(resolved, "--clean-names");
 	}
+	if (command === "nextcloud-sync") resolved = expandSwitch(resolved, "--separate");
 	let options = flags(resolved.slice(1));
 	const wantsFallback = !NO_SEMESTER_FALLBACK.has(command) || (command === "import-moodle" && options.get("--live") === "select");
 	if (wantsFallback && !options.has("--semester")) {
@@ -397,18 +399,34 @@ export async function execute(root: string, command: string, options: Options, o
 		case "nextcloud-check":
 		case "nextcloud-sync": {
 			const sync = command === "nextcloud-sync";
-			allowed(options, ["--semester", "--subject", ...(sync ? ["--allow-types", "--max-file-mib"] : [])]);
-			const semester = need(options, "--semester");
-			const dir = semesterDir(root, semester);
+			allowed(options, ["--semester", "--subject", ...(sync ? ["--allow-types", "--max-file-mib", "--separate"] : [])]);
+			const separate = options.get("--separate") ?? "false";
+			if (separate !== "true" && separate !== "false") throw new Error("--separate must be true or false");
+			// A link can be checked before the workspace has a semester.
+			const semester = sync || options.has("--subject") ? need(options, "--semester") : options.get("--semester");
+			const dir = semester === undefined ? null : semesterDir(root, semester);
 			const code = sync ? need(options, "--subject") : options.get("--subject");
 			if (code !== undefined) checkCode(code);
 			const limits = liveLimits(options);
 			const payload = await out.sharePayload(command);
 			const share = new NextcloudShare(payload.token, out.abort.signal);
 			try {
-				if (code === undefined) out.result = await checkShare(share, dir);
-				else if (sync) out.result = await syncShared(share, root, semester, code, payload, limits, out);
-				else out.result = await checkSubject(share, selectedManifest(root, semester, code));
+				if (code === undefined || semester === undefined) out.result = await checkShare(share, dir);
+				else if (sync) out.result = await syncShared(share, root, semester, code, { ...payload, separate: separate === "true" }, limits, out);
+				else out.result = await checkSubject(share, code, root);
+			} finally {
+				await share.close();
+			}
+			return;
+		}
+		case "nextcloud-list": {
+			allowed(options, ["--subject"]);
+			const code = need(options, "--subject");
+			checkCode(code);
+			const payload = await out.sharePayload(command);
+			const share = new NextcloudShare(payload.token, out.abort.signal);
+			try {
+				out.result = await listShared(share, code);
 			} finally {
 				await share.close();
 			}

@@ -105,7 +105,7 @@ export function contrastInk(hex: string): "#111111" | "#ffffff" {
  * Identical across single-subject and multi-subject views so colors carry over seamlessly.
  */
 export function nodeColorKey(
-	node: Pick<GraphNode, "id" | "kind" | "section" | "itemId" | "address" | "linkId" | "url" | "subjectContext">,
+	node: Pick<GraphNode, "id" | "kind" | "section" | "itemId" | "address" | "linkId" | "url" | "subjectContext" | "colorId">,
 	fallbackContext: ColorScopeContext | null,
 ): string {
 	const ctx = node.subjectContext ?? fallbackContext;
@@ -127,7 +127,7 @@ export function nodeColorKey(
 			localKey = `link:${node.linkId ?? node.url ?? localId}`;
 			break;
 		case "attachment":
-			localKey = `attachment:${localId}`;
+			localKey = `attachment:${node.colorId ?? localId}`;
 			break;
 	}
 	return scope ? `${scope}::${localKey}` : localKey;

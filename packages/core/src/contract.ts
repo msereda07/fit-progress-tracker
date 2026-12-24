@@ -76,6 +76,8 @@ export interface GraphLink {
 	parent: string | null;
 	type: GraphContentType;
 	reason: "out_of_range" | "filtered" | "deleted" | "failed" | string;
+	/** Bytes; only for a file of the Nextcloud share that is not downloaded (`reason` "remote"), which no manifest holds. */
+	size?: number;
 }
 
 /** Root item or subtask (recursive). */
@@ -256,8 +258,9 @@ export interface SharedInfo {
 
 /** `nextcloud-check --semester`: which subjects have a folder in the share. */
 export interface NextcloudCheckResult {
-	/** Folders at the top of the share. */
-	folders: number;
+	/** Folders at the top of the share, with their size in bytes. */
+	folders: { name: string; size: number }[];
+	/** The subjects of the semester, then others with shared materials in the workspace. */
 	subjects: {
 		code: string;
 		/** Matching folder names: none, one, or several (then nothing is synced). */
@@ -280,8 +283,15 @@ export interface NextcloudSubjectResult {
 	free: number;
 }
 
+/** `nextcloud-list`: every file of one subject's folder in the share, without its recordings. */
+export interface NextcloudListResult {
+	folder: string;
+	/** Paths below that folder, which are also the paths below the local one. */
+	files: { path: string; size: number }[];
+}
+
 export interface NextcloudIssue {
-	/** Path below `Nextcloud/`. */
+	/** Path below the local folder. */
 	path: string;
 	reason: string;
 }

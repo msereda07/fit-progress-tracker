@@ -2,6 +2,7 @@ node_modules
 main.js
 # local dev state: vault-specific settings, copied CLI binary, self-symlink
 data.json
+page-counts.json
 /fit-progress-tracker
 /obsidian-plugin
 fpt-cli.mjs

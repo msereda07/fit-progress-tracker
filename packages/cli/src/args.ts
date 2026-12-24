@@ -24,6 +24,7 @@ const SESSION_COMMANDS = new Set([
 	"scan-node",
 	"probe-start-page",
 	"nextcloud-check",
+	"nextcloud-list",
 	"nextcloud-sync",
 ]);
 
@@ -54,7 +55,7 @@ export function parseGlobals(argv: readonly string[]): { globals: Globals; error
 	if (globals.sessionStdin && !globals.json) return fail("--session-stdin requires --json");
 	if (globals.sessionStdin && !SESSION_COMMANDS.has(args[0] ?? "")) {
 		return fail(
-			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url, import-links, crawl, import-node, scan-node, nextcloud-check and nextcloud-sync",
+			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url, import-links, crawl, import-node, scan-node, nextcloud-check, nextcloud-list and nextcloud-sync",
 		);
 	}
 	return { globals };

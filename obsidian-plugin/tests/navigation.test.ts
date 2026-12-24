@@ -1,4 +1,5 @@
-import { mkdtemp, rm, writeFile } from "fs/promises";
+import { existsSync } from "fs";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { dirname, join, relative } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +7,7 @@ import type { WorkspaceLeaf } from "obsidian";
 import { Backend, BackendError } from "../src/backend";
 import type { ListItemsResult, NextcloudSyncResult, Subject } from "../src/contract";
 import type FitTrackerPlugin from "../src/main";
+import { CHARS_PER_PAGE, PageCounts } from "../src/page-count";
 
 const host = vi.hoisted(() => {
 	class Element {
@@ -16,6 +18,7 @@ const host = vi.hoisted(() => {
 		textContent = "";
 		value = "";
 		disabled = false;
+		checked = false;
 		open = false;
 		clientWidth = 900;
 		clientHeight = 600;
@@ -75,7 +78,18 @@ const host = vi.hoisted(() => {
 		addEventListener(name: string, callback: (event?: unknown) => unknown) { this.events.set(name, callback); }
 		all(): Element[] { return [this, ...this.children.flatMap(child => child.all())]; }
 	}
+	/** Handlers of vault events, by event name. */
+	const vaultEvents: { name: string; handler: (file: { path: string }, oldPath?: string) => void }[] = [];
+	class FileSystemAdapter { base = ""; getBasePath() { return this.base; } }
 	const app = {
+		vault: {
+			adapter: new FileSystemAdapter(),
+			on(name: string, handler: (file: { path: string }, oldPath?: string) => void) {
+				const ref = { name, handler };
+				vaultEvents.push(ref);
+				return ref;
+			},
+		},
 		workspace: {
 			requestSaveLayout: vi.fn(),
 			getLeaf: vi.fn(),
@@ -88,8 +102,13 @@ const host = vi.hoisted(() => {
 	class ItemView {
 		contentEl = new Element();
 		app = app;
+		private refs: unknown[] = [];
 		constructor(public leaf: unknown) {}
 		async setState() {}
+		register() {}
+		registerEvent(ref: unknown) { this.refs.push(ref); }
+		/** What Obsidian does when it closes a view. */
+		unload() { for (const ref of this.refs) vaultEvents.splice(vaultEvents.indexOf(ref as never), 1); }
 	}
 	const dropdowns: DropdownComponent[] = [];
 	class DropdownComponent {
@@ -201,11 +220,28 @@ const host = vi.hoisted(() => {
 		open() { modals.push(this); this.onOpen(); }
 		close() { modals.splice(modals.indexOf(this), 1); this.onClose(); }
 	}
+	/** Lists every option; a test calls the click of one. */
+	class FuzzySuggestModal extends Modal {
+		getItems(): unknown[] { return []; }
+		setPlaceholder() {}
+		renderSuggestion(match: { item: unknown }, el: Element) { el.setText((this as unknown as { getItemText(item: unknown): string }).getItemText(match.item)); }
+		open() {
+			super.open();
+			for (const item of this.getItems()) {
+				const el = this.contentEl.createDiv({ cls: "suggestion-item" });
+				this.renderSuggestion({ item }, el);
+				el.addEventListener("click", () => {
+					this.close();
+					(this as unknown as { onChooseItem(item: unknown): void }).onChooseItem(item);
+				});
+			}
+		}
+	}
 	const notices: string[] = [];
-	class Notice { constructor(text: string) { notices.push(text); } }
+	class Notice { constructor(text: string) { notices.push(text); } hide() {} }
 	return {
-		Element, ItemView, DropdownComponent, ToggleComponent, SliderComponent, Setting, Menu, Modal, Notice,
-		menus, dropdowns, toggles, modals, notices, app,
+		Element, ItemView, DropdownComponent, ToggleComponent, SliderComponent, Setting, Menu, Modal, FuzzySuggestModal, Notice,
+		menus, dropdowns, toggles, modals, notices, app, vaultEvents, FileSystemAdapter,
 	};
 });
 
@@ -216,17 +252,22 @@ vi.mock("obsidian", () => ({
 	Menu: host.Menu,
 	Setting: host.Setting,
 	SliderComponent: host.SliderComponent,
-	FileSystemAdapter: class {},
+	FileSystemAdapter: host.FileSystemAdapter,
 	TFile: class {},
+	TFolder: class {},
+	FuzzySuggestModal: host.FuzzySuggestModal,
 	Notice: host.Notice,
 	Modal: host.Modal,
 	setIcon() {},
 	normalizePath: (path: string) => path,
 }));
 
+import type { GraphNode } from "../src/views/graph-layout";
 import { GraphView } from "../src/views/graph";
+import { subjectCircle } from "../src/views/graph-map";
 import { InspectorView } from "../src/views/inspector";
 import { SubjectsView } from "../src/view";
+import { StartView, type StartDeps } from "../src/views/start";
 import { parseSharedSettings, type SharedSettings, type SharePayload } from "../src/shared-model";
 import { SharedMaterials, type SharedDeps } from "../src/views/shared";
 import { put } from "./support";
@@ -249,6 +290,7 @@ beforeEach(() => {
 	host.toggles.length = 0;
 	host.modals.length = 0;
 	host.notices.length = 0;
+	host.vaultEvents.length = 0;
 	host.app.workspace.requestSaveLayout.mockClear();
 	host.app.workspace.getLeaf.mockReset();
 	host.app.workspace.revealLeaf.mockClear();
@@ -311,7 +353,7 @@ it("opens the clicked subject from the right-side subject list", async () => {
 	const plugin = {
 		settings: { semester },
 		shared: new SharedMaterials({} as never, { settings: () => parseSharedSettings(null) } as unknown as SharedDeps),
-		backend: () => ({ root: "/vault", listSubjects: async () => subjects }),
+		backend: () => ({ root: "/vault", listSubjects: async () => subjects, separateCodes: () => [] }),
 		app: {
 			workspace: {
 				getLeavesOfType: () => [],
@@ -598,6 +640,7 @@ it("colors any graph node, inherits color to uncolored children, preserves child
 		graphConfig: {
 			load: async () => ({
 				showAttachments: false,
+				showShared: false,
 				autoCollapseGroups: false,
 				maxVisibleNodes: 80,
 				hiddenTypes: [],
@@ -617,6 +660,7 @@ it("colors any graph node, inherits color to uncolored children, preserves child
 			},
 			reset: async () => ({
 				showAttachments: false,
+				showShared: false,
 				autoCollapseGroups: false,
 				maxVisibleNodes: 80,
 				hiddenTypes: [],
@@ -758,7 +802,11 @@ describe("shared materials", () => {
 	let settings: SharedSettings;
 	let shared: SharedMaterials;
 	let view: SubjectsView;
+	let secrets: Map<string, string>;
 	const openSettings = vi.fn();
+	const showSubjects = vi.fn();
+
+	const shareFolders = [{ name: "iss", size: 486e6 }, ...Array.from({ length: 100 }, (_, i) => ({ name: `x${i}`, size: 1 }))];
 
 	/** What a sync does after its downloads: the files are listed in the shared list. */
 	async function listFiles(files: Record<string, string>): Promise<void> {
@@ -773,22 +821,28 @@ describe("shared materials", () => {
 		root = await mkdtemp(join(tmpdir(), "fit-tracker-shared-"));
 		backend = new Backend({ root, script: "" });
 		folder = join(dirname((await backend.createSubject(semester, "ISS", "Signals")).manifest), "Nextcloud");
-		settings = { enabled: true, secret: "fit-share", subjects: {} };
+		settings = { enabled: true, secret: "fit-share", separate: false, subjects: {} };
 		vi.spyOn(backend, "nextcloudCheck").mockResolvedValue({
-			folders: 101, subjects: [{ code: "ISS", folders: ["iss"], synced: false, changed: true }],
+			folders: shareFolders, subjects: [{ code: "ISS", folders: ["iss"], synced: false, changed: true }],
 		});
 		vi.spyOn(backend, "nextcloudSubject").mockResolvedValue({
-			folder: "iss", folders: [{ name: "1_lectures", size: 225e6 }, { name: "5_notes", size: 261e6 }], loose: 0, recordings: 8.1e9, free: 212e9,
+			folder: "iss", folders: [{ name: "1_lectures", size: 225e6 }, { name: "5_notes", size: 260e6 }], loose: 1e6, recordings: 8.1e9, free: 212e9,
 		});
-		const app = { secretStorage: { getSecret: (id: string) => (id === "fit-share" ? link : null) } };
+		secrets = new Map([["fit-share", link]]);
+		const app = { secretStorage: { getSecret: (id: string) => secrets.get(id) ?? null, setSecret: (id: string, value: string) => void secrets.set(id, value) } };
 		shared = new SharedMaterials(app as never, {
 			backend: () => backend,
 			settings: () => settings,
 			saveSettings: async () => {},
 			openSettings,
+			showSubjects,
 			openGraph: () => {},
 			changed: () => view.paintShared(),
 			synced: () => view.refresh(),
+			move: async (from, to) => {
+				await mkdir(dirname(to), { recursive: true });
+				await rename(from, to);
+			},
 		});
 		view = new SubjectsView({} as WorkspaceLeaf, { settings: { semester }, shared, backend: () => backend } as unknown as FitTrackerPlugin);
 	});
@@ -806,6 +860,7 @@ describe("shared materials", () => {
 		await shared.check(semester);
 		host.toggles.at(-1)!.change(true);
 		await vi.waitFor(() => expect(texts(host.modals[0]!.modalEl)).toContain("Selected: up to 486 MB. Free disk space: 212 GB."));
+		expect(texts(host.modals[0]!.modalEl)).toContain("Files outside folders | 1 MB, always included");
 		host.modals[0]!.close();
 		expect(settings.subjects).toEqual({});
 
@@ -814,7 +869,7 @@ describe("shared materials", () => {
 		const [, notes, recordings] = host.toggles.slice(-3);
 		expect([notes!.value, recordings!.value]).toEqual([true, false]);
 		notes!.change(false);
-		expect(texts(host.modals[0]!.modalEl)).toContain("up to 225 MB");
+		expect(texts(host.modals[0]!.modalEl)).toContain("up to 226 MB");
 		button(host.modals[0]!.modalEl, "Download")!.events.get("click")!();
 		await vi.waitFor(() => expect(host.notices).toEqual(["ISS shared materials: 1 new"]));
 		expect(settings.subjects).toEqual({ [`${semester}/ISS`]: { enabled: true, chosen: true, skip: ["5_notes"], recordings: false } });
@@ -829,13 +884,167 @@ describe("shared materials", () => {
 		expect(texts(view.contentEl)).not.toContain("SecretToken123");
 	});
 
+	it("checks a new link once in a dialog, and saves it only when the user connects", async () => {
+		settings = { enabled: false, secret: "", separate: false, subjects: {} };
+		secrets.clear();
+		await view.refresh();
+		const pasted = ` ${link}?dir=/iss `;
+		const cancelled = shared.connect(pasted, semester);
+		await vi.waitFor(() => expect(texts(host.modals[0]!.modalEl)).toContain("The link works."));
+		expect(texts(host.modals[0]!.modalEl)).not.toContain("SecretToken123");
+		host.modals[0]!.close();
+		expect(await cancelled).toBe(false);
+		expect([settings.enabled, shared.connected(), secrets.size, showSubjects.mock.calls.length]).toEqual([false, false, 0, 0]);
+
+		// With no subject chosen it only connects.
+		const connected = shared.connect(pasted, semester);
+		await vi.waitFor(() => expect(button(host.modals[0]!.modalEl, "Download")).toBeDefined());
+		host.toggles.at(-1)!.change(false);
+		button(host.modals[0]!.modalEl, "Connect")!.events.get("click")!();
+		expect(await connected).toBe(true);
+		expect(host.modals).toHaveLength(0);
+		expect([...secrets.values()]).toEqual([link]);
+		expect(settings).toEqual({ enabled: true, secret: expect.any(String), separate: false, subjects: {} });
+		expect(JSON.stringify(settings)).not.toContain("SecretToken123");
+		expect(showSubjects).toHaveBeenCalledTimes(1);
+
+		// Neither the settings nor the panel asks the server again.
+		expect(await shared.status(semester)).toContain("Connected, 101 folders.");
+		await view.refresh();
+		expect(button(view.contentEl, "Settings")).toBeUndefined();
+		expect(backend.nextcloudCheck).toHaveBeenCalledTimes(2);
+
+		settings.subjects[`${semester}/ISS`] = { enabled: true, chosen: true, skip: [], recordings: false };
+		await shared.disconnect();
+		expect([settings.enabled, shared.connected(), [...secrets.values()].join("")]).toEqual([false, false, ""]);
+		expect(Object.keys(settings.subjects)).toEqual([`${semester}/ISS`]);
+	});
+
+	it("downloads the subjects chosen in the connect dialog one after another", async () => {
+		settings = { enabled: false, secret: "", separate: false, subjects: { [`${semester}/IFJ`]: { enabled: true, chosen: true, skip: ["old"], recordings: false } } };
+		for (const code of ["IAL", "IFJ"]) await backend.createSubject(semester, code, code);
+		vi.mocked(backend.nextcloudCheck).mockResolvedValue({
+			folders: ["ial", "ifj", "iss"].map((name) => ({ name, size: 1e8 })),
+			subjects: ["IAL", "IDM", "IFJ", "ISS"].map((code) => ({ code, folders: code === "IDM" ? [] : [code.toLowerCase()], synced: false, changed: true })),
+		});
+		const finish: (() => void)[] = [];
+		const sync = vi.spyOn(backend, "nextcloudSync").mockImplementation(() => ({
+			done: new Promise((resolve) => finish.push(() => resolve({ result: { ...synced, added: ["a.pdf"] }, warnings: [] }))), cancel() {},
+		}));
+		void shared.connect(link, semester);
+		await vi.waitFor(() => expect(texts(host.modals[0]!.modalEl)).toContain("Selected: up to 300 MB."));
+		expect(texts(host.modals[0]!.modalEl)).not.toContain("IDM");
+		host.toggles.at(-1)!.change(false); // ISS
+		expect(texts(host.modals[0]!.modalEl)).toContain("Selected: up to 200 MB.");
+		button(host.modals[0]!.modalEl, "Download")!.events.get("click")!();
+
+		await vi.waitFor(() => expect(finish).toHaveLength(1));
+		expect(showSubjects).toHaveBeenCalled();
+		await view.refresh();
+		expect(texts(view.contentEl)).toContain("Waiting");
+		finish[0]!();
+		await vi.waitFor(() => expect(finish).toHaveLength(2));
+		finish[1]!();
+		await vi.waitFor(() => expect(host.notices).toEqual(["IAL shared materials: 1 new", "IFJ shared materials: 1 new"]));
+		expect(sync.mock.calls.map(([payload, , code]) => [code, payload.skip])).toEqual([["IAL", []], ["IFJ", ["old"]]]);
+		expect(settings.subjects[`${semester}/ISS`]).toBeUndefined();
+	});
+
+	it("fetches the Nextcloud materials of the selected subjects unless their toggle is off", async () => {
+		const subject = (code: string) => ({ code, title: `${code} title`, url: `https://moodle.vut.cz/course/view.php?id=${code}` });
+		vi.spyOn(backend, "probeStartPage").mockResolvedValue({
+			structured: true, requires_auth: false,
+			semesters: [{ id: "w", title: "Winter", semester_key: semester, subjects: [subject("ISS"), subject("IFJ"), subject("IDM")] }],
+		} as never);
+		vi.mocked(backend.nextcloudCheck).mockResolvedValue({ folders: [{ name: "iss", size: 1.6e9 }, { name: "ifj", size: 2e6 }], subjects: [] });
+		const order: string[] = [];
+		const run = (result: unknown) => ({ done: Promise.resolve({ result, warnings: [] }), cancel() {} }) as never;
+		vi.spyOn(backend, "crawl").mockImplementation((_session, _url, _to, code) => { order.push(`crawl ${code}`); return run({}); });
+		vi.spyOn(backend, "nextcloudSync").mockImplementation((_share, _semester, code) => { order.push(`nextcloud ${code}`); return run({ ...synced, added: ["a.pdf"] }); });
+		const start = new StartView({} as WorkspaceLeaf, {
+			backend: () => backend, shared, workspaceRoot: () => root, vaultBasePath: () => root, semester: () => semester,
+			rememberDevice: () => true, onImported: () => {}, openSettings,
+			moodle: { state: "disconnected", message: "", subscribe: () => () => {} },
+		} as unknown as StartDeps);
+		await shared.check(semester);
+		await start.onOpen();
+		await vi.waitFor(() => expect(button(start.contentEl, "Refresh")).toBeDefined());
+		(start.contentEl as unknown as Dom).all().find((el) => el.attrs["aria-expanded"] === "false")!.events.get("click")!();
+		expect(texts(start.contentEl)).toContain("ISS | ISS title | Nextcloud 1.6 GB | IFJ | IFJ title | Nextcloud 2 MB | IDM | IDM title");
+
+		const check = (on: boolean): void => {
+			const box = (start.contentEl as unknown as Dom).all().find((el) => el.attrs["aria-label"] === "Select all subjects in Winter")!;
+			box.checked = on;
+			box.events.get("change")!();
+		};
+		const values = (): boolean[] => host.toggles.slice(-2).map(({ value }) => value);
+		expect(values()).toEqual([false, false]);
+		check(true);
+		expect(values()).toEqual([true, true]);
+		expect(texts(start.contentEl)).toContain("Nextcloud up to 1.6 GB");
+		host.toggles.at(-2)!.change(false); // ISS
+		expect(texts(start.contentEl)).toContain("Nextcloud up to 2 MB");
+		check(false);
+		expect(values()).toEqual([false, false]);
+		check(true);
+		expect(values()).toEqual([false, true]);
+		button(start.contentEl, "Fetch 3 subjects")!.events.get("click")!();
+		await vi.waitFor(() => expect(host.notices).toHaveLength(1));
+		expect(order).toEqual(["crawl ISS", "crawl IFJ", "crawl IDM", "nextcloud IFJ"]);
+		expect(Object.entries(settings.subjects).map(([key, { enabled }]) => [key, enabled])).toEqual([[`${semester}/IFJ`, true]]);
+
+		// Only the shared files of a subject, which does not have to be in the workspace.
+		check(false);
+		host.toggles.at(-2)!.change(true);
+		host.toggles.at(-1)!.change(false);
+		button(start.contentEl, "Fetch 1 subject")!.events.get("click")!();
+		await vi.waitFor(() => expect(host.notices).toHaveLength(2));
+		expect(order.slice(4)).toEqual(["nextcloud ISS"]);
+
+		await shared.disconnect();
+		start.renderCatalogSection();
+		expect(texts(start.contentEl)).toContain("Add the Nextcloud link in the settings");
+		button(start.contentEl, "Settings")!.events.get("click")!();
+		expect(openSettings).toHaveBeenCalled();
+		expect(texts(start.contentEl)).not.toContain("Nextcloud 2 MB");
+	});
+
+	it("moves the files to one folder for all subjects and back, and lists them in the panel either way", async () => {
+		await listFiles({ "exams/a.pdf": "a" });
+		const together = join(root, "Nextcloud/ISS");
+		expect(await shared.setSeparate(true)).toEqual([]);
+		expect(await readFile(join(together, "exams/a.pdf"), "utf8")).toBe("a");
+		expect([settings.separate, shared.hasList(semester, "ISS"), backend.folderOf(semester, address)]).toEqual([true, true, together]);
+		expect((await shared.listItems(semester, address)).items.map((item) => item.path)).toEqual(["exams/a.pdf"]);
+		await view.refresh();
+		expect(button(view.contentEl, "Open ISS shared materials graph")).toBeDefined();
+
+		// Something else has the name: nothing is moved or replaced.
+		await put(folder, "mine.md", "mine");
+		expect(await shared.setSeparate(false)).toEqual([together]);
+		await rm(folder, { recursive: true });
+		expect(await shared.setSeparate(false)).toEqual([]);
+		expect(await readFile(join(folder, "exams/a.pdf"), "utf8")).toBe("a");
+	});
+
+	it("does not offer to connect with a link that the server refuses", async () => {
+		settings = { enabled: false, secret: "", separate: false, subjects: {} };
+		vi.mocked(backend.nextcloudCheck).mockRejectedValue(new BackendError("failed", "nextcloud: link-refused", "nextcloud-check"));
+		const connected = shared.connect(link, semester);
+		await vi.waitFor(() => expect(texts(host.modals[0]!.modalEl)).toContain("The shared link does not work."));
+		expect(button(host.modals[0]!.modalEl, "Connect")).toBeUndefined();
+		host.modals[0]!.close();
+		expect(await connected).toBe(false);
+		expect(settings.enabled).toBe(false);
+	});
+
 	it("shows a dead link with a way to the settings, and checks only once until asked", async () => {
 		const check = vi.mocked(backend.nextcloudCheck).mockRejectedValue(new BackendError("failed", "nextcloud: link-refused", "nextcloud-check"));
 		await view.refresh();
 		await shared.check(semester);
 		await view.refresh();
 		expect(check).toHaveBeenCalledTimes(1);
-		expect(texts(view.contentEl)).toContain("The shared link no longer works.");
+		expect(texts(view.contentEl)).toContain("The shared link does not work.");
 		button(view.contentEl, "Settings")!.events.get("click")!();
 		expect(openSettings).toHaveBeenCalled();
 		button(view.contentEl, "Refresh")!.events.get("click")!();
@@ -895,5 +1104,256 @@ describe("shared materials", () => {
 		});
 		await expect(shared.download(semester, address, ["a.pdf"])).rejects.toThrow("a.pdf: no longer on the server");
 		expect(sync.mock.calls[0]![0]).toEqual({ v: 1, share: link, only: ["a.pdf"] } satisfies SharePayload);
+	});
+});
+
+describe("study map", () => {
+	type Dom = InstanceType<typeof host.Element>;
+	interface Sim { id: string; x: number; y: number; node: GraphNode }
+	const list = (code: string, titles: string[], rated = ""): string =>
+		[`code = "${code}"`, `title = "${code} title"`, "", "[[sections]]", 'id = "s"', 'title = "Lectures"', ""].join("\n") +
+		titles.map((title, i) => `\n[[items]]\nid = "manual-${i + 1}"\nsection = "s"\nkind = "note"\ntitle = "${title}"\npath = "${title}.md"\ndone = false\n${title === rated ? "rating = 3\n" : ""}`).join("");
+	const iss = "ISS-Signals/ISS.toml";
+	const shared = "ISS-Signals/Nextcloud/ISS.toml";
+	let root: string;
+	let backend: Backend;
+	let graph: GraphView;
+	let onSelect: ReturnType<typeof vi.fn>;
+
+	const all = (cls: string): Dom[] => (graph.contentEl as unknown as Dom).all().filter((el) => (el.attrs.class ?? "").split(" ").includes(cls));
+	const chips = (): Dom[] => all("fit-graph-subject-legend")[0]!.children.filter((el) => el.tag === "button");
+	const chipState = (): string[] => chips().map((chip) => `${chip.children.map((c) => c.textContent).join("")} ${chip.attrs["aria-pressed"]}`);
+	const click = async (text: string): Promise<void> => {
+		chips().find((chip) => chip.children.some((c) => c.textContent === text))!.events.get("click")!();
+		const on = chips().filter((chip) => chip.attrs["aria-pressed"] === "true").length;
+		await vi.waitFor(() => expect(inner().simNodes.filter((sim) => sim.node.kind === "course")).toHaveLength(on));
+	};
+	/** Clicks the Nextcloud button of the toolbar and waits for the given subject nodes. */
+	const nextcloud = async (courses: number): Promise<void> => {
+		cloud().events.get("click")!();
+		await vi.waitFor(() => expect(inner().simNodes.filter((sim) => sim.node.kind === "course")).toHaveLength(courses));
+	};
+	const cloud = (): Dom => all("fit-graph-toolbar")[0]!.children.find((el) => el.children.some((c) => c.textContent === "Nextcloud"))!;
+	const item = (label: string): Dom => all("is-item").find((el) => el.attrs["aria-label"]?.startsWith(label))!;
+	const inner = () => graph as unknown as { simNodes: Sim[]; viewport: { scale: number; tx: number; ty: number } };
+	const sims = (): Map<string, Sim> => new Map(inner().simNodes.map((sim) => [sim.node.label, sim]));
+	const write = (path: string, text: string): Promise<void> => put(root, `${semester}/${path}`, text);
+	/** What Obsidian says when a file in the vault got other content. */
+	const modified = (path: string): void => {
+		for (const { name, handler } of host.vaultEvents) if (name === "modify") handler({ path: `${semester}/${path}` });
+	};
+	const open = async (pages?: PageCounts): Promise<void> => {
+		graph = new GraphView({} as WorkspaceLeaf, { backend: () => backend, context: () => ({ semester, subject: "ISS" }), onSelect, pages });
+		await graph.onOpen();
+	};
+
+	beforeEach(async () => {
+		root = await mkdtemp(join(tmpdir(), "fit-tracker-map-"));
+		host.app.vault.adapter.base = root;
+		await write(iss, list("ISS", ["Fourier", "Laplace"], "Laplace"));
+		await write(shared, list("ISS", ["Exam"]));
+		await write("IFJ-Languages/IFJ.toml", list("IFJ", ["Automata"]));
+		backend = new Backend({ root, script: "" });
+		vi.spyOn(backend, "links").mockResolvedValue({ manifest: "", notes: [] });
+		onSelect = vi.fn();
+	});
+	afterEach(async () => {
+		await graph.onClose();
+		vi.restoreAllMocks();
+		await rm(root, { recursive: true, force: true });
+	});
+
+	it("shows shared materials next to their subject with one button, and keeps the rest as it is", async () => {
+		await open();
+		expect([chipState(), cloud().attrs["aria-pressed"]]).toEqual([["IFJ false", "ISS true"], "false"]);
+		item("Fourier").events.get("click")!({ stopPropagation() {} });
+		const before = { ...sims().get("Fourier")! };
+		const view = { scale: 0.5, tx: 450 - before.x / 2, ty: 300 - before.y / 2 }; // Fourier is in the middle
+		inner().viewport = view;
+		const read = vi.spyOn(backend, "listItems");
+
+		await nextcloud(2);
+		expect([chipState(), cloud().attrs["aria-pressed"]]).toEqual([["IFJ false", "ISS true"], "true"]);
+		expect(all("fit-graph-subtitle")[0]!.textContent).toBe("ISS · ISS title");
+		expect(read.mock.calls.map(([, subject]) => subject)).toEqual(["ISS/Nextcloud"]);
+		const { x, y } = sims().get("Fourier")!;
+		expect([x, y, inner().viewport]).toEqual([before.x, before.y, view]);
+		// It takes a free spot, although the user looks at a place that is taken.
+		const [own, theirs] = [false, true].map((other) => subjectCircle(inner().simNodes.filter((sim) => sim.id.includes("Nextcloud") === other), 1));
+		expect(Math.hypot(own!.x - theirs!.x, own!.y - theirs!.y)).toBeGreaterThan(own!.r + theirs!.r);
+		expect(all("is-selected").map((el) => el.attrs["aria-label"]?.split(" ")[0])).toEqual(["Fourier"]);
+		expect(new Set(inner().simNodes.map((sim) => sim.id)).size).toBe(7); // two hubs, two sections, three notes
+
+		// Both lists have the code ISS and an item "manual-1": each node belongs to its own list.
+		item("Exam").events.get("click")!({ stopPropagation() {} });
+		expect(onSelect.mock.calls.at(-1)![0]).toMatchObject({ semester, subject: "ISS/Nextcloud", section: "s", address: "manual-1" });
+
+		const state = graph.getState();
+		expect(state).toMatchObject({ subjects: [{ semester, subject: "ISS" }, { semester, subject: "ISS/Nextcloud" }] });
+		await graph.onClose();
+		await open();
+		await graph.setState(JSON.parse(JSON.stringify(state)), {} as never);
+		expect([chipState(), cloud().attrs["aria-pressed"]]).toEqual([["IFJ false", "ISS true"], "true"]);
+
+		// A subject leaves the map with its shared materials.
+		chips()[1]!.events.get("click")!();
+		await vi.waitFor(() => expect(inner().simNodes).toHaveLength(0));
+		expect([inner().simNodes.length, all("fit-graph-message")[0]?.textContent]).toEqual([0, "No subject on the map. Choose one in the legend below."]);
+		await click("IFJ");
+		expect([...sims().keys()]).toContain("Automata");
+	});
+
+	it("remembers the Nextcloud button, also for materials that are downloaded later", async () => {
+		await rm(join(root, semester, shared));
+		let saved: object = {};
+		const graphConfig = { load: async () => saved as never, save: async (config: object) => { saved = config; }, reset: async () => ({}) as never };
+		const start = async (): Promise<void> => {
+			graph = new GraphView({} as WorkspaceLeaf, { backend: () => backend, context: () => ({ semester, subject: "ISS" }), onSelect, graphConfig });
+			await graph.onOpen();
+		};
+		const courses = (): string[] => inner().simNodes.filter((sim) => sim.node.kind === "course").map((sim) => sim.node.subjectContext?.subject ?? "ISS").sort();
+		await start();
+		cloud().events.get("click")!();
+		expect(host.notices.at(-1)).toContain("No Nextcloud materials are downloaded");
+		const { x } = sims().get("Fourier")!;
+
+		await write(shared, list("ISS", ["Exam"]));
+		for (const { name, handler } of host.vaultEvents) if (name === "create") handler({ path: `${semester}/${shared}` });
+		await vi.waitFor(() => expect(courses()).toEqual(["ISS", "ISS/Nextcloud"]));
+		expect(sims().get("Fourier")!.x).toBe(x);
+
+		await graph.onClose();
+		await start();
+		expect(courses()).toEqual(["ISS", "ISS/Nextcloud"]);
+		await host.dropdowns.at(-2)!.change("__all__");
+		expect(courses()).toEqual(["IFJ", "ISS", "ISS/Nextcloud"]);
+		await nextcloud(2);
+		expect([courses(), cloud().attrs["aria-pressed"]]).toEqual([["IFJ", "ISS"], "false"]);
+	});
+
+	it("previews any subject of the share, and downloads one file, a folder or all of it", async () => {
+		const files = ["exams/a.pdf", "exams/b.pdf", "readme.md"].map((path) => ({ path, size: 1e6 }));
+		const folder = join(root, "Nextcloud/XYZ");
+		const share = "https://nextcloud.fit.vutbr.cz/s/SecretToken123";
+		vi.spyOn(backend, "nextcloudCheck").mockResolvedValue({ folders: [{ name: "iss", size: 5e6 }, { name: "xyz", size: 3e6 }], subjects: [] });
+		const listing = vi.spyOn(backend, "nextcloudList").mockResolvedValue({ folder: "xyz", files });
+		const sync = vi.spyOn(backend, "nextcloudSync").mockImplementation((payload) => {
+			const added = payload.only ?? files.map(({ path }) => path);
+			const done = async () => {
+				for (const path of added) await put(folder, path, path);
+				const items = added.map((path) => `[[items]]\nid = "${path}"\nsection = "${path.includes("/") ? "exams" : "general"}"\nkind = "material"\ntitle = "${path.split("/").at(-1)}"\npath = "${path}"\ndone = false\n`);
+				await put(folder, "XYZ.toml", ['code = "XYZ"\ntitle = "Shared materials"\n', ...["exams", "general"].map((id) => `[[sections]]\nid = "${id}"\ntitle = "${id}"\n`), ...items].join("\n"));
+				return { result: { manifest: null, folder, added, updated: [], copied: [], removed_on_server: [], skipped: [], failed: [] }, warnings: [] };
+			};
+			return { done: done() as never, cancel() {} };
+		});
+		const settings: SharedSettings = { enabled: true, secret: "s", separate: false, subjects: {} };
+		const materials = new SharedMaterials({ secretStorage: { getSecret: () => share } } as never, {
+			backend: () => backend, settings: () => settings,
+			saveSettings: async () => {}, changed() {}, synced: () => graph.refresh(),
+		} as unknown as SharedDeps);
+		graph = new GraphView({} as WorkspaceLeaf, {
+			backend: () => backend, context: () => ({ semester, subject: "ISS" }), onSelect,
+			nextcloud: Object.assign(materials, {
+				pick: async (shown: string | null) => {
+					const code = await SharedMaterials.prototype.pick.call(materials, shown!);
+					return code === null ? null : { semester: shown!, subject: `${code}/Nextcloud` };
+				},
+			}) as never,
+		});
+		await graph.onOpen();
+		const [download] = all("fit-graph-download");
+		expect(download!.attrs.class).toContain("is-hidden");
+
+		all("fit-graph-toolbar")[0]!.all().find((el) => el.attrs["aria-label"] === "Preview any subject on Nextcloud")!.events.get("click")!();
+		await vi.waitFor(() => expect(host.modals).toHaveLength(1));
+		const options = (host.modals[0]!.contentEl as Dom).children;
+		expect(options.map((el) => el.children.map((c) => c.textContent).join(" "))).toEqual(["ISS ISS title downloaded, 5 MB", "XYZ 3 MB"]);
+		options[1]!.events.get("click")!();
+		await vi.waitFor(() => expect([...sims().keys()]).toEqual(expect.arrayContaining(["exams", "a.pdf", "b.pdf", "readme.md"])));
+		expect(existsSync(folder)).toBe(false);
+		expect([download!.textContent, download!.attrs.class?.includes("is-hidden")]).toEqual(["Download 3 files, 3 MB", false]);
+		expect(sims().get("a.pdf")!.node.kind).toBe("external");
+		const ids = new Map([...sims()].map(([label, { id }]) => [label, id]));
+
+		// One file: its folder and the others stay where they are.
+		const at = { x: sims().get("exams")!.x, y: sims().get("exams")!.y };
+		await materials.download(semester, "XYZ/Nextcloud", ["exams/a.pdf"]);
+		await vi.waitFor(() => expect(download!.textContent).toBe("Download 2 files, 2 MB"));
+		expect([sims().get("exams")!.id, sims().get("exams")!.x, sims().get("exams")!.y]).toEqual([ids.get("exams"), at.x, at.y]);
+		expect(inner().simNodes.filter((sim) => sim.node.kind === "external")).toHaveLength(2);
+		expect(listing).toHaveBeenCalledTimes(1);
+
+		download!.events.get("click")!();
+		await vi.waitFor(() => expect(download!.attrs.class).toContain("is-hidden"));
+		expect(inner().simNodes.filter((sim) => sim.node.kind === "external")).toHaveLength(0);
+		expect(sync.mock.calls.map(([payload]) => payload.only)).toEqual([["exams/a.pdf"], undefined]);
+		expect(JSON.stringify(graph.getState())).not.toContain("SecretToken123");
+	});
+
+	it("leaves shared lists off for all subjects", async () => {
+		await open();
+		await host.dropdowns[0]!.change("__all__");
+		expect(chipState()).toEqual(["IFJ true", "ISS true"]);
+		expect(cloud().attrs["aria-pressed"]).toBe("false");
+	});
+
+	it("reads a list again when it changes on disk, and only that one", async () => {
+		await open();
+		await host.dropdowns[0]!.change("__all__");
+		await nextcloud(3);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		const read = vi.spyOn(backend, "listItems");
+		const links = vi.mocked(backend.links).mockClear();
+		const text = list("ISS", ["Fourier", "Laplace", "Sampling"], "Laplace");
+		const { x, y } = sims().get("Automata")!;
+		await write(iss, text);
+		for (let i = 0; i < 5; i++) modified(iss);
+		modified("IFJ-Languages/notes.md"); // not a list
+		await vi.waitFor(() => expect(sims().has("Sampling")).toBe(true));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(read.mock.calls.map(([, subject]) => subject)).toEqual(["ISS"]);
+		expect(links.mock.calls.map(([, subject]) => subject)).toEqual(["ISS"]);
+		// Not written: that would be the next change to react to.
+		expect(await readFile(join(root, semester, iss), "utf8")).toBe(text);
+		expect(Math.hypot(sims().get("Automata")!.x - x, sims().get("Automata")!.y - y)).toBeLessThan(30);
+
+		await write(iss, "code = ");
+		modified(iss);
+		await vi.waitFor(() => expect(all("is-unreadable").map((el) => el.textContent)).toEqual(["ISS cannot be read"]));
+		expect(sims().has("Sampling")).toBe(true);
+
+		expect(host.vaultEvents).toHaveLength(4);
+		(graph as unknown as { unload(): void }).unload();
+		expect(host.vaultEvents).toHaveLength(0);
+	});
+
+	it("shows what it knows beside a broken list, and recovers when that is repaired", async () => {
+		await write("IFJ-Languages/IFJ.toml", "code = ");
+		await open();
+		expect(all("fit-graph-error")).toHaveLength(1);
+		await write("IFJ-Languages/IFJ.toml", list("IFJ", ["Automata"]));
+		modified("IFJ-Languages/IFJ.toml");
+		await vi.waitFor(() => expect(sims().has("Fourier")).toBe(true));
+		expect(all("fit-graph-error")).toHaveLength(0);
+
+		await write("IDM-New/IDM.toml", "code = ");
+		await graph.refresh();
+		expect([sims().has("Fourier"), all("is-unreadable").map((el) => el.textContent)]).toEqual([true, ["The subject list cannot be read"]]);
+		expect(chipState()).toEqual(["IFJ false", "ISS true"]);
+	});
+
+	it("sizes an unrated document by its pages, and leaves a rated one alone", async () => {
+		await write("ISS-Signals/Fourier.md", "x".repeat(CHARS_PER_PAGE * 42));
+		await write("ISS-Signals/Laplace.md", "x".repeat(CHARS_PER_PAGE * 200));
+		const pages = new PageCounts({ cacheFile: join(root, "pages.json"), base: root, openPdfs: () => Promise.reject(new Error("no PDF here")) });
+		await open(pages);
+		const rated = sims().get("Laplace")!.node.r;
+		await vi.waitFor(() => expect(item("Fourier").attrs["aria-label"]).toBe("Fourier - unrated, 42 pages, about 5/10, not done"));
+		const { r, dashed } = sims().get("Fourier")!.node;
+		expect([r > rated, dashed]).toEqual([true, true]);
+		expect(sims().get("Laplace")!.node.r).toBe(rated);
+		expect(all("fit-graph-status-text").map((el) => el.textContent).sort()).toEqual(["3", "~5"]);
+		expect(await readFile(join(root, semester, iss), "utf8")).toBe(list("ISS", ["Fourier", "Laplace"], "Laplace"));
 	});
 });
