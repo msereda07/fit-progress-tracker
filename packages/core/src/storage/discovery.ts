@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import type { TomlDocument } from "../toml/document";
 import { artifacts, entries } from "./manifest";
+import { ownsSharedDir, SHARED_DIR } from "./shared";
 import { byteCompare, ioError, isNotFound, joinRaw, readEntries, rustJoin, safePath } from "./workspace";
 
 /** Resolves a subject-relative path; absolute, `.`-leading and `..` components are refused. */
@@ -42,6 +43,8 @@ function scan(dir: string | Buffer, prefix: string, manifestName: string, tracke
 		if (stat.isSymbolicLink()) continue;
 		const relative = prefix === "" ? entry.lossy : `${prefix}/${entry.lossy}`;
 		if (stat.isDirectory()) {
+			// Shared materials have their own list.
+			if (prefix === "" && entry.lossy === SHARED_DIR && ownsSharedDir(dir.toString(), manifestName)) continue;
 			scan(path, relative, manifestName, tracked, found);
 		} else if (stat.isFile()) {
 			const reported = relative.replaceAll("\\", "/");

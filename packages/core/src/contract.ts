@@ -240,12 +240,73 @@ export interface ListSectionsResult {
 	progress: Progress;
 }
 
+/** A shared file deleted locally; it can be downloaded again. */
+export interface SharedDeleted {
+	id: string;
+	/** Path below the subject's `Nextcloud` folder. */
+	path: string;
+	section: string | null;
+	/** Bytes when it was deleted; null when unknown. */
+	size: number | null;
+}
+
+export interface SharedInfo {
+	deleted: SharedDeleted[];
+}
+
+/** `nextcloud-check --semester`: which subjects have a folder in the share. */
+export interface NextcloudCheckResult {
+	/** Folders at the top of the share. */
+	folders: number;
+	subjects: {
+		code: string;
+		/** Matching folder names: none, one, or several (then nothing is synced). */
+		folders: string[];
+		synced: boolean;
+		/** The folder differs from the last complete sync. */
+		changed: boolean;
+	}[];
+}
+
+/** `nextcloud-check --subject`: what one subject's folder holds. */
+export interface NextcloudSubjectResult {
+	folder: string;
+	folders: { name: string; size: number }[];
+	/** Bytes of files that are in no folder. */
+	loose: number;
+	/** Bytes of the subject's recordings; null when it has none. */
+	recordings: number | null;
+	/** Free disk space in bytes. */
+	free: number;
+}
+
+export interface NextcloudIssue {
+	/** Path below `Nextcloud/`. */
+	path: string;
+	reason: string;
+}
+
+export interface NextcloudSyncResult {
+	/** null when the share had nothing to download */
+	manifest: string | null;
+	folder: string;
+	added: string[];
+	updated: string[];
+	/** Server versions saved next to a file the user edited. */
+	copied: { path: string; copy: string }[];
+	removed_on_server: string[];
+	skipped: NextcloudIssue[];
+	failed: NextcloudIssue[];
+}
+
 export interface ListItemsResult {
 	subject: SubjectRef;
 	sections: Section[];
 	items: Item[];
 	/** Unfetched / out-of-range / deleted-to-link graph nodes stored in `[[links]]`. */
 	links?: GraphLink[];
+	/** Only for a subject's shared-materials list (`<CODE>/Nextcloud`). */
+	shared?: SharedInfo;
 	untracked: string[];
 	progress: Progress;
 }

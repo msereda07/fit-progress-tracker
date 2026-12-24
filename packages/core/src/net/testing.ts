@@ -1,5 +1,6 @@
 import type { CookieJar } from "tough-cookie";
 import { type Deadlines, MoodleSession } from "./http";
+import { NextcloudShare } from "./nextcloud";
 
 /** Test-only knobs of a `MoodleSession`. Not exported from `index.ts`: production code cannot reach them. */
 export interface TestSessionConfig {
@@ -26,4 +27,16 @@ class TestMoodleSession extends MoodleSession {
 
 export function testSession(jar: CookieJar, config: TestSessionConfig): MoodleSession {
 	return new TestMoodleSession(jar, config);
+}
+
+class TestShare extends NextcloudShare {
+	constructor(token: string, origin: string, signal?: AbortSignal) {
+		super(token, signal);
+		this.origin = new URL(origin).origin;
+	}
+}
+
+/** A share client that talks to a local fixture server instead of the FIT Nextcloud. */
+export function testShare(token: string, origin: string, signal?: AbortSignal): NextcloudShare {
+	return new TestShare(token, origin, signal);
 }

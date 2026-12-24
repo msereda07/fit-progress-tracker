@@ -1,6 +1,7 @@
 // Pure folder-to-graph mapping for left-menu folder scoping and click-to-zoom.
 // Must not import "obsidian": unit-tested directly in Node.
 
+import { sharedCode } from "../../../packages/core/src/storage/shared";
 import type { ListItemsResult } from "../contract";
 import type { GraphLayout, GraphNode } from "./graph-layout";
 
@@ -90,7 +91,8 @@ export function resolveFolderTarget(folderPath: string, subjects: readonly Known
 		}
 	}
 
-	const descendants = normalizedSubjects.filter(
+	// A subject's shared materials are shown on their own, not in the map of all subjects.
+	const descendants = normalizedSubjects.filter((subj) => sharedCode(subj.subject) === null).filter(
 		(subj) => norm === "" || (subj.vaultPath !== "" && subj.vaultPath.startsWith(`${norm}/`)),
 	);
 	if (descendants.length > 0) {

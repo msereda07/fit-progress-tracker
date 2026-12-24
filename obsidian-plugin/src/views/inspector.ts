@@ -12,6 +12,7 @@ import {
 	removeItemMutation,
 	vaultRelativePath,
 	type ErrorModel,
+	type FolderModel,
 	type InspectorSnapshot,
 	type ItemModel,
 	type LinkModel,
@@ -34,6 +35,10 @@ export interface InspectorDeps {
 	openSettings?(): void;
 	/** Import a gray/unfetched link node and update its children. */
 	importNode?(context: { semester: string; subject: string }, target: { url: string; parentId: string | null }): Promise<void>;
+	/** Asked before an item is removed; false keeps it. */
+	confirmDelete?(context: { semester: string; subject: string }, itemId: string): Promise<boolean>;
+	/** Download deleted files of a shared list again (paths as in `SharedDeleted`). */
+	downloadDeleted?(context: { semester: string; subject: string }, paths: string[]): Promise<void>;
 }
 
 export interface InspectorHandle {
@@ -50,6 +55,8 @@ export class InspectorView extends ItemView {
 	private error: ErrorModel | null = null;
 	private loadError: ErrorModel | null = null;
 	private busy = false;
+	/** Downloading deleted files again; other items stay editable meanwhile. */
+	private downloading = false;
 	private addingSubtask = false;
 	private loading = 0;
 
@@ -171,6 +178,8 @@ export class InspectorView extends ItemView {
 			this.renderActions(root, model.item);
 		} else if (model.state === "link") {
 			this.renderLink(root, model.link);
+		} else if (model.state === "folder") {
+			this.renderFolder(root, model.folder);
 		} else {
 			const section = root.createDiv({ cls: "fit-inspector-section" });
 			const hint = this.selection && !this.snapshot ? "Loading..." : model.message;
@@ -213,6 +222,7 @@ export class InspectorView extends ItemView {
 			section.createDiv({ text: summary.unratedNote, cls: "fit-inspector-small fit-inspector-attention" });
 		}
 
+		if (summary.localUpdate === null) return;
 		const update = section.createDiv({
 			cls: `fit-inspector-small fit-inspector-muted fit-inspector-update is-${summary.localUpdate.kind}`,
 		});
@@ -401,11 +411,13 @@ export class InspectorView extends ItemView {
 			attr: { "aria-label": `Remove ${item.title}` },
 		});
 		setIcon(remove.createSpan({ cls: "fit-inspector-button-icon" }), "trash-2");
-		remove.createSpan({ text: "Remove item" });
+		remove.createSpan({ text: item.shared ? "Delete local file" : "Remove item" });
 		remove.disabled = this.busy;
 		remove.addEventListener("click", () => void this.removeTarget(item.id));
 		actions.createDiv({
-			text: "Deletes local files and deeper children, replacing this item and its first children with links.",
+			text: item.shared
+				? "The file on the server stays. You can download it again from the properties of its folder."
+				: "Deletes local files and deeper children, replacing this item and its first children with links.",
 			cls: "fit-inspector-small fit-inspector-muted",
 		});
 	}
@@ -447,8 +459,62 @@ export class InspectorView extends ItemView {
 		}
 	}
 
+	/** A folder of shared materials: its deleted files, each of which can be downloaded again. */
+	private renderFolder(root: HTMLElement, folder: FolderModel): void {
+		const section = root.createDiv({ cls: "fit-inspector-section" });
+		const head = section.createDiv({ cls: "fit-inspector-row" });
+		head.createDiv({ text: folder.title, cls: "fit-inspector-item-title" });
+		head.createSpan({ text: folder.countLabel, cls: "fit-inspector-small fit-inspector-muted" });
+		if (folder.deleted.length === 0) {
+			section.createDiv({ text: "No deleted files.", cls: "fit-inspector-muted" });
+			return;
+		}
+		const download = (parent: HTMLElement, text: string, label: string, paths: string[]): void => {
+			const button = parent.createEl("button", { text, cls: "fit-inspector-link", attr: { "aria-label": label } });
+			button.disabled = this.downloading || !this.deps.downloadDeleted;
+			button.addEventListener("click", () => void this.downloadDeleted(paths));
+		};
+		const deletedHead = section.createDiv({ cls: "fit-inspector-row" });
+		deletedHead.createSpan({ text: `Deleted files (${folder.deleted.length})`, cls: "fit-inspector-strong" });
+		download(deletedHead, this.downloading ? "Downloading\u2026" : "Download all", "Download all deleted files", folder.deleted.map(({ path }) => path));
+		const list = section.createEl("ul", { cls: "fit-inspector-deleted" });
+		for (const file of folder.deleted) {
+			const row = list.createEl("li", { cls: "fit-inspector-row" });
+			row.createSpan({ text: file.name, cls: "fit-inspector-deleted-name", attr: { title: file.path } });
+			row.createSpan({ text: file.sizeLabel, cls: "fit-inspector-small fit-inspector-muted" });
+			download(row, "Download", `Download ${file.name}`, [file.path]);
+		}
+	}
+
+	/** The dependency re-reads the open views when it is done, this one included. */
+	private async downloadDeleted(paths: string[]): Promise<void> {
+		const selection = this.selection;
+		if (!selection || !this.deps.downloadDeleted || this.downloading) return;
+		this.downloading = true;
+		this.error = null;
+		this.render();
+		try {
+			await this.deps.downloadDeleted({ semester: selection.semester, subject: selection.subject }, paths);
+		} catch (error) {
+			this.error = describeError(error);
+		} finally {
+			this.downloading = false;
+			this.render();
+		}
+	}
+
 	private async removeTarget(targetId: string): Promise<void> {
-		await this.mutate(removeItemMutation(targetId));
+		const selection = this.selection;
+		if (!selection || this.busy) return;
+		try {
+			if (this.deps.confirmDelete && !(await this.deps.confirmDelete(selection, targetId))) return;
+		} catch (error) {
+			this.error = describeError(error);
+			this.render();
+			return;
+		}
+		// The dialog may have been open for a while; never delete from a selection made meanwhile.
+		if (this.selection === selection) await this.mutate(removeItemMutation(targetId));
 	}
 
 	private async importLink(link: LinkModel): Promise<void> {

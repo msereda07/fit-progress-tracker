@@ -12,7 +12,7 @@
 
 import { execFile, spawn } from "child_process";
 import type { ChildProcessWithoutNullStreams, ExecFileException } from "child_process";
-import { dirname, resolve } from "path";
+import { dirname, join, resolve } from "path";
 import type {
 	AddResult,
 	AddSectionResult,
@@ -31,6 +31,9 @@ import type {
 	ListSectionsResult,
 	ListSubjectsResult,
 	MoodleCoursesResult,
+	NextcloudCheckResult,
+	NextcloudSubjectResult,
+	NextcloudSyncResult,
 	RateResult,
 	RegisterResult,
 	RemoveItemResult,
@@ -40,10 +43,12 @@ import type {
 } from "./contract";
 import { CONTRACT_VERSION } from "./contract";
 import type { SessionPayload } from "./session-model";
+import type { SharePayload } from "./shared-model";
 import type { LinksResult } from "./contract";
 import { Engine, EngineError } from "../../packages/core/src/engine";
 import type { AdoptRequest, ItemRef, ProjectNotesResult } from "../../packages/core/src/engine";
 import type { FetchType } from "../../packages/core/src/shared/whitelist";
+import { SHARED_DIR, sharedCode } from "../../packages/core/src/storage/shared";
 import { selectedManifest } from "../../packages/core/src/storage/subjects";
 import { WriterQueue } from "./writer-queue";
 
@@ -115,11 +120,14 @@ export interface EventRunOptions {
 	timeoutMs?: number;
 	/** Wait for an envelope this long after cancel() before killing the process (default 15 s). */
 	cancelGraceMs?: number;
-	session?: SessionPayload;
+	/** Secrets for the CLI, written to its stdin as one line. */
+	session?: SessionPayload | SharePayload;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const EVENTS_TIMEOUT_MS = 30 * 60_000;
+/** Lecture recordings of one subject are gigabytes; a stalled connection still times out in the CLI. */
+const SHARED_TIMEOUT_MS = 12 * 60 * 60_000;
 export const CANCEL_GRACE_MS = 15_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 const EVENT_NAMES: readonly string[] = ["phase", "count", "file"];
@@ -581,8 +589,33 @@ export class Backend {
 		return args;
 	}
 
-	/** Links in the subject's imported notes that are not stored locally yet. */
+	/** Which subjects of a semester have a folder in the FIT Nextcloud share, and whether it changed. */
+	async nextcloudCheck(share: SharePayload, semester: string): Promise<NextcloudCheckResult> {
+		return (await this.runEvents<NextcloudCheckResult>("nextcloud-check", ["--semester", semester], () => {}, { session: share }).done).result;
+	}
+
+	/** Folders and sizes of one subject in the share, and the free disk space. */
+	async nextcloudSubject(share: SharePayload, semester: string, code: string): Promise<NextcloudSubjectResult> {
+		const args = ["--semester", semester, "--subject", code];
+		return (await this.runEvents<NextcloudSubjectResult>("nextcloud-check", args, () => {}, { session: share }).done).result;
+	}
+
+	/** Download new and changed shared files of a subject. Holds only `<subject>/Nextcloud`: the subject stays editable. */
+	nextcloudSync(share: SharePayload, semester: string, code: string, onEvent: (event: ImportEvent) => void): EventRun<NextcloudSyncResult> {
+		const args = ["--semester", semester, "--subject", code];
+		if (this.allowTypes !== null) args.push("--allow-types", this.allowTypes.join(","));
+		return this.lockedEvents(this.subjectKey(semester, `${code}/${SHARED_DIR}`), "nextcloud-sync", () =>
+			this.runEvents<NextcloudSyncResult>("nextcloud-sync", args, onEvent, { session: share, timeoutMs: SHARED_TIMEOUT_MS }));
+	}
+
+	/** False when deleting this item of a shared list would lose an edited file or one that is not from the server. */
+	canDownloadAgain(semester: string, subject: string, itemId: string): Promise<boolean> {
+		return this.guard("delete-node", () => this.engine.canDownloadAgain(semester, subject, itemId));
+	}
+
+	/** Links in the subject's imported notes that are not stored locally yet. Shared files are not imported notes. */
 	links(semester: string, code: string): Promise<LinksResult> {
+		if (sharedCode(code) !== null) return Promise.resolve({ manifest: "", notes: [] });
 		return this.run<LinksResult>("links", ["--semester", semester, "--subject", code]);
 	}
 
@@ -725,7 +758,10 @@ export class Backend {
 	/** Queue key of a subject: its folder, which is also the `--destination` of its imports. Null if it cannot be located. */
 	private subjectKey(semester: string, subject: string): string | null {
 		try {
-			return dirname(resolve(selectedManifest(this.root, semester, subject)));
+			// The shared folder has a key of its own, also before its first sync has made its list.
+			const code = sharedCode(subject);
+			const folder = dirname(resolve(selectedManifest(this.root, semester, code ?? subject)));
+			return code === null ? folder : join(folder, SHARED_DIR);
 		} catch {
 			return null;
 		}

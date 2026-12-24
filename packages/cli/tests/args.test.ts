@@ -31,7 +31,7 @@ describe("global flags", () => {
 		expect(parseGlobals(["--events", "list-items"]).error).toBe("--events requires --json");
 		expect(parseGlobals(["--session-stdin", "list-items"]).error).toBe("--session-stdin requires --json");
 		expect(parseGlobals(["--json", "--session-stdin", "rate"]).error).toBe(
-			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url, import-links, crawl, import-node and scan-node",
+			"--session-stdin supports only session-check, moodle-courses, check-moodle, import-moodle --url, import-links, crawl, import-node, scan-node, nextcloud-check and nextcloud-sync",
 		);
 		expect(parseGlobals(["--json", "--session-stdin", "import-links"]).error).toBeUndefined();
 		expect(parseGlobals(["--json", "--session-stdin", "crawl"]).error).toBeUndefined();

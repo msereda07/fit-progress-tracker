@@ -53,8 +53,8 @@ export class SessionPayload {
 	}
 }
 
-/** Validates one payload line (newline included): `v` 1, origin `https://moodle.vut.cz`, only the keys v/origin/cookies. */
-export function parsePayloadLine(line: Uint8Array): SessionPayload {
+/** The JSON object of one payload line (newline included), with `v` 1 and no keys but `keys`. */
+export function payloadObject(line: Uint8Array, keys: readonly string[]): Record<string, unknown> {
 	if (line.length === 0) throw new Error("--session-stdin: missing payload line");
 	if (line.length > MAX_PAYLOAD_BYTES) throw new Error("--session-stdin: payload exceeds 256 KiB");
 	let value: unknown;
@@ -66,10 +66,16 @@ export function parsePayloadLine(line: Uint8Array): SessionPayload {
 		throw new Error("--session-stdin: payload is not JSON");
 	}
 	if (!isObject(value)) throw new Error("--session-stdin: payload must be an object");
-	if (Object.keys(value).some((k) => k !== "v" && k !== "origin" && k !== "cookies")) {
+	if (Object.keys(value).some((k) => k !== "v" && !keys.includes(k))) {
 		throw new Error("--session-stdin: unknown payload key");
 	}
 	if (value.v !== 1) throw new Error("--session-stdin: v must be 1");
+	return value;
+}
+
+/** Validates one payload line (newline included): `v` 1, origin `https://moodle.vut.cz`, only the keys v/origin/cookies. */
+export function parsePayloadLine(line: Uint8Array): SessionPayload {
+	const value = payloadObject(line, ["origin", "cookies"]);
 	if (value.origin !== ORIGIN) throw new Error(`--session-stdin: origin must be ${ORIGIN}`);
 	if (!Array.isArray(value.cookies)) throw new Error("--session-stdin: cookies must be an array");
 	return new SessionPayload(value.cookies);
@@ -80,6 +86,10 @@ export function parsePayloadLine(line: Uint8Array): SessionPayload {
  * back, so later lines (the `--events` cancel protocol) stay readable.
  */
 export function readPayload(input: Readable): Promise<SessionPayload> {
+	return readPayloadLine(input, parsePayloadLine);
+}
+
+export function readPayloadLine<T>(input: Readable, parse: (line: Uint8Array) => T): Promise<T> {
 	return new Promise((resolve, reject) => {
 		let buffered: Buffer = Buffer.alloc(0);
 		const detach = () => {
@@ -93,7 +103,7 @@ export function readPayload(input: Readable): Promise<SessionPayload> {
 			detach();
 			if (rest.length > 0) input.unshift(rest);
 			try {
-				resolve(parsePayloadLine(buffered.subarray(0, consumed)));
+				resolve(parse(buffered.subarray(0, consumed)));
 			} catch (error) {
 				reject(error);
 			}

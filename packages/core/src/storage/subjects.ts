@@ -5,6 +5,7 @@ import * as nodePath from "node:path";
 import type { TomlDocument } from "../toml/document";
 import { load, replaceChecked } from "./manifest";
 import { type Progress, refreshProgress } from "./progress";
+import { sharedCode, sharedManifest } from "./shared";
 import { checkCode, comparePaths, ioError, isCode, isNotFound, readEntries, rustJoin, safePath, semesterParts } from "./workspace";
 
 export function absolute(path: string): string {
@@ -71,7 +72,14 @@ export function saveProgress(path: string, doc: TomlDocument, original: Uint8Arr
 	return stats;
 }
 
+/** The manifest of `subject`: a code (`ISS`), or `ISS/Nextcloud` for that subject's shared materials. */
 export function selectedManifest(root: string, semester: string, subject: string): string {
+	const shared = sharedCode(subject);
+	if (shared !== null) {
+		const path = sharedManifest(selectedManifest(root, semester, shared));
+		if (path === null) throw new Error(`subject has no shared materials yet: ${shared}`);
+		return path;
+	}
 	const dir = semesterDir(root, semester);
 	checkCode(subject);
 	let selected: string | undefined;

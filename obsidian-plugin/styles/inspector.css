@@ -333,7 +333,8 @@
 
 /* ---- text links ---- */
 
-.fit-inspector-link {
+/* Two classes: one alone loses to Obsidian's own button rules. */
+.fit-inspector .fit-inspector-link {
 	align-self: flex-start;
 	height: auto;
 	padding: 0;
@@ -451,4 +452,32 @@
 .fit-inspector-footer-icon .svg-icon {
 	width: var(--icon-xs);
 	height: var(--icon-xs);
+}
+
+/* ---- shared materials folder ---- */
+
+.fit-inspector-deleted {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.fit-inspector-deleted-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fit-inspector-deleted .fit-inspector-link {
+	align-self: center;
+}
+
+.fit-inspector-deleted .fit-inspector-small,
+.fit-inspector-deleted .fit-inspector-link {
+	flex: none;
 }

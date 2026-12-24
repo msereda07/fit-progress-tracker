@@ -1,0 +1,188 @@
+// Pure model of a subject's shared materials (files from the FIT Nextcloud share): saved choices, texts and row states.
+// Must not import "obsidian": it is unit-tested directly in Node.
+
+import { sharedAddress, sharedManifest } from "../../packages/core/src/storage/shared";
+import type { ImportEvent, NextcloudCheckResult, NextcloudSyncResult, SharedDeleted, Subject } from "./contract";
+
+/** The stdin line of the `nextcloud-*` commands. `share` is the link and must not reach a log or a message. */
+export interface SharePayload {
+	v: 1;
+	share: string;
+	skip?: string[];
+	recordings?: boolean;
+	only?: string[];
+	full?: boolean;
+}
+
+/** What the user chose for one subject. New folders on the server are not in `skip`, so they are downloaded. */
+export interface SharedChoice {
+	enabled: boolean;
+	/** The folder choice was confirmed once; turning the subject on again does not ask again. */
+	chosen: boolean;
+	skip: string[];
+	recordings: boolean;
+}
+
+export interface SharedSettings {
+	enabled: boolean;
+	/** Name of the secret that holds the share link, never the link itself. */
+	secret: string;
+	/** Choices by `sharedKey`. */
+	subjects: Record<string, SharedChoice>;
+}
+
+export const sharedKey = (semester: string, code: string): string => `${semester}/${code}`;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Saved settings, cleaned entry by entry; anything unusable is off. */
+export function parseSharedSettings(raw: unknown): SharedSettings {
+	const saved = isRecord(raw) ? raw : {};
+	const subjects: Record<string, SharedChoice> = {};
+	for (const [key, value] of Object.entries(isRecord(saved.subjects) ? saved.subjects : {})) {
+		if (!isRecord(value)) continue;
+		subjects[key] = {
+			enabled: value.enabled === true,
+			chosen: value.chosen === true,
+			skip: Array.isArray(value.skip) ? value.skip.filter((v): v is string => typeof v === "string") : [],
+			recordings: value.recordings === true,
+		};
+	}
+	return { enabled: saved.enabled === true, secret: typeof saved.secret === "string" && /^[a-z0-9-]+$/.test(saved.secret) ? saved.secret : "", subjects };
+}
+
+/** Whether the subject has a shared list on disk. */
+export function hasSharedList(subject: Pick<Subject, "manifest">): boolean {
+	try {
+		return sharedManifest(subject.manifest) !== null;
+	} catch {
+		return false;
+	}
+}
+
+/** The subjects of a menu, each followed by its shared list when it has one. */
+export function withSharedLists(subjects: readonly Pick<Subject, "code" | "title" | "manifest">[]): { code: string; label: string }[] {
+	return subjects.flatMap((subject) => [
+		{ code: subject.code, label: `${subject.code} - ${subject.title}` },
+		...(hasSharedList(subject) ? [{ code: sharedAddress(subject.code), label: `${subject.code} - Shared materials` }] : []),
+	]);
+}
+
+/** "225 MB", "1.6 GB": decimal units, as file managers show them. */
+export function formatBytes(bytes: number): string {
+	const units = ["B", "kB", "MB", "GB", "TB"];
+	let value = bytes;
+	let unit = 0;
+	while (value >= 999.5 && unit < units.length - 1) {
+		value /= 1000;
+		unit++;
+	}
+	return `${unit === 0 || value >= 100 ? Math.round(value) : Number(value.toFixed(1))} ${units[unit]}`;
+}
+
+/** Progress of a running sync. */
+export function progressText(event: ImportEvent): string | null {
+	if (event.event === "file") return `Downloading ${event.done} of ${event.total}`;
+	if (event.event === "count" && event.phase === "scan") return `Checking folders (${event.done})`;
+	if (event.event === "phase" && event.phase === "scan") return "Checking folders";
+	return null;
+}
+
+export interface SharedError {
+	message: string;
+	/** What helps: opening the settings, or trying again. */
+	action: "settings" | "retry" | null;
+}
+
+const KEPT = "Finished files are kept, and the next sync continues from there.";
+
+/** `sync` is false for a check, which downloads nothing. */
+export function describeSharedError(error: unknown, sync: boolean): SharedError {
+	const message = error instanceof Error ? error.message : String(error);
+	if ((error as { code?: unknown } | null)?.code === "cancelled") return { message: sync ? `Stopped. ${KEPT}` : "Stopped.", action: null };
+	const [, code, detail] = /^nextcloud: ([a-z0-9-]+)(?:: (.*))?$/s.exec(message) ?? [];
+	switch (code) {
+		case undefined:
+			return { message, action: "retry" };
+		case "link-invalid":
+		case "link-refused":
+			return { message: "The shared link no longer works.", action: "settings" };
+		case "busy":
+			return { message: "The Nextcloud server is busy. Try again in a few minutes.", action: "retry" };
+		case "connect-failed":
+		case "timeout":
+		case "redirect-refused":
+			return { message: `The Nextcloud server cannot be reached.${sync ? ` ${KEPT}` : ""}`, action: "retry" };
+		case "no-folder":
+			return { message: "The share has no folder for this subject.", action: null };
+		case "ambiguous-folder":
+			return { message: `Several folders match this subject: ${detail ?? ""}. Nothing was downloaded.`, action: null };
+		default:
+			return { message: `Nextcloud: unexpected answer (${code}${detail ? `: ${detail}` : ""}).`, action: "retry" };
+	}
+}
+
+const REASONS: Readonly<Record<string, string>> = {
+	"unsafe-name": "unsafe file name",
+	"reserved-name": "FIT Tracker uses this name",
+	"unusable-name": "name not allowed on Windows",
+	"too-deep": "too many nested folders",
+	"too-large": "file is too large",
+	"size-mismatch": "changed during the download",
+	"not-a-file": "a folder with this name is in the way",
+	"not-found": "no longer on the server",
+};
+
+export const reasonText = (reason: string): string => REASONS[reason] ?? reason;
+
+const files = (count: number): string => `${count} ${count === 1 ? "file" : "files"}`;
+
+export interface SyncSummary {
+	/** One line, also when nothing changed. */
+	text: string;
+	/** What the user should look at; empty when all went well. */
+	details: { heading: string; rows: { name: string; note: string }[] }[];
+}
+
+export function syncSummary(code: string, result: NextcloudSyncResult): SyncSummary {
+	const parts = [
+		...(result.added.length > 0 ? [`${result.added.length} new`] : []),
+		...(result.updated.length > 0 ? [`${result.updated.length} updated`] : []),
+		...(result.copied.length > 0 ? [`${result.copied.length} saved as a copy`] : []),
+		...(result.failed.length > 0 ? [`${result.failed.length} failed`] : []),
+	];
+	const issues = (rows: NextcloudSyncResult["failed"]) => rows.map(({ path, reason }) => ({ name: path, note: reasonText(reason) }));
+	return {
+		text: `${code} shared materials: ${parts.length > 0 ? parts.join(", ") : "nothing new"}`,
+		details: [
+			{ heading: `${files(result.failed.length)} failed. The next sync tries again.`, rows: issues(result.failed) },
+			{
+				heading: "Files you edited were kept. The server version was saved next to them.",
+				rows: result.copied.map(({ path, copy }) => ({ name: path, note: copy.slice(copy.lastIndexOf("/") + 1) })),
+			},
+			{ heading: "No longer on the server. Your files were kept.", rows: result.removed_on_server.map((name) => ({ name, note: "" })) },
+			{ heading: `${files(result.skipped.length)} skipped`, rows: issues(result.skipped) },
+		].filter(({ rows }) => rows.length > 0),
+	};
+}
+
+export interface SharedRow {
+	/** Whether the subject can be turned on or off. */
+	toggle: boolean;
+	sync: boolean;
+	status: string;
+}
+
+/** What a subject's row offers, or null when there is nothing to show. `found` is null while the share is not checked. */
+export function sharedRow(found: NextcloudCheckResult["subjects"][number] | null, enabled: boolean, listed: boolean): SharedRow | null {
+	if (found === null) return listed || enabled ? { toggle: true, sync: enabled, status: "" } : null;
+	if (found.folders.length === 0) return { toggle: false, sync: false, status: "No shared folder" };
+	if (found.folders.length > 1) return { toggle: false, sync: false, status: `Several folders match: ${found.folders.join(", ")}` };
+	if (!enabled) return { toggle: true, sync: false, status: "" };
+	return { toggle: true, sync: true, status: !found.synced ? "Not downloaded yet" : found.changed ? "Changes available" : "Up to date" };
+}
+
+/** Deleted files a folder node lists: those of its section, or for the subject node (null) those in no folder. */
+export function deletedIn(deleted: readonly SharedDeleted[], section: string | null): SharedDeleted[] {
+	return deleted.filter((file) => (section === null ? file.section === null || !file.path.includes("/") : file.section === section));
+}

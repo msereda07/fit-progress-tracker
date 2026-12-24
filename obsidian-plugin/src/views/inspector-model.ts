@@ -9,6 +9,7 @@ import type { Backend, ItemRef } from "../backend";
 import { BackendError } from "../backend";
 import type { GraphLink, Int, Item, ListItemsResult, Progress, SubjectRef } from "../contract";
 import { toNumber, toNumberOrNull } from "../num";
+import { deletedIn, formatBytes } from "../shared-model";
 import { NODE_TYPE_INFO, nodeType, type NodeType } from "./graph-layout";
 
 export const MIN_RATING = 1;
@@ -38,8 +39,16 @@ export interface LinkSelection {
 	reason?: string;
 }
 
+/** A folder of a subject's shared materials; `section` is null for the subject node itself. */
+export interface FolderSelection {
+	kind: "folder";
+	semester: string;
+	subject: string;
+	section: string | null;
+}
+
 /** What the study graph (or a section hub row) selects. */
-export type Selection = ItemSelection | LinkSelection;
+export type Selection = ItemSelection | LinkSelection | FolderSelection;
 
 export function isLinkSelection(selection: Selection): selection is LinkSelection {
 	return selection.kind === "link";
@@ -67,7 +76,8 @@ export interface SummaryModel {
 	barPercent: number;
 	/** e.g. "5 unrated contributors excluded"; null when every contributor is rated. */
 	unratedNote: string | null;
-	localUpdate: { kind: LocalUpdateKind; label: string };
+	/** null for shared materials, which are synced and not imported. */
+	localUpdate: { kind: LocalUpdateKind; label: string } | null;
 	/** Manifest file name for the "Saved to" footer, e.g. "IAL.toml". */
 	manifestName: string;
 }
@@ -102,6 +112,8 @@ export interface ItemModel {
 	/** null for items without subtasks. */
 	ratedSubtaskProgress: { percent: number | null; label: string } | null;
 	actions: { notePath: string | null; pdfPath: string | null; moodleUrl: string | null };
+	/** From a shared list: deleting the item removes only the local file. */
+	shared: boolean;
 	attention: {
 		missing: boolean;
 		pendingReviews: number;
@@ -122,11 +134,20 @@ export interface LinkModel {
 	reasonLabel: string;
 }
 
+export interface FolderModel {
+	title: string;
+	/** "88 files" */
+	countLabel: string;
+	/** Files deleted here that can be downloaded again; `name` is relative to the folder. */
+	deleted: { path: string; name: string; sizeLabel: string }[];
+}
+
 export type PanelModel =
 	| { state: "empty"; summary: SummaryModel | null; message: string }
 	| { state: "missing"; summary: SummaryModel; message: string }
 	| { state: "item"; summary: SummaryModel; item: ItemModel }
-	| { state: "link"; summary: SummaryModel; link: LinkModel };
+	| { state: "link"; summary: SummaryModel; link: LinkModel }
+	| { state: "folder"; summary: SummaryModel; folder: FolderModel };
 
 // ---- formatting ----
 
@@ -153,7 +174,7 @@ export function relativeTime(iso: string, now: Date): string {
 }
 
 /** `null` = the manifest has no timestamp (never imported); `undefined` = the CLI did not report it. */
-export function localUpdateModel(value: string | null | undefined, now: Date): SummaryModel["localUpdate"] {
+export function localUpdateModel(value: string | null | undefined, now: Date): NonNullable<SummaryModel["localUpdate"]> {
 	if (value === undefined) return { kind: "unknown", label: "Local update: Not checked" };
 	if (value === null) return { kind: "never", label: "Local update: Never imported" };
 	return { kind: "time", label: `Local update: ${relativeTime(value, now)}` };
@@ -187,7 +208,7 @@ export function summaryModel(snapshot: InspectorSnapshot, semester: string, now:
 		percentLabel: percent === null ? "Not rated" : formatPercent(percent),
 		barPercent: Math.max(0, Math.min(100, percent ?? 0)),
 		unratedNote: unrated > 0 ? `${unrated} unrated contributor${unrated === 1 ? "" : "s"} excluded` : null,
-		localUpdate: localUpdateModel(subject.last_local_update, now),
+		localUpdate: snapshot.shared === undefined ? localUpdateModel(subject.last_local_update, now) : null,
 		manifestName: basename(subject.manifest),
 	};
 }
@@ -284,6 +305,7 @@ export function itemModel(snapshot: InspectorSnapshot, selection: ItemSelection,
 								: `Rated subtask progress: ${formatPercent(subtaskPercent)}`,
 					},
 		actions: { notePath: item.path, pdfPath: pdfPath(item), moodleUrl: moodleUrl(item) },
+		shared: snapshot.shared !== undefined,
 		attention: {
 			missing: item.status === "MISSING",
 			pendingReviews: item.attachments.reduce((sum, attachment) => sum + attachment.pending_reviews, 0),
@@ -329,6 +351,24 @@ export function linkModel(selection: LinkSelection, stored: GraphLink | null): L
 	};
 }
 
+/** null when the section is gone. */
+export function folderModel(snapshot: InspectorSnapshot, selection: FolderSelection): FolderModel | null {
+	const section = snapshot.sections.find((s) => s.id === selection.section);
+	if (selection.section !== null && section === undefined) return null;
+	const count = snapshot.items.filter((item) => section === undefined || item.section === section.id).length;
+	// A section of a shared list is named after its folder and has no path of its own.
+	const inside = section === undefined ? "" : `${section.path ?? section.title}/`;
+	return {
+		title: section?.title ?? snapshot.subject.title ?? "",
+		countLabel: `${count} ${count === 1 ? "file" : "files"}`,
+		deleted: deletedIn(snapshot.shared?.deleted ?? [], selection.section).map(({ path, size }) => ({
+			path,
+			name: path.startsWith(inside) ? path.slice(inside.length) : path,
+			sizeLabel: size === null ? "" : formatBytes(size),
+		})),
+	};
+}
+
 export function panelModel(snapshot: InspectorSnapshot | null, selection: Selection | null, now: Date): PanelModel {
 	if (!snapshot || !selection) return { state: "empty", summary: null, message: EMPTY_HINT };
 	const summary = summaryModel(snapshot, selection.semester, now);
@@ -350,6 +390,11 @@ export function panelModel(snapshot: InspectorSnapshot | null, selection: Select
 			}
 		}
 		return { state: "link", summary, link: linkModel(selection, stored) };
+	}
+	if (selection.kind === "folder") {
+		const folder = folderModel(snapshot, selection);
+		if (folder === null) return { state: "missing", summary, message: "This folder is no longer in the list. Select another node." };
+		return { state: "folder", summary, folder };
 	}
 	const item = findItem(snapshot.items, selection);
 	if (!item) return { state: "missing", summary, message: "This item is no longer in the subject. Select another node." };

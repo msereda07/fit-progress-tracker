@@ -6,6 +6,7 @@ import type { Table, TomlDocument } from "../toml/document";
 import { relativeFile } from "./discovery";
 import { entries, field } from "./manifest";
 import { setField } from "./progress";
+import { DELETED_SCHEME, deletedRows, isSharedList, itemPaths, readState } from "./shared";
 import { ioMessage, isNotFound } from "./workspace";
 
 const get = (t: Table, key: string): string | undefined => t.str(key);
@@ -57,6 +58,35 @@ function nextLinkId(doc: TomlDocument): string {
 		const candidate = `link-${n}`;
 		if (!taken.has(candidate)) return candidate;
 	}
+}
+
+/** Records a deleted shared file so it can be listed and downloaded again; a second record of a path is the first one. */
+export function recordDeleted(doc: TomlDocument, path: string, section: string, size: number | null): string {
+	const known = deletedRows(doc).find((entry) => entry.path === path);
+	if (known !== undefined) return field(known.row, "id");
+	const id = pushDeletedLink(doc, `${DELETED_SCHEME}${path}`, path, null);
+	const row = (doc.root.aot("links") ?? []).find((t) => get(t, "id") === id) as Table;
+	set(doc, row, "section", section);
+	if (size !== null) setField(doc, row, "size", BigInt(size));
+	return id;
+}
+
+/** Deletes an item of a shared list: its files go, and each file that can be downloaded again is recorded. */
+function removeSharedItem(dir: string, doc: TomlDocument, item: Table): string | null {
+	const known = readState(dir)?.files;
+	const section = field(item, "section");
+	let first: string | null = null;
+	for (const path of itemPaths(item)) {
+		const file = known?.get(path);
+		// Without the sync state it is unknown where a file came from, so it is recorded too.
+		if (known !== undefined && file === undefined) continue;
+		const size = file?.size ?? fs.lstatSync(relativeFile(dir, path), { throwIfNoEntry: false })?.size ?? null;
+		const id = recordDeleted(doc, path, section, size);
+		first ??= id;
+	}
+	purgeItemFilesAndArtifacts(dir, doc, item);
+	doc.removeTable(doc.root, "items", item);
+	return first;
 }
 
 function pushDeletedLink(doc: TomlDocument, url: string, title: string, parentId: string | null): string {
@@ -145,6 +175,9 @@ export function deleteNodeToLink(subjectDir: string, doc: TomlDocument, targetId
 	if (targetItem === undefined && targetLink === undefined) {
 		throw new Error(`node not found: ${targetId}`);
 	}
+	if (targetItem !== undefined && isSharedList(subjectDir, doc)) {
+		return { linkId: removeSharedItem(subjectDir, doc, targetItem), removedItems: [targetId], removedLinks: [] };
+	}
 
 	const desc = collectDescendants(doc, [targetId]);
 	const removedItems: string[] = [];
@@ -208,6 +241,10 @@ export function removeItemWithChildrenAsLinks(subjectDir: string, doc: TomlDocum
 	const targetLink = targetItem === undefined ? links.find((t) => get(t, "id") === targetId) : undefined;
 	if (targetItem === undefined && targetLink === undefined) {
 		throw new Error(`item not found: ${targetId}`);
+	}
+	if (targetItem !== undefined && isSharedList(subjectDir, doc)) {
+		const link = removeSharedItem(subjectDir, doc, targetItem);
+		return { removedItems: [targetId], removedLinks: [], createdLinks: link === null ? [] : [link] };
 	}
 
 	const removedItems: string[] = [];

@@ -9,6 +9,7 @@ Your study state stays in plain TOML files next to your notes and course files.
 - Crawl course material from FIT Moodle (through VUT sign-in), public course websites, or a saved Moodle HTML page.
 - Probe a start page into a semester and subject catalog, or fetch any course URL directly with configurable crawl depth, URL whitelists, and content-type filters (`doc`, `web`, `img`, `code`, `video`).
 - Add a folder that you already have on disk as a subject.
+- Download the shared student materials of a subject (lecture slides, notes, past exams) from the FIT Nextcloud, read-only and with their own progress.
 - Rate each item from 1 to 10 for complexity, add subtasks, and mark items as done.
 - Explore subjects in an interactive Study Graph:
   - Node size reflects complexity, color reflects completion, and icons distinguish content types (`doc`, `web`, `img`, `code`, `video`, and unfetched links).
@@ -21,7 +22,7 @@ Progress is weighted by complexity. Unrated items show separately and do not cou
 ## Requirements
 
 - Node.js 22.19 or newer, and pnpm 10 or newer.
-- Obsidian desktop 1.5.0 or newer.
+- Obsidian desktop 1.11.5 or newer.
 - Bash, to run the install script (Linux or macOS).
 - Chrome or Chromium, for live Moodle imports from the CLI only.
 
@@ -75,6 +76,25 @@ The plugin does not store your password.
 ![Single-subject Study Graph alongside the FIT Tracker inspector](docs/screenshots/study-graph-inspector.png)
 *Single-subject view (`IAL · Algorithms`) with complexity-sized nodes, gray unfetched links, and the FIT Tracker inspector for ratings, subtasks, and study notes.*
 
+### Shared materials (Nextcloud)
+
+FIT students keep slides, notes, and past exams in a shared folder on `nextcloud.fit.vutbr.cz`. The plugin can download them into your vault, per subject.
+
+1. In the plugin settings, turn on **Show shared materials**.
+2. At **Share link**, click **Link...**, then **Add secret...**. Enter a name and paste the public link (`https://nextcloud.fit.vutbr.cz/s/...`).
+3. Open the **FIT subjects** panel (**FIT Tracker: Open subjects panel**) and turn on **Shared materials** under a subject.
+4. Select the folders and click **Download**. Recordings are off by default because they take many gigabytes.
+
+- The files go into `<subject>/Nextcloud/` and have their own list, ratings, and progress. The progress of the subject itself does not change.
+- **Changes available** shows that the shared folder changed. Nothing downloads until you click **Sync**.
+- A sync never overwrites a file that you edited. It saves the server version next to it as `<name> (server YYYY-MM-DD)`.
+- To delete a local file, select it in the Study Graph and press `Delete`. The server copy stays. To get the file back, click its folder in the graph and use **Deleted files** in the inspector.
+- **Full check** (in the **...** menu) compares every file. Use it if you think that a change was missed.
+
+**Keep the link private.** Anyone who has it can also change and delete the shared files. The plugin only lists and downloads. It stores the link in Obsidian's secret storage, not in your notes or in `data.json`. On Linux, Obsidian encrypts it only if a system keyring is available.
+
+The plugin contacts the server when Obsidian starts (if a subject of the selected semester is turned on), when you open the FIT subjects panel or click **Refresh** there, when you open the plugin settings, and when you download.
+
 ### Settings
 
 | Setting | Default | What it does |
@@ -85,6 +105,8 @@ The plugin does not store your password.
 | Allowed content types | `Docs`, `Web`, `Images`, `Code`, `Video` (all enabled) | Resource types (`doc`, `web`, `img`, `code`, `video`) fetched automatically. |
 | Workspace root | the vault folder | The folder that contains the year folders, for example `2026-2027/`. |
 | Semester | the latest semester | `YEAR/TERM`, for example `2026-2027/winter`. |
+| Show shared materials | off | Adds the **Shared materials** switch to each subject. |
+| Share link | none | Name of the secret that holds the public Nextcloud link. |
 
 Keep the semester folders inside the vault. Obsidian can then open your notes.
 
@@ -137,6 +159,7 @@ Notes:
 - A live import opens Chrome or Chromium for the sign-in. To use a different browser, add `--browser /path/to/browser`.
 - `crawl` (and `import-web`) follows whitelisted links up to `--depth` and saves pages as Markdown alongside downloaded files; links outside the whitelist or depth limit remain recorded as links.
 - A re-import keeps your note edits, ratings, and completion. If the source page changed, the new version goes into a separate copy.
+- `nextcloud-check` and `nextcloud-sync` need `--json --session-stdin`. They read the share link as one JSON line from standard input, for example `{"v":1,"share":"https://nextcloud.fit.vutbr.cz/s/..."}`, so that it does not appear in the process list.
 - Run `fit-progress-tracker` without a command to start the interactive shell.
 - Run `fit-progress-tracker --help` for all commands, including subtasks and folder adoption.
 
@@ -150,6 +173,7 @@ My Vault/
     └── winter/
         └── IAL-Algorithms/
             ├── IAL.toml       items, ratings, subtasks, sources, completion
+            ├── Nextcloud/     shared materials with their own IAL.toml
             └── ...            notes and course files
 ```
 

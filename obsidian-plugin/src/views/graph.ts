@@ -13,8 +13,10 @@ import {
 } from "obsidian";
 import type { App } from "obsidian";
 import { linkDisplayTitle } from "../../../packages/core/src/shared/names";
+import { sharedCode } from "../../../packages/core/src/storage/shared";
 import { Backend, BackendError } from "../backend";
 import type { ListItemsResult, NoteLinks, ScanNodeResult } from "../contract";
+import { withSharedLists } from "../shared-model";
 import { openInObsidianBrowser } from "./browser";
 import {
 	DISPLAY_SLIDERS,
@@ -820,9 +822,7 @@ export class GraphView extends ItemView {
 
 				this.subjectDropdown.selectEl.empty();
 				this.subjectDropdown.addOption(ALL_SUBJECTS_VALUE, `All subjects (${scope.subjects.length})`);
-				for (const subj of semesterSubjects) {
-					this.subjectDropdown.addOption(subj.code, `${subj.code} - ${subj.title}`);
-				}
+				for (const { code, label } of withSharedLists(semesterSubjects)) this.subjectDropdown.addOption(code, label);
 				this.subjectDropdown.setValue(ALL_SUBJECTS_VALUE).setDisabled(semesterSubjects.length === 0);
 
 				this.baseLayout = buildMultiSubjectGraphLayout(loaded);
@@ -883,9 +883,7 @@ export class GraphView extends ItemView {
 			if (subjects.length >= 2) {
 				this.subjectDropdown.addOption(ALL_SUBJECTS_VALUE, `All subjects (${subjects.length})`);
 			}
-			for (const subject of subjects) {
-				this.subjectDropdown.addOption(subject.code, `${subject.code} - ${subject.title}`);
-			}
+			for (const { code, label } of withSharedLists(subjects)) this.subjectDropdown.addOption(code, label);
 			this.subjectDropdown.setValue(context.subject).setDisabled(subjects.length === 0);
 			this.data = data;
 			this.noteLinks = links?.notes ?? [];
@@ -2089,6 +2087,21 @@ export class GraphView extends ItemView {
 		}
 	}
 
+	/** The subject or section node of a shared-materials list; it stands for a folder and has no note of its own. */
+	private isSharedFolder(node: GraphNode): boolean {
+		if (node.kind !== "course" && node.kind !== "section") return false;
+		return sharedCode(this.contextForNode(node)?.subject ?? "") !== null;
+	}
+
+	/** Shows a shared folder's properties: its deleted files. */
+	private selectFolder(node: GraphNode): void {
+		const context = this.contextForNode(node);
+		if (!context) return;
+		this.selectedId = node.id;
+		this.updateClasses();
+		this.deps.onSelect({ kind: "folder", semester: context.semester, subject: context.subject, section: node.kind === "section" ? node.section : null });
+	}
+
 	private async removeGrayNode(node: GraphNode): Promise<void> {
 		const context = this.contextForNode(node);
 		if (!context || context.subject === ALL_SUBJECTS_VALUE || !node.linkId) return;
@@ -2188,8 +2201,8 @@ export class GraphView extends ItemView {
 		if (context && context.subject !== ALL_SUBJECTS_VALUE && (node.itemId || node.address)) {
 			menu.addItem((item) =>
 				item
-					.setTitle("Delete node (keep link)")
-					.setIcon("unlink")
+					.setTitle(sharedCode(context.subject) === null ? "Delete node (keep link)" : "Delete local file")
+					.setIcon(sharedCode(context.subject) === null ? "unlink" : "trash-2")
 					.onClick(() => void this.deleteGraphNode(node)),
 			);
 		}
@@ -3078,18 +3091,23 @@ export class GraphView extends ItemView {
 		// Inner wrapper isolates CSS growth/scale animation from outer SVG `translate(x y)`.
 		const inner = svgEl(group, "g", {}, "fit-graph-node-inner");
 
+		const sharedFolder = this.isSharedFolder(node);
 		if (isCluster) {
 			group.setAttribute("tabindex", "0");
 			group.setAttribute("role", "button");
 			group.setAttribute("aria-label", tooltip);
 			svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
+			const expand = (): void => {
+				if (sharedFolder) this.selectFolder(node);
+				this.expandClusterNode(node);
+			};
 			group.addEventListener("click", () => {
-				if (!this.suppressClick) this.expandClusterNode(node);
+				if (!this.suppressClick) expand();
 			});
 			group.addEventListener("keydown", (event) => {
 				if (event.key === "Enter" || event.key === " ") {
 					event.preventDefault();
-					this.expandClusterNode(node);
+					expand();
 				}
 			});
 			if (node.kind === "course") {
@@ -3104,6 +3122,21 @@ export class GraphView extends ItemView {
 				group.addEventListener("contextmenu", (event) => this.attachmentMenu(event, node));
 			}
 		} else {
+			if (sharedFolder) {
+				group.setAttribute("tabindex", "0");
+				group.setAttribute("role", "button");
+				group.setAttribute("aria-label", tooltip);
+				svgEl(inner, "circle", { r: r + SELECTION_RING_GAP }, "fit-graph-ring");
+				group.addEventListener("click", () => {
+					if (!this.suppressClick) this.selectFolder(node);
+				});
+				group.addEventListener("keydown", (event) => {
+					if (event.key === "Enter" || event.key === " ") {
+						event.preventDefault();
+						this.selectFolder(node);
+					}
+				});
+			}
 			if (node.kind === "course") {
 				group.addEventListener("contextmenu", (event) => this.courseMenu(event, node));
 			}
@@ -3160,7 +3193,7 @@ export class GraphView extends ItemView {
 			}
 			if (node.kind === "section") {
 				group.addEventListener("contextmenu", (event) => this.sectionMenu(event, node));
-				if (node.links !== undefined) {
+				if (node.links !== undefined && !sharedFolder) {
 					const isPageSectionNode = node.links.hub === null && node.links.page === null && node.links.foundIn !== null;
 					group.setAttribute("tabindex", "0");
 					group.setAttribute("role", "button");

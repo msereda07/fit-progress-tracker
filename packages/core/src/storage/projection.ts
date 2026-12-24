@@ -8,6 +8,7 @@ import { relativeFile } from "./discovery";
 import { entries, field, rating } from "./manifest";
 import { apply, type Desired, scalar } from "./frontmatter";
 import { completionState, totalProgress } from "./progress";
+import { isSharedList } from "./shared";
 import { writeAll } from "./workspace";
 
 export interface ProjectionReport {
@@ -135,6 +136,8 @@ function projectOne(subject: string, path: string, keys: Desired): boolean {
 export function project(subject: string, doc: TomlDocument): ProjectionReport {
 	const code = doc.root.str("code");
 	if (code === undefined) throw new Error("missing code");
+	// Writing into a downloaded note would make it look edited by the user.
+	if (isSharedList(subject, doc)) return { written: [], unchanged: 0, skipped: [] };
 	const targets: [string, Desired][] = [];
 	const root = rootNote(doc);
 	if (root !== undefined) {

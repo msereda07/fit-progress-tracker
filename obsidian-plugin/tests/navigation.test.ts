@@ -1,7 +1,10 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mkdtemp, rm, writeFile } from "fs/promises";
+import { tmpdir } from "os";
+import { dirname, join, relative } from "path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceLeaf } from "obsidian";
-import type { Backend } from "../src/backend";
-import type { ListItemsResult, Subject } from "../src/contract";
+import { Backend, BackendError } from "../src/backend";
+import type { ListItemsResult, NextcloudSyncResult, Subject } from "../src/contract";
 import type FitTrackerPlugin from "../src/main";
 
 const host = vi.hoisted(() => {
@@ -108,12 +111,16 @@ const host = vi.hoisted(() => {
 		setDisabled(disabled: boolean) { this.selectEl.attrs.disabled = String(disabled); return this; }
 		onChange(callback: (value: string) => unknown) { this.change = callback; return this; }
 	}
+	const toggles: ToggleComponent[] = [];
 	class ToggleComponent {
 		toggleEl: Element;
-		constructor(parent: Element) { this.toggleEl = parent.createEl("input"); }
-		setValue() { return this; }
+		value = false;
+		change: (value: boolean) => unknown = () => {};
+		constructor(parent: Element) { this.toggleEl = parent.createEl("input"); toggles.push(this); }
+		setValue(value: boolean) { this.value = value; return this; }
+		setTooltip() { return this; }
 		setDisabled() { return this; }
-		onChange() { return this; }
+		onChange(callback: (value: boolean) => unknown) { this.change = callback; return this; }
 	}
 	class SliderComponent {
 		sliderEl: Element;
@@ -158,6 +165,8 @@ const host = vi.hoisted(() => {
 				setButtonText(t: string) { el.textContent = t; return api; },
 				setTooltip(t: string) { el.attrs.title = t; return api; },
 				setDisabled(d: boolean) { el.disabled = d; return api; },
+				setCta() { return api; },
+				setWarning() { return api; },
 				onClick(fn: () => unknown) { el.addEventListener("click", fn); return api; },
 			};
 			cb(api);
@@ -181,7 +190,23 @@ const host = vi.hoisted(() => {
 		}
 		showAtMouseEvent() {}
 	}
-	return { Element, ItemView, DropdownComponent, ToggleComponent, SliderComponent, Setting, Menu, menus, dropdowns, app };
+	const modals: Modal[] = [];
+	class Modal {
+		modalEl = new Element();
+		titleEl = this.modalEl.createDiv();
+		contentEl = this.modalEl.createDiv();
+		constructor(public app: unknown) {}
+		onOpen() {}
+		onClose() {}
+		open() { modals.push(this); this.onOpen(); }
+		close() { modals.splice(modals.indexOf(this), 1); this.onClose(); }
+	}
+	const notices: string[] = [];
+	class Notice { constructor(text: string) { notices.push(text); } }
+	return {
+		Element, ItemView, DropdownComponent, ToggleComponent, SliderComponent, Setting, Menu, Modal, Notice,
+		menus, dropdowns, toggles, modals, notices, app,
+	};
 });
 
 vi.mock("obsidian", () => ({
@@ -193,7 +218,8 @@ vi.mock("obsidian", () => ({
 	SliderComponent: host.SliderComponent,
 	FileSystemAdapter: class {},
 	TFile: class {},
-	Notice: class {},
+	Notice: host.Notice,
+	Modal: host.Modal,
 	setIcon() {},
 	normalizePath: (path: string) => path,
 }));
@@ -201,6 +227,9 @@ vi.mock("obsidian", () => ({
 import { GraphView } from "../src/views/graph";
 import { InspectorView } from "../src/views/inspector";
 import { SubjectsView } from "../src/view";
+import { parseSharedSettings, type SharedSettings, type SharePayload } from "../src/shared-model";
+import { SharedMaterials, type SharedDeps } from "../src/views/shared";
+import { put } from "./support";
 
 const semester = "2026-2027/winter";
 const progress = { rated_items: 0, unrated_items: 0, completed_weight: 0, total_weight: 0, percent: null, bar: "" };
@@ -217,6 +246,9 @@ const subjects = ["IAL", "IFJ"].map(code => ({
 beforeEach(() => {
 	host.dropdowns.length = 0;
 	host.menus.length = 0;
+	host.toggles.length = 0;
+	host.modals.length = 0;
+	host.notices.length = 0;
 	host.app.workspace.requestSaveLayout.mockClear();
 	host.app.workspace.getLeaf.mockReset();
 	host.app.workspace.revealLeaf.mockClear();
@@ -278,6 +310,7 @@ it("opens the clicked subject from the right-side subject list", async () => {
 	const leaf = { setViewState };
 	const plugin = {
 		settings: { semester },
+		shared: new SharedMaterials({} as never, { settings: () => parseSharedSettings(null) } as unknown as SharedDeps),
 		backend: () => ({ root: "/vault", listSubjects: async () => subjects }),
 		app: {
 			workspace: {
@@ -710,4 +743,157 @@ it("colors any graph node, inherits color to uncolored children, preserves child
 	// Closing flushes pending debounced save.
 	await graph.onClose();
 	expect(savedConfigs.at(-1)).toEqual({});
+});
+
+describe("shared materials", () => {
+	type Dom = InstanceType<typeof host.Element>;
+	const address = "ISS/Nextcloud";
+	const link = "https://nextcloud.fit.vutbr.cz/s/SecretToken123";
+	const synced: NextcloudSyncResult = {
+		manifest: null, folder: "", added: [], updated: [], copied: [], removed_on_server: [], skipped: [], failed: [],
+	};
+	let root: string;
+	let backend: Backend;
+	let folder: string;
+	let settings: SharedSettings;
+	let shared: SharedMaterials;
+	let view: SubjectsView;
+	const openSettings = vi.fn();
+
+	/** What a sync does after its downloads: the files are listed in the shared list. */
+	async function listFiles(files: Record<string, string>): Promise<void> {
+		for (const [path, text] of Object.entries(files)) await put(folder, path, text);
+		await backend.adoptApply({ semester, folder: relative(root, folder), code: "ISS", title: "Shared materials", baseSha256: "none" });
+	}
+	const button = (parent: unknown, text: string): Dom | undefined =>
+		(parent as Dom).all().find((el) => el.tag === "button" && (el.textContent === text || el.attrs["aria-label"] === text));
+	const texts = (parent: unknown): string => (parent as Dom).all().map((el) => el.textContent).filter(Boolean).join(" | ");
+
+	beforeEach(async () => {
+		root = await mkdtemp(join(tmpdir(), "fit-tracker-shared-"));
+		backend = new Backend({ root, script: "" });
+		folder = join(dirname((await backend.createSubject(semester, "ISS", "Signals")).manifest), "Nextcloud");
+		settings = { enabled: true, secret: "fit-share", subjects: {} };
+		vi.spyOn(backend, "nextcloudCheck").mockResolvedValue({
+			folders: 101, subjects: [{ code: "ISS", folders: ["iss"], synced: false, changed: true }],
+		});
+		vi.spyOn(backend, "nextcloudSubject").mockResolvedValue({
+			folder: "iss", folders: [{ name: "1_lectures", size: 225e6 }, { name: "5_notes", size: 261e6 }], loose: 0, recordings: 8.1e9, free: 212e9,
+		});
+		const app = { secretStorage: { getSecret: (id: string) => (id === "fit-share" ? link : null) } };
+		shared = new SharedMaterials(app as never, {
+			backend: () => backend,
+			settings: () => settings,
+			saveSettings: async () => {},
+			openSettings,
+			openGraph: () => {},
+			changed: () => view.paintShared(),
+			synced: () => view.refresh(),
+		});
+		view = new SubjectsView({} as WorkspaceLeaf, { settings: { semester }, shared, backend: () => backend } as unknown as FitTrackerPlugin);
+	});
+	afterEach(async () => {
+		vi.restoreAllMocks();
+		await rm(root, { recursive: true, force: true });
+	});
+
+	it("asks for folders the first time, syncs with them, and closing the dialog leaves the subject off", async () => {
+		const sync = vi.spyOn(backend, "nextcloudSync").mockImplementation((_share, _semester, _code, onEvent) => {
+			onEvent({ v: 1, event: "file", done: 1, total: 2, source_id: "a", title: "a", outcome: "downloaded", code: null, message: null } as never);
+			return { done: listFiles({ "1_lectures/a.md": "a" }).then(() => ({ result: { ...synced, added: ["1_lectures/a.md"] }, warnings: [] })), cancel() {} };
+		});
+		await view.refresh();
+		await shared.check(semester);
+		host.toggles.at(-1)!.change(true);
+		await vi.waitFor(() => expect(texts(host.modals[0]!.modalEl)).toContain("Selected: up to 486 MB. Free disk space: 212 GB."));
+		host.modals[0]!.close();
+		expect(settings.subjects).toEqual({});
+
+		host.toggles.at(-1)!.change(true);
+		await vi.waitFor(() => expect(button(host.modals[0]!.modalEl, "Download")).toBeDefined());
+		const [, notes, recordings] = host.toggles.slice(-3);
+		expect([notes!.value, recordings!.value]).toEqual([true, false]);
+		notes!.change(false);
+		expect(texts(host.modals[0]!.modalEl)).toContain("up to 225 MB");
+		button(host.modals[0]!.modalEl, "Download")!.events.get("click")!();
+		await vi.waitFor(() => expect(host.notices).toEqual(["ISS shared materials: 1 new"]));
+		expect(settings.subjects).toEqual({ [`${semester}/ISS`]: { enabled: true, chosen: true, skip: ["5_notes"], recordings: false } });
+		expect(sync.mock.calls[0]!.slice(0, 3)).toEqual([{ v: 1, share: link, skip: ["5_notes"], recordings: false, full: false }, semester, "ISS"]);
+
+		// Turning it off and on again neither asks nor downloads.
+		host.toggles.at(-1)!.change(false);
+		host.toggles.at(-1)!.change(true);
+		await vi.waitFor(() => expect(settings.subjects[`${semester}/ISS`]!.enabled).toBe(true));
+		expect([sync.mock.calls.length, host.modals.length]).toEqual([1, 0]);
+		expect(button(view.contentEl, "Open ISS shared materials graph")).toBeDefined();
+		expect(texts(view.contentEl)).not.toContain("SecretToken123");
+	});
+
+	it("shows a dead link with a way to the settings, and checks only once until asked", async () => {
+		const check = vi.mocked(backend.nextcloudCheck).mockRejectedValue(new BackendError("failed", "nextcloud: link-refused", "nextcloud-check"));
+		await view.refresh();
+		await shared.check(semester);
+		await view.refresh();
+		expect(check).toHaveBeenCalledTimes(1);
+		expect(texts(view.contentEl)).toContain("The shared link no longer works.");
+		button(view.contentEl, "Settings")!.events.get("click")!();
+		expect(openSettings).toHaveBeenCalled();
+		button(view.contentEl, "Refresh")!.events.get("click")!();
+		await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+	});
+
+	it("deletes a file from the graph and offers it again in its folder's properties", async () => {
+		await listFiles({ "6_midterm/2019/a.pdf": "a", "6_midterm/b.pdf": "b" });
+		await writeFile(join(folder, ".fit-nextcloud.json"), JSON.stringify({
+			v: 1, filter: "", folders: {},
+			files: Object.fromEntries(["6_midterm/2019/a.pdf", "6_midterm/b.pdf"].map((path) => [path, { etag: "e", size: 1, sha256: "of the server version" }])),
+		}));
+		const select = vi.fn();
+		const graph = new GraphView({} as WorkspaceLeaf, {
+			backend: () => backend,
+			context: () => ({ semester, subject: address }),
+			onSelect: select,
+			deleteNode: async (context, itemId) => {
+				if (await shared.confirmDelete(context.semester, context.subject, itemId)) await backend.deleteNode(context.semester, context.subject, itemId);
+			},
+		});
+		await graph.onOpen();
+		expect(host.dropdowns[0]!.selectEl.children.map((option) => option.attrs.value)).toEqual(["ISS", address]);
+		const nodes = (cls: string): Dom[] => (graph.contentEl as unknown as Dom).all().filter((el) => (el.attrs.class ?? "").split(" ").includes(cls));
+		const drawn = nodes("is-item").length;
+
+		// The file differs from what the server sent, so deleting it loses the edit: ask first.
+		nodes("is-item")[0]!.events.get("contextmenu")!({ preventDefault() {} });
+		const remove = host.menus.at(-1)!.items.find((i) => i.title === "Delete local file")!;
+		remove.onClick!();
+		await vi.waitFor(() => expect(host.modals).toHaveLength(1));
+		host.modals[0]!.close();
+		await Promise.resolve();
+		expect((await backend.listItems(semester, address)).shared!.deleted).toEqual([]);
+		remove.onClick!();
+		await vi.waitFor(() => expect(host.modals).toHaveLength(1));
+		button(host.modals[0]!.modalEl, "Delete")!.events.get("click")!();
+		await vi.waitFor(() => expect(nodes("is-item")).toHaveLength(drawn - 1));
+
+		nodes("is-section")[0]!.events.get("click")!({});
+		const selection = select.mock.calls.at(-1)![0];
+		expect(selection).toMatchObject({ kind: "folder", semester, subject: address, section: expect.any(String) });
+		const download = vi.fn(async () => {});
+		const inspector = new InspectorView({} as WorkspaceLeaf, { backend: () => backend, downloadDeleted: download });
+		await inspector.setSelection(selection);
+		const [gone] = (await backend.listItems(semester, address)).shared!.deleted;
+		expect(texts(inspector.contentEl)).toContain("1 file | Deleted files (1)");
+		expect(texts(inspector.contentEl).split(" | ")).toContain(gone!.path.slice("6_midterm/".length));
+		button(inspector.contentEl, "Download")!.events.get("click")!();
+		expect(download).toHaveBeenCalledWith({ semester, subject: address }, [gone!.path]);
+		await graph.onClose();
+	});
+
+	it("downloads deleted files by path and says which are gone from the server", async () => {
+		const sync = vi.spyOn(backend, "nextcloudSync").mockReturnValue({
+			done: Promise.resolve({ result: { ...synced, failed: [{ path: "a.pdf", reason: "not-found" }] }, warnings: [] }), cancel() {},
+		});
+		await expect(shared.download(semester, address, ["a.pdf"])).rejects.toThrow("a.pdf: no longer on the server");
+		expect(sync.mock.calls[0]![0]).toEqual({ v: 1, share: link, only: ["a.pdf"] } satisfies SharePayload);
+	});
 });

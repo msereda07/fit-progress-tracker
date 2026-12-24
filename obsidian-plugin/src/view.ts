@@ -11,6 +11,8 @@ export const VIEW_TYPE_SUBJECTS = "fit-tracker-subjects";
 export class SubjectsView extends ItemView {
 	private readonly plugin: FitTrackerPlugin;
 	private loading = 0;
+	/** Where the shared-materials parts are drawn; they change on their own, without a reload of the list. */
+	private shared: { semester: string; notice: HTMLElement; rows: { el: HTMLElement; subject: Subject }[] } | null = null;
 
 	constructor(leaf: WorkspaceLeaf, plugin: FitTrackerPlugin) {
 		super(leaf);
@@ -48,6 +50,8 @@ export class SubjectsView extends ItemView {
 		const refreshButton = header.createEl("button", { text: "Refresh", cls: "fit-tracker-refresh" });
 		refreshButton.addEventListener("click", () => {
 			void this.refresh();
+			// Only this button asks the server again; other refreshes use the last answer.
+			if (this.shared) void this.plugin.shared.check(this.shared.semester, true);
 		});
 		const body = root.createDiv({ cls: "fit-tracker-body" });
 		body.createDiv({ text: "Loading...", cls: "fit-tracker-muted" });
@@ -77,11 +81,25 @@ export class SubjectsView extends ItemView {
 		}
 	}
 
+	/** Redraw only the shared-materials parts. */
+	paintShared(): void {
+		if (!this.shared) return;
+		const { semester, notice, rows } = this.shared;
+		notice.empty();
+		this.plugin.shared.renderNotice(notice, semester);
+		for (const { el, subject } of rows) {
+			el.empty();
+			this.plugin.shared.renderRow(el, semester, subject);
+		}
+	}
+
 	private renderSubjects(container: HTMLElement, subjects: Subject[], semester: string): void {
 		if (subjects.length === 0) {
 			container.createDiv({ text: "No subjects in this semester.", cls: "fit-tracker-muted" });
 			return;
 		}
+		const notice = container.createDiv();
+		const rows: { el: HTMLElement; subject: Subject }[] = [];
 		const list = container.createEl("ul", { cls: "fit-tracker-subjects" });
 		for (const subject of subjects) {
 			const { progress } = subject;
@@ -109,7 +127,10 @@ export class SubjectsView extends ItemView {
 					`${progress.unrated_items} unrated`,
 			);
 			if (progress.unrated_items > 0) meta.addClass("fit-tracker-has-unrated");
+			rows.push({ el: row.createDiv(), subject });
 		}
+		this.shared = { semester, notice, rows };
+		this.paintShared();
 	}
 
 	private renderError(container: HTMLElement, error: unknown): void {

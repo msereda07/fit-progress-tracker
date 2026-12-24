@@ -10,6 +10,8 @@ export const HELP = `Commands:
   --json --session-stdin moodle-courses [--semester YEAR/TERM]
   --json --session-stdin check-moodle --url HTTPS_COURSE_URL [--destination SUBJECT_DIR] [--code CODE] [--depth N] [WHITELIST]
   --json --session-stdin import-moodle --url HTTPS_COURSE_URL --destination SUBJECT_DIR [--code CODE] [--depth N] [--max-file-mib N] [WHITELIST]
+  --json --session-stdin nextcloud-check --semester YEAR/TERM [--subject CODE]
+  --json --session-stdin nextcloud-sync --semester YEAR/TERM --subject CODE [--allow-types TYPE,TYPE...] [--max-file-mib N]
   create-subject --semester YEAR/TERM --code CODE --title TITLE
   list-semesters
   list-subjects --semester YEAR/TERM
@@ -38,6 +40,9 @@ Options:
                ({"v":1,"origin":"https://moodle.vut.cz","cookies":[...]}; cookies may
                also hold www.fit.vut.cz ones for FIT website files); with --events,
                cancel lines follow it. Never pass cookies as arguments or environment.
+               The nextcloud commands read {"v":1,"share":"LINK"} instead, with optional
+               "skip" (top-level folders to leave out), "recordings", "full" and "only"
+               (paths to download again after they were deleted locally).
   WHITELIST    [--allow-hosts HOST,HOST...] [--allow-activities TYPE,TYPE...]: what a live
                Moodle import fetches beyond the course page. Linked pages and URL activity
                targets must be on a listed host (or its subdomain); activities must be of a
@@ -70,4 +75,7 @@ login stay links and are not listed by links again; their page retries them. Wit
 links its www.fit.vut.cz cookies; other links get only the payload's cookies for
 their own site (from the plugin's sign-in tab), else they are fetched anonymously.
 A link redirected to a sign-in page (VUT SSO, Google, Microsoft) is reported as
-login-required.`;
+login-required.
+nextcloud-sync downloads a subject's folder of the public FIT Nextcloud share into
+SUBJECT/Nextcloud with its own list, addressed as --subject CODE/Nextcloud. It never
+changes the share, replaces an edited file or brings back a file deleted locally.`;

@@ -2,7 +2,8 @@
 
 import type { Diagnostic } from "@fpt/core/src/import/model";
 import { consoleLiveSink, type LiveSink } from "@fpt/core/src/import/sink";
-import { readPayload, type SessionPayload } from "@fpt/core/src/net/session-payload";
+import { parsePayloadLine, readPayloadLine, type SessionPayload } from "@fpt/core/src/net/session-payload";
+import { parseSharePayload, type SharePayload } from "@fpt/core/src/net/share-payload";
 import { INVALID_UTF8 } from "@fpt/core/src/storage/workspace";
 import { rustTrim } from "./args";
 
@@ -34,7 +35,7 @@ export class Out implements LiveSink {
 	readonly warnings: Warning[] = [];
 	/** `--json --events`: progress events go to stdout ahead of the envelope. */
 	events = false;
-	/** `--session-stdin`: the first stdin line is the Moodle cookie payload. */
+	/** `--session-stdin`: the first stdin line is the Moodle cookie or Nextcloud share payload. */
 	sessionStdin = false;
 	/** Aborted by the stdin watcher on a `cancel` line, EOF or a read error. */
 	readonly abort = new AbortController();
@@ -79,10 +80,18 @@ export class Out implements LiveSink {
 		return this.abort.signal.aborted;
 	}
 
+	sessionPayload(command: string): Promise<SessionPayload> {
+		return this.payload(command, parsePayloadLine);
+	}
+
+	sharePayload(command: string): Promise<SharePayload> {
+		return this.payload(command, parseSharePayload);
+	}
+
 	/** Reads the payload line, then hands the rest of stdin to the cancel watcher. */
-	async sessionPayload(command: string): Promise<SessionPayload> {
+	private async payload<T>(command: string, parse: (line: Uint8Array) => T): Promise<T> {
 		if (!this.sessionStdin) throw new Error(`--session-stdin is required for ${command}`);
-		const payload = await readPayload(process.stdin);
+		const payload = await readPayloadLine(process.stdin, parse);
 		if (this.events) watchStdin(this);
 		return payload;
 	}

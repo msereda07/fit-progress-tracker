@@ -31,6 +31,7 @@ import { project } from "./storage/projection";
 import { refreshProgress } from "./storage/progress";
 import { createNote, discardNote } from "./storage/notes";
 import { deleteNodeToLink, removeItemWithChildrenAsLinks } from "./storage/remove";
+import { canDownloadAgain, sharedJson } from "./storage/shared";
 import { absolute, listSemesters, loadSubject, saveProgress, selectedManifest, semesterDir, subjectManifests } from "./storage/subjects";
 import { checkCode, comparePaths, ensureDir, ioError, rustJoin, safePath, slug } from "./storage/workspace";
 
@@ -117,6 +118,7 @@ export class Engine {
 			const roots = entries(doc, "items");
 			for (const entry of roots) for (const key of ["section", "kind", "title"]) field(entry, key);
 			const stats = options.persist === false ? refreshProgress(doc) : saveProgress(path, doc, bytes);
+			const shared = sharedJson(nodePath.dirname(path), doc);
 			const numbers = new Map<string, number>();
 			const items = roots.map((entry, index) => {
 				const section = field(entry, "section");
@@ -129,6 +131,7 @@ export class Engine {
 				sections: sectionsJson(doc),
 				items,
 				links: linksJson(doc),
+				...(shared === undefined ? {} : { shared }),
 				untracked: found.untracked,
 				progress: stats.toJSON(),
 			};
@@ -273,6 +276,15 @@ export class Engine {
 		if (request.code) body.code = request.code;
 		if (request.title) body.title = request.title;
 		return this.run(() => adopt(this.root, body, { onEvent, signal: options.signal }));
+	}
+
+	/** False when deleting this shared item would lose something: an edited file, or one that is not from the server. */
+	canDownloadAgain(semester: string, subject: string, itemId: string): Promise<boolean> {
+		return this.run(async () => {
+			const path = selectedManifest(this.root, semester, subject);
+			const item = entries(loadSubject(path).doc, "items").find((t) => t.str("id") === itemId);
+			return item === undefined || (await canDownloadAgain(nodePath.dirname(path), item));
+		});
 	}
 
 	/** Deletes a node on the graph: removes target's files and all descendants, leaving a `link` node. */

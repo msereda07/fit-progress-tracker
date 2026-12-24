@@ -6,6 +6,7 @@ import { jsonInt } from "./serialize";
 import { normalizeContentType } from "./shared/whitelist";
 import { entries, field, rating } from "./storage/manifest";
 import { completesChildren, completionState, subtreeProgress } from "./storage/progress";
+import { DELETED_SCHEME } from "./storage/shared";
 import { absolute } from "./storage/subjects";
 import type { Table, TomlDocument } from "./toml/document";
 
@@ -69,7 +70,8 @@ export function linksJson(doc: TomlDocument): GraphLink[] {
 	for (const row of rows) {
 		const id = row.str("id");
 		const url = row.str("url");
-		if (id === undefined || url === undefined) continue;
+		// Deleted shared files are listed by `sharedJson`; they are not graph nodes.
+		if (id === undefined || url === undefined || url.startsWith(DELETED_SCHEME)) continue;
 		const type: GraphContentType = normalizeContentType(row.str("type") ?? "") ?? "link";
 		out.push({
 			id,

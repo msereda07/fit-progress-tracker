@@ -176,6 +176,29 @@ describe("writer queue in the Backend", () => {
 		expect(queue.isHeld(ial.folder)).toBe(false);
 	});
 
+	it("a shared-materials sync holds only its own folder and passes the link on stdin, never as an argument", async () => {
+		const link = "https://nextcloud.fit.vutbr.cz/s/SecretToken123";
+		const seen = join(tools, "seen");
+		const script = join(tools, "sync-stub.sh");
+		await writeFile(script, `#!/bin/sh\nprintf '%s\\n' "$@" > '${seen}'\nread line\nprintf '%s\\n' "$line" > '${seen}.stdin'\nprintf '%s\\n' '{"v":1,"event":"phase","phase":"scan"}'\nread line\nprintf '%s\\n' '${ENVELOPE}'\n`);
+		await chmod(script, 0o755);
+		const on = new Backend({ binary: script, root, queue, allowTypes: ["doc"] });
+		let started!: () => void;
+		const scanning = new Promise<void>((resolveEvent) => { started = resolveEvent; });
+		const run = on.nextcloudSync({ v: 1, share: link, skip: ["a"] }, SEMESTER, "IAL", () => started());
+		await scanning;
+		expect(queue.isHeld(join(ial.folder, "Nextcloud"))).toBe(true);
+		await on.rate(ial.ref, 5);
+		await expect(on.rate({ ...ial.ref, subject: "IAL/Nextcloud" }, 5)).rejects.toMatchObject({ code: "conflict" });
+		run.cancel();
+		await run.done;
+		const args = await readFile(seen, "utf8");
+		expect(args).toContain("nextcloud-sync\n--semester\n" + SEMESTER + "\n--subject\nIAL\n--allow-types\ndoc\n");
+		expect(args).not.toContain("SecretToken123");
+		expect(JSON.parse(await readFile(`${seen}.stdin`, "utf8"))).toEqual({ v: 1, share: link, skip: ["a"] });
+		expect(await on.links(SEMESTER, "IAL/Nextcloud")).toEqual({ manifest: "", notes: [] });
+	});
+
 	describe("the key of an import is the key of its subject", () => {
 		// A study write is refused only if the import holds the same key as subjectKey(), so refusal proves equality.
 		it("holds for the destination the saved-page import builds", async () => {

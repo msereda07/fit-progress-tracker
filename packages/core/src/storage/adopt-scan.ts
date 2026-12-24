@@ -8,6 +8,7 @@ import type { AdoptResult, CountEvent, ImportEvent, PhaseEvent } from "../contra
 import type { TomlDocument } from "../toml/document";
 import { entries, field, rating } from "./manifest";
 import { completionState } from "./progress";
+import { ownsSharedDir, SHARED_DIR } from "./shared";
 import { byteCompare, comparePaths, ioError, isCode, joinRaw, rawEntry, readEntries, rustJoin, safePath, slug } from "./workspace";
 
 export const GENERAL = "General";
@@ -151,6 +152,8 @@ export async function walkDir(
 		if (stat.isSymbolicLink()) {
 			walk.skipped.push([rel, "symlink"]);
 		} else if (stat.isDirectory()) {
+			// Shared materials have their own list.
+			if (top === undefined && name === SHARED_DIR && ownsSharedDir(dir, manifestName)) continue;
 			if (top === undefined) walk.top.push(name);
 			await walkDir(path, rel, top ?? name, manifestName, walk, hooks);
 		} else if (stat.isFile()) {

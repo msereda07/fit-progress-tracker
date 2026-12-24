@@ -95,6 +95,12 @@ describe("Backend against the real CLI", () => {
 		expect(error).toMatchObject({ code: "usage", command: "rate" });
 	});
 
+	it("passes the share link to the CLI, which refuses any other server without quoting it", async () => {
+		const error = await backend.nextcloudCheck({ v: 1, share: "https://example.com/s/SecretToken123" }, SEMESTER).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(BackendError);
+		expect((error as BackendError).message).toBe("nextcloud: link-invalid");
+	});
+
 	it("throws a typed failed error", async () => {
 		const error = await backend
 			.rate({ semester: SEMESTER, subject: "IAL", item: "no-such-item" }, 5)

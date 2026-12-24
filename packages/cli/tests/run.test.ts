@@ -58,6 +58,35 @@ describe("--semester is validated before --subject is required", () => {
 	});
 });
 
+describe("nextcloud commands", () => {
+	/** Runs a command with `line` as its stdin. */
+	async function withStdin(line: string, ...argv: string[]): Promise<{ code: number; out: string; err: string }> {
+		const stdin = new PassThrough();
+		stdin.end(line);
+		vi.spyOn(process, "stdin", "get").mockReturnValue(stdin as never);
+		return cli(...argv);
+	}
+	const sync = (root: string) => ["--root", root, "--json", "--session-stdin", "nextcloud-sync", "--semester", SEM, "--subject", "IAL"];
+
+	it("should_take_the_link_only_from_stdin_and_never_repeat_it", async () => {
+		const root = tmp();
+		await subject(root);
+		for (const share of ["https://evil.example/s/s3cretToken", "https://nextcloud.fit.vutbr.cz/f/s3cretToken", 5]) {
+			const result = await withStdin(`${JSON.stringify({ v: 1, share })}\n`, ...sync(root));
+			expect(JSON.parse(result.out).error).toEqual({ code: "failed", message: "nextcloud: link-invalid" });
+			expect(result.out + result.err).not.toContain("s3cretToken");
+		}
+		const link = "https://nextcloud.fit.vutbr.cz/s/s3cretToken";
+		const odd = await withStdin(`${JSON.stringify({ v: 1, share: link, skip: "1_lectures" })}\n`, ...sync(root));
+		expect(JSON.parse(odd.out).error.message).toBe("--session-stdin: invalid nextcloud options");
+		const unknown = await withStdin(`${JSON.stringify({ v: 1, share: link, upload: [] })}\n`, ...sync(root));
+		expect(JSON.parse(unknown.out).error.message).toBe("--session-stdin: unknown payload key");
+		expect((await cli("--root", root, "nextcloud-sync", "--semester", SEM, "--subject", "IAL")).err).toBe("--session-stdin is required for nextcloud-sync\n");
+		expect((await cli("--root", root, "nextcloud-sync", "--semester", SEM, "--subject", "IAL", "--share", link)).err).toBe("unknown option\n");
+		expect((await cli("--root", root, "nextcloud-sync", "--semester", SEM, "--subject", "IAL/Nextcloud")).err).toBe("code must be uppercase ASCII letters and digits\n");
+	});
+});
+
 describe("I/O error text", () => {
 	it("should_print_rust_errno_text_for_register_and_add", async () => {
 		const root = tmp();

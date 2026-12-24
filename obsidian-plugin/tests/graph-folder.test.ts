@@ -18,6 +18,16 @@ describe("normalizeFolderPath & resolveFolderTarget", () => {
 		expect(normalizeFolderPath("/")).toBe("");
 	});
 
+	it("finds a subject's shared materials by folder and leaves them out of the map of all subjects", () => {
+		const shared = { semester: "2026-2027/winter", subject: "IAL/Nextcloud", vaultPath: "2026-2027/winter/IAL/Nextcloud" };
+		expect(resolveFolderTarget("2026-2027/winter/IAL/Nextcloud/6_midterm", [...subjects, shared])).toMatchObject({
+			kind: "section", subject: "IAL/Nextcloud", relativeFolder: "6_midterm",
+		});
+		expect(resolveFolderTarget("2026-2027/winter", [...subjects, shared])).toMatchObject({
+			kind: "ancestor", subjects: [{ subject: "IAL2" }, { subject: "IAL" }, { subject: "IUS" }],
+		});
+	});
+
 	it("resolves exact subject folders, section subfolders, ancestors, and outside folders without prefix collisions", () => {
 		expect(resolveFolderTarget("2026-2027/winter/IAL", subjects)).toEqual({
 			kind: "subject",

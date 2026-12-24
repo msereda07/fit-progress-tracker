@@ -10,8 +10,10 @@ import { probeStartPage } from "@fpt/core/src/import/start-page";
 import { runExplicit, runSelection } from "@fpt/core/src/import/live";
 import { endpointId } from "@fpt/core/src/import/moodle";
 import { countEvent, type ImportReport, type ImportSink, importSaved } from "@fpt/core/src/import/saved";
+import { checkShare, checkSubject, syncShared } from "@fpt/core/src/import/nextcloud";
 import { checkCourse, importCourse, listCourses, sessionCheck } from "@fpt/core/src/import/session";
 import { importLinks, run as webRun, unresolvedLinks } from "@fpt/core/src/import/web";
+import { NextcloudShare } from "@fpt/core/src/net/nextcloud";
 import { splitWhitespace } from "@fpt/core/src/shared/text";
 import { itemJson, linksJson, moodleSourceId, sectionsJson, subjectJson } from "@fpt/core/src/json";
 import { adopt } from "@fpt/core/src/storage/adopt";
@@ -23,6 +25,7 @@ import { project } from "@fpt/core/src/storage/projection";
 import { deleteNodeToLink, removeItemWithChildrenAsLinks } from "@fpt/core/src/storage/remove";
 import { toJson } from "@fpt/core/src/serialize";
 import { completionState as completion, refreshProgress } from "@fpt/core/src/storage/progress";
+import { sharedJson } from "@fpt/core/src/storage/shared";
 import {
 	absolute,
 	listSemesters,
@@ -391,6 +394,26 @@ export async function execute(root: string, command: string, options: Options, o
 			out.result = check.result;
 			return;
 		}
+		case "nextcloud-check":
+		case "nextcloud-sync": {
+			const sync = command === "nextcloud-sync";
+			allowed(options, ["--semester", "--subject", ...(sync ? ["--allow-types", "--max-file-mib"] : [])]);
+			const semester = need(options, "--semester");
+			const dir = semesterDir(root, semester);
+			const code = sync ? need(options, "--subject") : options.get("--subject");
+			if (code !== undefined) checkCode(code);
+			const limits = liveLimits(options);
+			const payload = await out.sharePayload(command);
+			const share = new NextcloudShare(payload.token, out.abort.signal);
+			try {
+				if (code === undefined) out.result = await checkShare(share, dir);
+				else if (sync) out.result = await syncShared(share, root, semester, code, payload, limits, out);
+				else out.result = await checkSubject(share, selectedManifest(root, semester, code));
+			} finally {
+				await share.close();
+			}
+			return;
+		}
 		case "create-subject":
 			return createSubject(root, options, out);
 		case "list-semesters": {
@@ -643,11 +666,13 @@ function studyCommand(root: string, command: string, options: Options, out: Out)
 			});
 			for (const relative of found.untracked) out.line(`UNTRACKED ${relative}`);
 			out.line(`${subject} ${stats}`);
+			const shared = sharedJson(nodePath.dirname(path), doc);
 			out.result = {
 				subject: subjectJson(path, doc),
 				sections: sectionsJson(doc),
 				items,
 				links: linksJson(doc),
+				...(shared === undefined ? {} : { shared }),
 				untracked: found.untracked,
 				progress: stats.toJSON(),
 			};
